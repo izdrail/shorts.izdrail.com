@@ -1,0 +1,191 @@
+{
+  "name": "reference-royal-news-cards",
+  "version": 1,
+  "source": {
+    "file": "reference.mp4 supplied by user",
+    "note": "Grammar only. No footage, music, logo, branding, watermark or promo card is reused."
+  },
+  "technical": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "duration_s": 35.63,
+    "aspect": "9:16"
+  },
+  "measured": {
+    "hard_shots_s": [
+      7.17,
+      6.16,
+      4.77,
+      3.07,
+      4.66,
+      5.9,
+      3.9
+    ],
+    "content_shots_s_excl_end_promo": [
+      7.17,
+      6.16,
+      4.77,
+      3.07,
+      4.66,
+      5.9
+    ],
+    "shot_mean_s": 5.29,
+    "shot_median_s": 5.33,
+    "shot_min_s": 3.07,
+    "shot_max_s": 7.17,
+    "cuts_per_min": 9.5,
+    "transition_count": 5,
+    "transition_duration_s": 0.45,
+    "narration": {
+      "words": 18,
+      "speech_span_s": 29.98,
+      "wpm": 36.0,
+      "sentence_pauses_over_0_6s": 10,
+      "largest_gap_s": 1.3,
+      "speech_start_s": 0.0,
+      "speech_end_s": 30.04
+    },
+    "audio": {
+      "integrated_lufs": -18.7,
+      "loudness_range_lu": 4.6
+    },
+    "visual_events_per_shot": "4-6 staggered entrances inside each shot (kicker, headline, credit, header) on top of a slow photo drift",
+    "caption_style": "none (headline cards instead of word captions)"
+  },
+  "canvas": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "safe_margin_px": 60
+  },
+  "palette": {
+    "bg_top": "#480d1a",
+    "bg_bottom": "#28040e",
+    "panel": "#480d1a",
+    "cream": "#f5efe6",
+    "gold": "#c9a24b",
+    "gold_dim": "#8e6f2f",
+    "frame_line": "#b8923f"
+  },
+  "typography": {
+    "display": {
+      "family": "Playfair Display",
+      "weight": 700,
+      "title_px": 190,
+      "line_height": 1.1,
+      "color": "cream"
+    },
+    "headline": {
+      "family": "Playfair Display",
+      "weight": 700,
+      "px": 70,
+      "line_height": 1.2,
+      "max_lines": 3,
+      "color": "cream"
+    },
+    "kicker": {
+      "family": "Open Sans",
+      "weight": 600,
+      "px": 26,
+      "letter_spacing_em": 0.16,
+      "transform": "uppercase",
+      "color": "gold"
+    },
+    "credit": {
+      "family": "Open Sans",
+      "weight": 600,
+      "px": 22,
+      "letter_spacing_em": 0.12,
+      "transform": "uppercase",
+      "color": "cream_dim"
+    },
+    "subtitle": {
+      "family": "Playfair Display",
+      "weight": 400,
+      "px": 44,
+      "color": "cream"
+    },
+    "outline_shadow": "none on cards; soft dark gradient behind text only"
+  },
+  "layouts": {
+    "title": {
+      "frame_inset_px": 60,
+      "double_gold_frame": true,
+      "star_y": 0.215,
+      "over_title_y": 0.255,
+      "title_y": 0.33,
+      "subtitle_y": 0.62,
+      "date_y": 0.735
+    },
+    "photo_headline": {
+      "photo_height_frac": 0.58,
+      "photo_fade_frac": 0.12,
+      "header_y_px": 121,
+      "credit_y_px": 1123,
+      "rule_y_px": 1240,
+      "kicker_y_px": 1285,
+      "headline_y_px": 1375,
+      "left_margin_px": 90
+    },
+    "outro": {
+      "over_title_y": 0.265,
+      "title_y": 0.33,
+      "pill_y": 0.62,
+      "pill_w": 300,
+      "pill_h": 64,
+      "sub_y": 0.7
+    }
+  },
+  "motion": {
+    "scene_transition": {
+      "type": "gold_edge_slide_from_right",
+      "duration_s": 0.45,
+      "edge_px": 5,
+      "ease": "power3.inOut"
+    },
+    "photo_drift": {
+      "scale_from": 1.0,
+      "scale_to": 1.08,
+      "ease": "none",
+      "note": "slow push for the full shot"
+    },
+    "entrance": {
+      "type": "fade_up",
+      "distance_px": 22,
+      "duration_s": 0.5,
+      "ease": "power3.out",
+      "stagger_s": 0.18
+    },
+    "title_words": {
+      "type": "fade_up_word",
+      "duration_s": 0.7,
+      "stagger_s": 0.5
+    }
+  },
+  "pacing": {
+    "target_shot_s": [
+      3.1,
+      7.2
+    ],
+    "target_median_s": 5.33,
+    "hook_title_card_s": 7.2,
+    "outro_s": 5.9,
+    "elements_per_shot": [
+      4,
+      6
+    ],
+    "tolerance": 0.25
+  },
+  "audio": {
+    "music_lufs": -30,
+    "voice_lufs": -18,
+    "duck_db": -12,
+    "music_fade_s": 1.5,
+    "sfx": "gold-line whoosh optional at each transition"
+  },
+  "captions": {
+    "enabled_by_default": false,
+    "note": "The reference has no word captions. Feature stays available: Playfair 700, active word gold."
+  }
+}

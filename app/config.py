@@ -18,8 +18,8 @@ class Settings(BaseSettings):
     tts_engine: str = "piper"
     piper_voice: str = "en_GB-alan-medium"
     videos_repo_path: str = ""
-    hyperframes_version: str = "0.9.99"
-    hyperframes_cmd: str = "npx --yes hyperframes@0.9.99"
+    hyperframes_version: str = "0.9.100"
+    hyperframes_cmd: str = "npx --yes hyperframes@0.9.100"
     data_dir: str = "."
     max_upload_mb: int = 50
     max_concurrent_jobs: int = 1
