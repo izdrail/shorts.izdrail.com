@@ -23,6 +23,13 @@ RELEVANCE_MIN = 0.2
 OPEN_LICENSES = ("cc0", "pdm", "public domain", "cc by", "cc-by", "by-sa", "by", "pd", "attribution")
 
 
+def _blocklist() -> list[str]:
+    """User-curated list (one lower-case title/creator fragment per line) of images never to use again."""
+    import os
+    f = Path(os.environ.get("DATA_DIR", ".")) / "blocklist.txt"
+    return [l.strip().lower() for l in f.read_text().splitlines() if l.strip() and not l.startswith("#")] if f.exists() else []
+
+
 @dataclass
 class Candidate:
     url: str
@@ -134,6 +141,8 @@ class MediaDiscovery:
     @staticmethod
     def _score(query: str, c: Candidate, key_terms: set[str] | None = None) -> float:
         text = f"{c.title} {c.creator}".lower()
+        if any(b in text for b in _blocklist()):
+            return 0.0
         s = similarity(query, f"{c.title} {c.creator}")
         if key_terms and not any(k in text for k in key_terms):
             s *= 0.35
@@ -155,7 +164,7 @@ class MediaDiscovery:
         if lic and not any(k in lic for k in OPEN_LICENSES):
             s *= 0.3
         if re.search(r"(?<![a-z])(nc|nd)(?![a-z])", lic):  # NonCommercial / NoDerivatives: crop + edit needed, so avoid
-            s *= 0.1
+            s = 0.0  # hard reject: only CC0 / PD / CC BY / CC BY-SA are used
         return s
 
     def choose(self, scene: Scene, used_ids: set[str], used_hashes: list[str], visual: VisualSource,
@@ -166,6 +175,10 @@ class MediaDiscovery:
         # 1. existing library
         if visual in (VisualSource.auto, VisualSource.local, VisualSource.stock):
             for sc, row in self.lib.search(query, 5, exclude=used_ids):
+                if any(b in f"{row['title']} {row['creator']}".lower() for b in _blocklist()):
+                    continue
+                if re.search(r"(?<![a-z])(nc|nd)(?![a-z])", (row["license"] or "").lower()):
+                    continue  # cached NC/ND assets are never reused for new videos
                 if sc >= 0.25 and not any(hamming(row["dhash"], h) < 6 for h in used_hashes if row["dhash"]):
                     return self._choice(row, sc)
         if visual == VisualSource.local:

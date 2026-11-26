@@ -31,7 +31,7 @@ def test_noncommercial_licences_are_demoted():
     from app.services.media.discovery import MediaDiscovery, Candidate
     import inspect
     src = inspect.getsource(MediaDiscovery._score)
-    assert "nc|nd" in src
+    assert "nc|nd" in src and "hard reject" in src
 
 
 def test_cleanup_removes_only_stale(tmp_path):
