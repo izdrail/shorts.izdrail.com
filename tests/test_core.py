@@ -1,0 +1,82 @@
+import pytest
+from pydantic import ValidationError
+from app.schemas.models import GenerationRequest, ScenePlan
+from app.services.script.generator import script_from_text, review_script, split_sentences
+from app.services.planning.planner import plan_scenes, est_seconds
+from app.services.captions.align import proportional, to_srt, caption_groups
+from app.services.media.safety import validate_url, safe_join, safe_name, UnsafeInput
+from app.database.db import Database
+from app.jobs.manager import JobManager
+
+TEXT = ("The Moon is moving away from Earth. It drifts about 3.8 centimetres every year. "
+        "Scientists measure this with mirrors left by Apollo astronauts, and lasers fired from Earth. "
+        "Tides are slowly changing because of it. Days on Earth are getting longer. "
+        "In billions of years a day may last far longer than today.")
+
+
+def test_request_needs_input():
+    with pytest.raises(ValidationError):
+        GenerationRequest()
+    assert GenerationRequest(topic="x").captions is False  # captions off by default
+
+
+def test_supplied_script_is_approved_and_verbatim():
+    s = script_from_text(TEXT, "Moon")
+    assert s.approved
+    assert " ".join(s.narration).replace("  ", " ").startswith("The Moon is moving away")
+    assert isinstance(review_script(s), list)
+    assert len(split_sentences(TEXT)) >= 5
+
+
+def test_plan_timing_and_no_overlap(style):
+    plan = plan_scenes(script_from_text(TEXT, "Moon"), style)
+    assert isinstance(plan, ScenePlan)  # validators enforce ordering and overlaps
+    prev = 0
+    for sc in plan.scenes:
+        assert sc.start >= prev - 1e-6 and sc.end > sc.start
+        prev = sc.end
+    assert plan.scenes[0].layout.value == "title" and plan.scenes[-1].layout.value == "outro"
+    assert est_seconds("one two three") > 0
+
+
+def test_captions(style):
+    w = proportional("alpha beta gamma delta epsilon", 0, 2.5)
+    assert len(w) == 5 and w[0].start == 0 and abs(w[-1].end - 2.5) < 1e-6
+    assert "-->" in to_srt(w)
+    assert sum(len(g) for g in caption_groups(w)) == 5
+
+
+def test_safety(tmp_path):
+    with pytest.raises(UnsafeInput):
+        validate_url("http://127.0.0.1/x")
+    with pytest.raises(UnsafeInput):
+        validate_url("file:///etc/passwd")
+    with pytest.raises(UnsafeInput):
+        safe_join(tmp_path, "..", "etc")
+    assert safe_join(tmp_path, "a", "b").is_relative_to(tmp_path.resolve())
+    assert "/" not in safe_name("../../evil name.png")
+
+
+def test_db_wal_and_job_lifecycle(tmp_path):
+    db = Database(tmp_path / "t.db")
+    assert db.journal_mode().lower() == "wal"
+    pid = db.create_project("t", {}, str(tmp_path))
+    jm = JobManager(db, 1)
+    calls = {"n": 0}
+
+    def ok(params, ctx):
+        ctx.progress("x", 0.5, "half")
+        calls["n"] += 1
+
+    def boom(params, ctx):
+        raise RuntimeError("nope")
+
+    jm.register("ok", ok)
+    jm.register("boom", boom)
+    j = jm.wait(jm.submit(pid, "ok", {}), 20)
+    assert j["status"] == "done" and calls["n"] == 1
+    b = jm.wait(jm.submit(pid, "boom", {}, max_attempts=1), 20)
+    assert b["status"] == "failed" and "nope" in b["error"]
+    assert jm.retry(b["id"])
+    # persistence: a new manager over the same DB sees the history
+    assert len(Database(tmp_path / "t.db").list_jobs(pid)) >= 2
