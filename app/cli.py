@@ -76,6 +76,7 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--series", default="Weekly Brief")
     g.add_argument("--captions", action="store_true")
     g.add_argument("--no-render", action="store_true")
+    sub.add_parser("cleanup")
     sv = sub.add_parser("serve")
     sv.add_argument("--host", default="127.0.0.1")
     sv.add_argument("--port", type=int, default=8000)
@@ -91,6 +92,13 @@ def main(argv: list[str] | None = None) -> int:
         req = GenerationRequest(topic=a.topic, script_text=text, duration_s=a.duration, voice=a.voice,
                                 tts_engine=a.engine, series_title=a.series, captions=a.captions)
         return generate(req, a.topic, render=not a.no_render)
+    if a.cmd == "cleanup":
+        from app.config import get_settings
+        from app.services.cleanup import cleanup_temp
+        st = get_settings()
+        gone = cleanup_temp(st.projects_dir, st.temp_retention_days)
+        print(f"removed {len(gone)} stale temp dirs")
+        return 0
     if a.cmd == "serve":
         import uvicorn
         uvicorn.run("app.main:app", host=a.host, port=a.port)

@@ -32,3 +32,15 @@ def test_noncommercial_licences_are_demoted():
     import inspect
     src = inspect.getsource(MediaDiscovery._score)
     assert "nc|nd" in src
+
+
+def test_cleanup_removes_only_stale(tmp_path):
+    import os, time
+    from app.services.cleanup import cleanup_temp
+    old = tmp_path / "p1" / "work-abc"; new = tmp_path / "p1" / "tmp"; keep = tmp_path / "p1" / "hf"
+    for d in (old, new, keep):
+        d.mkdir(parents=True)
+    t = time.time() - 10 * 86400
+    os.utime(old, (t, t))
+    assert cleanup_temp(tmp_path, 3) == [str(old)]
+    assert new.exists() and keep.exists()
