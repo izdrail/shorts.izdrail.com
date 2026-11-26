@@ -67,6 +67,7 @@ def main(argv: list[str] | None = None) -> int:
     d = sub.add_parser("demo")
     d.add_argument("--offline", action="store_true", help="no network visuals (placeholder art)")
     d.add_argument("--captions", action="store_true")
+    d.add_argument("--series", default="Space Brief")
     g = sub.add_parser("generate")
     g.add_argument("--topic", default="")
     g.add_argument("--script-file")
@@ -84,7 +85,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "doctor":
         return doctor()
     if a.cmd == "demo":
-        req = GenerationRequest(topic="the Moon (demo)", offline=True if a.offline else False, series_title="Space Brief",
+        req = GenerationRequest(topic="the Moon (demo)", offline=True if a.offline else False, series_title=a.series,
                                 captions=a.captions, visual_source=VisualSource.auto, script_text="")
         return generate(req, "moon-demo")
     if a.cmd == "generate":
