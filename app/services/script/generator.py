@@ -14,7 +14,7 @@ DEMO_TOPIC_SCRIPT = {
          "visual": "the full Moon in a dark sky"},
         {"text": "Apollo 11 landed there on the twentieth of July, 1969, and twelve people have walked on its surface in total.",
          "visual": "Apollo astronaut on the lunar surface"},
-        {"text": "Gravity is only about one sixth of Earth's, so every step turns into a slow, floating bounce.",
+        {"text": "Gravity there is only a sixth of what we feel on Earth, so every step turns into a slow, floating bounce.",
          "visual": "astronaut walking on the Moon"},
         {"text": "And NASA's Artemis programme aims to take astronauts back.",
          "visual": "Artemis rocket launch"},

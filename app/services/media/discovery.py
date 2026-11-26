@@ -142,6 +142,9 @@ class MediaDiscovery:
             s *= 0.2
         if c.license.lower().startswith(("cc0", "pdm", "public domain", "pd")):
             s += 0.05
+        # curated institutional sources are far less likely to be toys, memes or mislabelled snapshots
+        if c.source.lower().startswith(("wikimedia", "internet")) or re.search(r"\b(nasa|esa|smithsonian|library of congress)\b", text):
+            s += 0.12
         # portrait/landscape suitability: we crop to a wide photo window, so wide-ish is better
         if c.width and c.height:
             if min(c.width, c.height) < 600:
