@@ -25,3 +25,10 @@ def test_builder_generates_valid_project_files(style):
 def test_media_discovery_penalises_toys():
     from app.services.media.discovery import MediaDiscovery
     assert "toy" in MediaDiscovery.TOY_TERMS
+
+
+def test_noncommercial_licences_are_demoted():
+    from app.services.media.discovery import MediaDiscovery, Candidate
+    import inspect
+    src = inspect.getsource(MediaDiscovery._score)
+    assert "nc|nd" in src

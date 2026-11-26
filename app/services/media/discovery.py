@@ -151,6 +151,8 @@ class MediaDiscovery:
         lic = c.license.lower()
         if lic and not any(k in lic for k in OPEN_LICENSES):
             s *= 0.3
+        if re.search(r"(?<![a-z])(nc|nd)(?![a-z])", lic):  # NonCommercial / NoDerivatives: crop + edit needed, so avoid
+            s *= 0.1
         return s
 
     def choose(self, scene: Scene, used_ids: set[str], used_hashes: list[str], visual: VisualSource,
