@@ -18,3 +18,5 @@ button{background:#3a1420;color:var(--ink);border:1px solid #6a2a3a;border-radiu
 .story{display:flex;flex-direction:column;gap:14px}.scene{display:flex;gap:16px;border:1px solid #4a1a28;border-radius:10px;padding:12px}
 .thumb{width:150px;flex:none}.meta{flex:1;display:flex;flex-direction:column;gap:6px}.inline{display:inline-flex;gap:6px;margin-top:6px}
 video{max-width:100%;border-radius:8px;background:#000}table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #4a1a28;padding:6px;text-align:left}
+.thumb img{width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:8px;display:block}
+a{color:var(--gold)}.scene .thumb .ph{aspect-ratio:9/16}
