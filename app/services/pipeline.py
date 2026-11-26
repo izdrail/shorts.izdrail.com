@@ -1,0 +1,262 @@
+"""Orchestration of stages A-H. Python plans and prepares; HyperFrames composes and renders."""
+from __future__ import annotations
+import json
+import re
+import shutil
+from datetime import datetime
+from pathlib import Path
+from typing import Callable
+
+from app.config import Settings
+from app.database.db import Database
+from app.jobs.manager import JobContext
+from app.schemas.models import (GenerationRequest, LayoutType, MediaChoice, Scene, ScenePlan, Script, StyleProfile,
+                                VisualSource)
+from app.services.captions.align import Transcriber, align_to_text, to_srt
+from app.services.hyperframes.builder import HyperframesBuilder
+from app.services.hyperframes.runner import HyperframesRunner
+from app.services.media.discovery import MediaDiscovery, ProviderSet
+from app.services.media.library import MediaLibrary
+from app.services.media.safety import safe_join
+from app.services.planning.planner import plan_scenes, retime
+from app.services.qa import checks
+from app.services.script.generator import ScriptService
+from app.services.script.llm import build_llm
+from app.services.voice.tts import TTSService
+
+GAP_S = 0.65
+
+
+def load_style(settings: Settings, name: str = "reference-style") -> StyleProfile:
+    p = settings.root / "styles" / f"{name}.json"
+    if not p.exists():
+        p = Path(__file__).resolve().parents[2] / "styles" / f"{name}.json"
+    return StyleProfile.model_validate(json.loads(p.read_text()))
+
+
+class Pipeline:
+    def __init__(self, settings: Settings, db: Database, *, tts: TTSService | None = None,
+                 discovery: MediaDiscovery | None = None, scripts: ScriptService | None = None,
+                 runner: HyperframesRunner | None = None, transcriber: Transcriber | None = None):
+        self.s, self.db = settings, db
+        self.lib = MediaLibrary(db, settings.library_dir)
+        self.tts = tts or TTSService(settings)
+        self.discovery = discovery or MediaDiscovery(settings, self.lib, ProviderSet(settings))
+        self.scripts = scripts or ScriptService(build_llm(settings))
+        self.runner = runner or HyperframesRunner(settings.hyperframes_cmd)
+        self.transcriber = transcriber or Transcriber(settings.cache_dir / "tts")
+
+    # ---------- project files ----------
+    def pdir(self, pid: str) -> Path:
+        return safe_join(self.s.projects_dir, pid)
+
+    def create(self, req: GenerationRequest, title: str = "") -> str:
+        pid = re.sub(r"[^a-z0-9]+", "-", (title or req.topic or "video").lower()).strip("-")[:24] or "video"
+        pid = f"{pid}-{datetime.now().strftime('%m%d%H%M%S')}"
+        d = self.pdir(pid)
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "tmp").mkdir(exist_ok=True)
+        self.db.create_project(title or req.topic or "Untitled", req.model_dump(mode="json"), str(d), pid)
+        return pid
+
+    def request(self, pid: str) -> GenerationRequest:
+        return GenerationRequest.model_validate(json.loads(self.db.get_project(pid)["request"]))
+
+    def load_script(self, pid: str) -> Script | None:
+        p = self.pdir(pid) / "script.json"
+        return Script.model_validate_json(p.read_text()) if p.exists() else None
+
+    def save_script(self, pid: str, script: Script) -> None:
+        (self.pdir(pid) / "script.json").write_text(script.model_dump_json(indent=2))
+        self.db.update_project(pid, script=script.model_dump(mode="json"), title=script.title)
+
+    def load_plan(self, pid: str) -> ScenePlan | None:
+        p = self.pdir(pid) / "scene_plan.json"
+        return ScenePlan.model_validate_json(p.read_text()) if p.exists() else None
+
+    def save_plan(self, pid: str, plan: ScenePlan) -> None:
+        (self.pdir(pid) / "scene_plan.json").write_text(plan.model_dump_json(indent=2))
+        self.db.update_project(pid, plan=plan.model_dump(mode="json"))
+
+    # ---------- stage B/C/D/E: prepare ----------
+    def prepare(self, pid: str, ctx: JobContext | None = None, *, fresh_script: bool = False) -> ScenePlan:
+        step: Callable[[str, float, str], None] = (ctx.progress if ctx else (lambda *a: None))
+        req = self.request(pid)
+        style = load_style(self.s, req.style_profile)
+        script = None if fresh_script else self.load_script(pid)
+        if script is None:
+            step("script", 0.05, "generating script")
+            source_text = ""  # URL fetch is intentionally limited to text/html pages, see services/media/safety
+            script = self.scripts.generate(req, source_text)
+            self.save_script(pid, script)
+        step("script", 0.15, f"script ready: {script.title} (review notes: {len(script.review_notes)})")
+        plan = self.load_plan(pid) if not fresh_script else None
+        if plan is None:
+            plan = plan_scenes(script, style, series_title=req.series_title)
+            step("plan", 0.25, f"{len(plan.scenes)} scenes planned")
+        plan = self.voice(pid, plan, req, ctx)
+        plan = self.media(pid, plan, req, ctx)
+        self.save_plan(pid, plan)
+        self.db.update_project(pid, status="ready")
+        return plan
+
+    def _expected_narration(self, script: Script, style: StyleProfile, req: GenerationRequest) -> list[str]:
+        return [s.narration for s in plan_scenes(script, style, series_title=req.series_title).scenes]
+
+    def voice(self, pid: str, plan: ScenePlan, req: GenerationRequest, ctx: JobContext | None = None) -> ScenePlan:
+        if ctx:
+            ctx.progress("voice", 0.3, f"engine={req.tts_engine} voice={req.voice}")
+        d = self.pdir(pid)
+        clips = []
+        for i, sc in enumerate(plan.scenes):
+            clips.append(self.tts.speak(sc.narration, engine=req.tts_engine, voice=req.voice, language=req.language))
+            if ctx:
+                ctx.progress("voice", 0.3 + 0.15 * (i + 1) / len(plan.scenes))
+        voice_wav = d / "tmp" / "voice.wav"
+        spans = self.tts.assemble(clips, GAP_S, voice_wav)
+        if ctx:
+            ctx.progress("captions", 0.47, "word timestamps")
+        for sc, clip, (a, b) in zip(plan.scenes, clips, spans):
+            heard = self.transcriber.transcribe(clip)
+            sc.words = align_to_text(sc.narration, heard, a, b)
+        plan = retime(plan, spans)
+        plan.voice_path = str(voice_wav)
+        (d / "captions.srt").write_text(to_srt([w for s in plan.scenes for w in s.words]))
+        return plan
+
+    def media(self, pid: str, plan: ScenePlan, req: GenerationRequest, ctx: JobContext | None = None) -> ScenePlan:
+        if ctx:
+            ctx.progress("media", 0.55, "finding visuals")
+        allow_offline = req.offline or req.visual_source == VisualSource.offline
+        attention = self.discovery.assign(
+            plan.scenes, VisualSource.local if req.offline else req.visual_source, allow_offline,
+            progress=lambda i, n: ctx and ctx.progress("media", 0.55 + 0.25 * i / max(1, n)))
+        if attention:
+            if ctx:
+                ctx.log(f"needs attention (no suitable visual found): {', '.join(attention)}")
+            self.db.log_event(pid, "media_attention", ",".join(attention))
+        return plan
+
+    # ---------- storyboard edits (only the affected parts are rebuilt) ----------
+    def edit_scene(self, pid: str, scene_id: str, *, narration: str | None = None, headline: str | None = None,
+                   search_query: str | None = None, kicker: str | None = None) -> ScenePlan:
+        plan = self.load_plan(pid)
+        sc = next(s for s in plan.scenes if s.id == scene_id)
+        req = self.request(pid)
+        changed_text = False
+        if narration is not None and narration.strip() != sc.narration:
+            sc.narration, changed_text = narration.strip(), True
+        if headline is not None:
+            sc.headline = headline.strip()
+        if kicker is not None:
+            sc.kicker = kicker.strip()
+        if search_query is not None and search_query.strip() != sc.search_query:
+            sc.search_query = search_query.strip()
+            sc.media = None
+        if changed_text:
+            plan = self.voice(pid, plan, req)  # per-beat TTS is cached; only the edited beat is synthesised
+        if any(s.media is None and s.layout in (LayoutType.photo_headline, LayoutType.stat) for s in plan.scenes):
+            plan = self.media(pid, plan, req)
+        plan = ScenePlan.model_validate(plan.model_dump())
+        self.save_plan(pid, plan)
+        self.db.log_event(pid, "scene_edit", scene_id)
+        return plan
+
+    def replace_asset(self, pid: str, scene_id: str, asset_id: str) -> ScenePlan:
+        row = self.lib.get(asset_id)
+        if not row:
+            raise KeyError("unknown asset")
+        plan = self.load_plan(pid)
+        sc = next(s for s in plan.scenes if s.id == scene_id)
+        sc.media = self.discovery._choice(row, 1.0)
+        self.save_plan(pid, plan)
+        self.db.log_event(pid, "asset_replaced", f"{scene_id}={asset_id}")
+        return plan
+
+    def regenerate_visual(self, pid: str, scene_id: str) -> ScenePlan:
+        plan = self.load_plan(pid)
+        req = self.request(pid)
+        sc = next(s for s in plan.scenes if s.id == scene_id)
+        exclude = {s.media.asset_id for s in plan.scenes if s.media}
+        sc.media = None
+        ch = self.discovery.choose(sc, exclude, [], req.visual_source, req.offline)
+        if ch:
+            sc.media = ch
+        self.save_plan(pid, plan)
+        return plan
+
+    # ---------- stage G/H: build, check, render ----------
+    def build(self, pid: str, ctx: JobContext | None = None) -> Path:
+        req, plan, script = self.request(pid), self.load_plan(pid), self.load_script(pid)
+        style = load_style(self.s, req.style_profile)
+        missing = [s.id for s in plan.scenes if s.layout in (LayoutType.photo_headline, LayoutType.stat) and not s.media]
+        if missing:
+            raise ValueError(f"scenes without media: {', '.join(missing)}")
+        b = HyperframesBuilder(style, hf_version=self.s.hyperframes_version)
+        hf = b.build(self.pdir(pid), plan, script, voice_wav=Path(plan.voice_path), cache_dir=self.s.cache_dir,
+                     music=req.music, sfx=req.sfx, captions=req.captions, series=req.series_title, lang=req.language)
+        if ctx:
+            ctx.progress("compose", 0.82, "HyperFrames project written")
+        return hf
+
+    def render(self, pid: str, ctx: JobContext | None = None, quality: str = "standard") -> dict:
+        d = self.pdir(pid)
+        step = ctx.progress if ctx else (lambda *a: None)
+        step("compose", 0.80, "building HyperFrames project")
+        hf = self.build(pid, ctx)
+        plan, script, req = self.load_plan(pid), self.load_script(pid), self.request(pid)
+        style = load_style(self.s, req.style_profile)
+        step("check", 0.84, "hyperframes check")
+        res = self.runner.check(hf)
+        (d / "check-summary.json").write_text(json.dumps({"ok": res.ok, "errors": res.errors, "warnings": res.warnings}, indent=2)[:100000])
+        if not res.ok:
+            raise RuntimeError(f"hyperframes check failed: {json.dumps(res.errors[:3])[:600]}")
+        step("qa", 0.88, f"check passed ({res.summary}); snapshots")
+        times = sorted({0.2, *[min(plan.duration - 0.1, s.start + 0.9) for s in plan.scenes], plan.duration - 0.2})
+        shots = self.runner.snapshot(hf, times, d / "qa" / "snapshots")
+        step("render", 0.92, "rendering MP4")
+        final = self.runner.render(hf, d / "final.mp4", quality=quality, fps=style.canvas["fps"])
+        from app.services.hyperframes.runner import normalize_loudness
+        normalize_loudness(final, target_lufs=style.audio.get("loudness_lufs", -18.7) if isinstance(getattr(style, "audio", None), dict) else -18.7)
+        v = checks.verify_mp4(final, style.canvas["width"], style.canvas["height"], style.canvas["fps"], plan.duration)
+        if not v["ok"]:
+            raise RuntimeError(f"final MP4 failed verification: {v['problems']}")
+        step("finalize", 0.97, "thumbnail, metadata, report")
+        checks.frame_to_jpg(final, min(1.5, plan.duration / 2), d / "thumbnail.jpg", 540)
+        pm = checks.plan_metrics(plan, style)
+        cmp_rows = checks.compare_to_reference(pm, style)
+        meta = {"title": script.title, "description": script.description, "hashtags": script.hashtags,
+                "duration": plan.duration, "language": req.language, "voice": req.voice, "engine": req.tts_engine,
+                "created": datetime.now().isoformat(), "hyperframes": self.s.hyperframes_version,
+                "verification": v["info"], "metrics": pm, "reference_comparison": cmp_rows,
+                "credits": [{"scene": s.id, "attribution": s.media.attribution, "source_url": s.media.source_url,
+                             "license": s.media.license} for s in plan.scenes if s.media and s.media.source_url]}
+        (d / "metadata.json").write_text(json.dumps(meta, indent=2))
+        (d / "report.md").write_text(self.report(pid, script, plan, res, v, pm, cmp_rows))
+        out_copy = self.s.output_dir / f"{pid}.mp4"
+        shutil.copy2(final, out_copy)
+        self.db.update_project(pid, status="done", output=str(final))
+        self.db.log_event(pid, "rendered", str(final))
+        step("done", 1.0, "done")
+        return {"final": str(final), "verification": v, "metrics": pm, "comparison": cmp_rows}
+
+    def report(self, pid, script, plan, res, v, pm, cmp_rows) -> str:
+        lines = [f"# Generation report: {script.title}", "", f"Project `{pid}`, generated {datetime.now():%Y-%m-%d %H:%M}.", "",
+                 "## Output", f"- {v['info']['width']}x{v['info']['height']} @ {v['info']['fps']}, {v['info']['duration']:.2f} s, "
+                 f"{v['info']['video_codec']}/{v['info']['audio_codec']}, {v['info']['lufs']} LUFS", "",
+                 "## HyperFrames check", f"- {res.summary}"]
+        for w in res.warnings[:20]:
+            lines.append(f"  - warning: {str(w.get('code') or w.get('rule'))}: {str(w.get('message', ''))[:140]}")
+        lines += ["", "## Pacing vs reference", "| metric | reference | generated | deviation | ok |", "|---|---|---|---|---|"]
+        for r in cmp_rows:
+            lines.append(f"| {r['metric']} | {r['reference']} | {r['generated']} | {r['deviation_pct']}% | {'yes' if r['within_tolerance'] else 'NO'} |")
+        lines += ["", "## Scenes", "| id | layout | start | end | media |", "|---|---|---|---|---|"]
+        for s in plan.scenes:
+            lines.append(f"| {s.id} | {s.layout.value} | {s.start:.2f} | {s.end:.2f} | {(s.media.title[:50] if s.media else '-')} |")
+        lines += ["", "## Credits"]
+        for s in plan.scenes:
+            if s.media and s.media.attribution:
+                lines.append(f"- {s.id}: {s.media.attribution} ({s.media.license}) {s.media.source_url}")
+        if script.review_notes:
+            lines += ["", "## Script review notes", *[f"- {n}" for n in script.review_notes]]
+        return "\n".join(lines) + "\n"

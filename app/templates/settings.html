@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block body %}
+<section class="card"><h2>Settings</h2>
+<form method="post" action="/settings" class="grid">
+<label>Ollama endpoint<input name="ollama_api_url" value="{{ s.ollama_api_url }}"></label>
+<label>LLM model<input name="ollama_model" value="{{ s.ollama_model }}"></label>
+<label>Default Piper voice<input name="piper_voice" value="{{ s.piper_voice }}"></label>
+<label>HyperFrames command<input name="hyperframes_cmd" value="{{ s.hyperframes_cmd }}"></label>
+<button class="primary">Save</button></form>
+<table><tr><th>Key</th><th>Value</th></tr>
+{% for k, v in s.items() %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}</table>
+<p class="muted">API keys are read from environment variables only (PEXELS_API_KEY, PIXABAY_API_KEY, OPENAI_API_KEY). They are never stored or shown.</p></section>
+{% endblock %}

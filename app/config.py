@@ -1,0 +1,68 @@
+"""Settings from environment variables. No secrets are stored in code."""
+from __future__ import annotations
+from functools import lru_cache
+from pathlib import Path
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    ollama_api_url: str = "https://ai.izdrail.com/api/generate"
+    ollama_model: str = "gemma4:e2b"
+    openai_base_url: str = ""
+    openai_api_key: str = ""
+    openai_model: str = ""
+    pexels_api_key: str = ""
+    pixabay_api_key: str = ""
+    tts_engine: str = "piper"
+    piper_voice: str = "en_GB-alan-medium"
+    videos_repo_path: str = ""
+    hyperframes_version: str = "0.9.99"
+    hyperframes_cmd: str = "npx --yes hyperframes@0.9.99"
+    data_dir: str = "."
+    max_upload_mb: int = 50
+    max_concurrent_jobs: int = 1
+    temp_retention_days: int = 3
+    style_profile: str = "styles/reference-style.json"
+
+    @property
+    def root(self) -> Path:
+        return Path(self.data_dir).resolve()
+
+    @property
+    def projects_dir(self) -> Path:
+        return self.root / "projects"
+
+    @property
+    def cache_dir(self) -> Path:
+        return self.root / "cache"
+
+    @property
+    def library_dir(self) -> Path:
+        return self.root / "library"
+
+    @property
+    def output_dir(self) -> Path:
+        return self.root / "output"
+
+    @property
+    def db_path(self) -> Path:
+        return self.root / "studio.db"
+
+    def ensure_dirs(self) -> None:
+        for p in (self.projects_dir, self.cache_dir / "tts", self.cache_dir / "voices",
+                  self.cache_dir / "llm", self.cache_dir / "media", self.library_dir, self.output_dir,
+                  self.cache_dir / "tmp"):
+            p.mkdir(parents=True, exist_ok=True)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    s = Settings()
+    s.ensure_dirs()
+    return s
+
+
+def reset_settings() -> None:
+    get_settings.cache_clear()

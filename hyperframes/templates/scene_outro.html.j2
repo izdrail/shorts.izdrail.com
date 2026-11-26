@@ -1,0 +1,36 @@
+<template>
+  <style>
+{% include "base.css.j2" %}
+    #root .frame1 { left:{{ inset }}px; top:{{ inset }}px; right:{{ inset }}px; bottom:{{ inset }}px; }
+    #root .frame2 { left:{{ inset + 12 }}px; top:{{ inset + 12 }}px; right:{{ inset + 12 }}px; bottom:{{ inset + 12 }}px; border-color:{{ p.gold_dim }}; border-width:1px; }
+    #root .lead { position:absolute; left:0; width:{{ c.width }}px; top:{{ lead_y }}px; text-align:center; font-family:'Playfair Display',serif; font-weight:400; font-size:54px; color:{{ p.gold }}; }
+    #root .big { position:absolute; left:0; width:{{ c.width }}px; text-align:center; font-size:{{ t.display.title_px }}px; line-height:{{ t.display.line_height }}; color:{{ p.cream }}; }
+    #root .pill { position:absolute; left:{{ (c.width - pill_w) // 2 }}px; top:{{ pill_y }}px; width:{{ pill_w }}px; height:{{ pill_h }}px; border-radius:{{ pill_h // 2 }}px; background:{{ p.gold }}; color:#2a0610; text-align:center; line-height:{{ pill_h }}px; font-weight:700; font-size:26px; letter-spacing:.18em; }
+    #root .more { position:absolute; left:0; width:{{ c.width }}px; top:{{ more_y }}px; text-align:center; font-family:'Playfair Display',serif; font-size:30px; color:{{ p.cream }}; opacity:.8; }
+  </style>
+  <div id="root" data-composition-id="{{ sid }}" data-width="{{ c.width }}" data-height="{{ c.height }}">
+    <div id="{{ sid }}-scene" class="scene">
+      <div class="frame frame1"></div><div class="frame frame2"></div>
+      <div id="{{ sid }}-lead" class="lead">{{ lead }}</div>
+      <div id="{{ sid }}-l1" class="big serif" style="top:{{ title_y }}px">{{ line1 }}</div>
+      <div id="{{ sid }}-l2" class="big serif" style="top:{{ title_y + line_h }}px">{{ line2 }}</div>
+{% if pill %}
+      <div id="{{ sid }}-pill" class="pill">{{ pill }}</div>
+      <div id="{{ sid }}-more" class="more">{{ more }}</div>
+{% endif %}
+    </div>
+    <div id="{{ sid }}-edge" class="edge"></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+{% include "transition.js.j2" %}
+    tl.fromTo("#{{ sid }}-lead", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.6, ease: "power3.out" }, {{ t0 + 0.2 }});
+    tl.fromTo("#{{ sid }}-l1", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.7, ease: "power3.out" }, {{ t0 + 0.5 }});
+    tl.fromTo("#{{ sid }}-l2", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.7, ease: "power3.out" }, {{ t0 + 1.0 }});
+{% if pill %}
+    tl.fromTo("#{{ sid }}-pill", { opacity: 0, scale: 0.85, transformOrigin: "50% 50%" }, { opacity: 1, scale: 1, duration: 0.5, ease: "back.out(1.8)" }, {{ t_pill }});
+    tl.fromTo("#{{ sid }}-more", { opacity: 0 }, { opacity: 1, duration: 0.6, ease: "power2.out" }, {{ t_pill + 0.4 }});
+{% endif %}
+    window.__timelines["{{ sid }}"] = tl;
+  </script>
+</template>

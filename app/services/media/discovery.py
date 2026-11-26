@@ -1,0 +1,237 @@
+"""Stage D: visual asset discovery. Local library first, then open providers (Openverse, Wikimedia Commons,
+Internet Archive, Pexels, Pixabay). Every scene is scored for relevance; duplicates are prevented."""
+from __future__ import annotations
+import logging
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable
+from urllib.parse import urlparse
+
+import requests
+from PIL import Image, ImageDraw, ImageFont
+
+from app.adapters.vendor.media.base import Media, MediaType
+from app.config import Settings
+from app.schemas.models import MediaChoice, Scene, VisualSource
+from app.services.media.library import MediaLibrary, dhash, hamming, similarity, tokens
+from app.services.media.safety import UnsafeInput, safe_name, validate_url
+
+log = logging.getLogger(__name__)
+MAX_BYTES = 25 * 1024 * 1024
+RELEVANCE_MIN = 0.2
+OPEN_LICENSES = ("cc0", "pdm", "public domain", "cc by", "cc-by", "by-sa", "by", "pd", "attribution")
+
+
+@dataclass
+class Candidate:
+    url: str
+    download_url: str
+    title: str
+    creator: str
+    license: str
+    attribution: str
+    source: str
+    width: int
+    height: int
+    score: float = 0.0
+
+
+def wikimedia_scaled(url: str, width: int = 1600) -> str:
+    """Original upload URL -> scaled thumbnail URL (avoids pulling 30 MB originals)."""
+    m = re.match(r"https://upload\.wikimedia\.org/wikipedia/commons/([0-9a-f]/[0-9a-f]{2})/(.+)$", url)
+    if not m or url.lower().endswith((".svg", ".gif")):
+        return url
+    return f"https://upload.wikimedia.org/wikipedia/commons/thumb/{m.group(1)}/{m.group(2)}/{width}px-{m.group(2)}"
+
+
+def media_to_candidate(m: Media) -> Candidate | None:
+    if m.media_type not in (MediaType.IMAGE, MediaType.ANY) or not m.url:
+        return None
+    ext = (m.ext or Path(urlparse(m.url).path).suffix).lower()
+    if ext and ext not in (".jpg", ".jpeg", ".png", ".webp"):
+        return None
+    dl = wikimedia_scaled(m.url) if "wikimedia.org" in m.url else m.url
+    return Candidate(url=m.url, download_url=dl, title=m.title or "", creator=m.creator or "",
+                     license=" ".join(x for x in (m.license, m.license_version) if x),
+                     attribution=m.attribution or "", source=m.provider or m.source or "provider",
+                     width=m.width or 0, height=m.height or 0)
+
+
+class ProviderSet:
+    def __init__(self, settings: Settings):
+        from app.adapters.vendor.media.internet_archive import InternetArchiveProvider
+        from app.adapters.vendor.media.openverse import OpenverseProvider
+        from app.adapters.vendor.media.wikimedia import WikimediaProvider
+        self.providers: dict[str, object] = {
+            "wikimedia": WikimediaProvider(),
+            "openverse": OpenverseProvider(),
+            "internet_archive": InternetArchiveProvider(),
+        }
+        self.keyed = {"pexels": settings.pexels_api_key, "pixabay": settings.pixabay_api_key}
+
+    def search(self, query: str, limit: int = 8) -> list[Candidate]:
+        out: list[Candidate] = []
+        for name, p in self.providers.items():
+            try:
+                res = p.search(query, media_type=MediaType.IMAGE, limit=limit)  # type: ignore[attr-defined]
+            except Exception as exc:  # noqa: BLE001 - one provider failing must not stop the others
+                log.warning("provider %s failed for %r: %s", name, query, exc)
+                continue
+            for m in res:
+                c = media_to_candidate(m)
+                if c:
+                    out.append(c)
+        return out
+
+
+def offline_card(path: Path, text: str, size=(1080, 1114)) -> Path:
+    """Offline demo placeholder (only used when no real asset is found and visual source allows it)."""
+    img = Image.new("RGB", size, "#3a0a16")
+    d = ImageDraw.Draw(img)
+    for i in range(0, size[1], 6):
+        d.line([(0, i), (size[0], i)], fill=(58 + i // 30, 10 + i // 90, 22 + i // 60))
+    d.text((60, size[1] // 2), f"OFFLINE PLACEHOLDER\n{text[:60]}", fill="#c9a24b")
+    img.save(path, quality=90)
+    return path
+
+
+class MediaDiscovery:
+    def __init__(self, settings: Settings, library: MediaLibrary, providers: ProviderSet | None = None,
+                 downloader: Callable[[str, Path], None] | None = None):
+        self.s, self.lib = settings, library
+        self.providers = providers
+        self._download = downloader or self._http_download
+        self.dl_dir = settings.cache_dir / "media"
+        self.dl_dir.mkdir(parents=True, exist_ok=True)
+
+    def _http_download(self, url: str, dest: Path) -> None:
+        validate_url(url)
+        with requests.get(url, stream=True, timeout=30, headers={"User-Agent": "shorts-studio/0.1 (research tool)"}) as r:
+            r.raise_for_status()
+            if "image" not in r.headers.get("content-type", "image"):
+                raise ValueError("not an image")
+            size = 0
+            with open(dest, "wb") as f:
+                for chunk in r.iter_content(65536):
+                    size += len(chunk)
+                    if size > MAX_BYTES:
+                        raise ValueError("download too large")
+                    f.write(chunk)
+
+    TOY_TERMS = ("toy", "lego", "playmobil", "figurine", "miniature", "diorama", "cosplay", "costume", "cartoon",
+                 "clipart", "icon", "logo", "mural", "statue", "sculpture", "plush", "doll", "drawing")
+
+    @staticmethod
+    def key_terms(scene: Scene) -> set[str]:
+        """Distinctive proper-noun terms the visual must show (from the visual idea, else the scene entities)."""
+        src = scene.visual_description if scene.visual_description and not scene.visual_description.startswith("photo that shows") else ""
+        caps = {w.lower() for w in re.findall(r"\b[A-Z][a-z]{2,}\b", src or "")}
+        if not caps:
+            caps = {t for e in scene.entities for t in tokens(e)}
+        return caps
+
+    @staticmethod
+    def _score(query: str, c: Candidate, key_terms: set[str] | None = None) -> float:
+        text = f"{c.title} {c.creator}".lower()
+        s = similarity(query, f"{c.title} {c.creator}")
+        if key_terms and not any(k in text for k in key_terms):
+            s *= 0.35
+        if any(t in text.split() or t in re.findall(r"[a-z]+", text) for t in MediaDiscovery.TOY_TERMS) \
+                and not any(t in query.lower() for t in MediaDiscovery.TOY_TERMS):
+            s *= 0.2
+        if c.license.lower().startswith(("cc0", "pdm", "public domain", "pd")):
+            s += 0.05
+        # portrait/landscape suitability: we crop to a wide photo window, so wide-ish is better
+        if c.width and c.height:
+            if min(c.width, c.height) < 600:
+                s *= 0.4
+            elif c.width >= 1000:
+                s += 0.03
+        lic = c.license.lower()
+        if lic and not any(k in lic for k in OPEN_LICENSES):
+            s *= 0.3
+        return s
+
+    def choose(self, scene: Scene, used_ids: set[str], used_hashes: list[str], visual: VisualSource,
+               allow_offline: bool) -> MediaChoice | None:
+        query = scene.search_query or " ".join(scene.keywords)
+        if not query.strip():
+            return None
+        # 1. existing library
+        if visual in (VisualSource.auto, VisualSource.local, VisualSource.stock):
+            for sc, row in self.lib.search(query, 5, exclude=used_ids):
+                if sc >= 0.25 and not any(hamming(row["dhash"], h) < 6 for h in used_hashes if row["dhash"]):
+                    return self._choice(row, sc)
+        if visual == VisualSource.local:
+            return self._offline(scene) if allow_offline else None
+        # 2. open providers
+        if visual in (VisualSource.auto, VisualSource.stock) and self.providers is not None:
+            tried = set()
+            for q in (query, " ".join(tokens(query)[:2])):
+                if not q or q in tried:
+                    continue
+                tried.add(q)
+                kt = self.key_terms(scene)
+                cands = sorted(self.providers.search(q), key=lambda c: -self._score(query, c, kt))
+                for c in cands:
+                    c.score = self._score(query, c, kt)
+                    if c.score < RELEVANCE_MIN:
+                        continue
+                    row = self._fetch(c, query)
+                    if row is None:
+                        continue
+                    if row["id"] in used_ids or any(hamming(row["dhash"], h) < 6 for h in used_hashes if row["dhash"]):
+                        continue
+                    return self._choice(row, c.score)
+        return self._offline(scene) if allow_offline else None
+
+    def _fetch(self, c: Candidate, query: str) -> dict | None:
+        existing = [r for r in self.lib.all() if r["source_url"] == c.url]
+        if existing:
+            return existing[0]
+        dest = self.dl_dir / safe_name(Path(urlparse(c.download_url).path).name or "img.jpg")
+        try:
+            self._download(c.download_url, dest)
+            attribution = c.attribution or f"{c.title} by {c.creator or 'unknown'} ({c.license or 'licence unknown'}), via {c.source}"
+            return self.lib.add(dest, source=c.source, source_url=c.url, title=c.title, creator=c.creator,
+                                license=c.license, attribution=attribution, tags=tokens(query))
+        except (UnsafeInput, ValueError, requests.RequestException, OSError) as exc:
+            log.info("skip candidate %s: %s", c.url[:80], exc)
+            return None
+
+    def _offline(self, scene: Scene) -> MediaChoice:
+        p = offline_card(self.dl_dir / f"offline_{scene.id}.jpg", scene.headline)
+        return MediaChoice(asset_id=f"offline_{scene.id}", path=str(p), source="offline-placeholder",
+                           title="offline placeholder", kind="generated", score=0.0)
+
+    @staticmethod
+    def _choice(row: dict, score: float) -> MediaChoice:
+        return MediaChoice(asset_id=row["id"], path=row["path"], source=row["source"], source_url=row["source_url"],
+                           title=row["title"] or "", creator=row["creator"] or "", license=row["license"] or "",
+                           attribution=row["attribution"] or "", kind="image", score=round(score, 3))
+
+    def assign(self, scenes: list[Scene], visual: VisualSource, allow_offline: bool = False,
+               progress: Callable[[int, int], None] | None = None) -> list[str]:
+        """Pick media for every photo scene. Returns scene ids that need user attention."""
+        used_ids: set[str] = set()
+        used_hashes: list[str] = []
+        attention: list[str] = []
+        todo = [s for s in scenes if s.layout.value in ("photo_headline", "stat")]
+        for i, s in enumerate(todo):
+            if s.media and s.media.path and Path(s.media.path).exists():  # user-picked asset is kept
+                used_ids.add(s.media.asset_id)
+                continue
+            ch = self.choose(s, used_ids, used_hashes, visual, allow_offline)
+            if ch is None:
+                attention.append(s.id)
+                continue
+            s.media = ch
+            used_ids.add(ch.asset_id)
+            row = self.lib.get(ch.asset_id)
+            if row and row["dhash"]:
+                used_hashes.append(row["dhash"])
+                self.lib.mark_used(ch.asset_id)
+            if progress:
+                progress(i + 1, len(todo))
+        return attention

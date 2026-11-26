@@ -1,0 +1,135 @@
+"""Stage B: script generation and review. Supplied scripts are never rewritten."""
+from __future__ import annotations
+import re
+from collections import Counter
+
+from app.schemas.models import Beat, GenerationRequest, Script
+from app.services.script.llm import LLMProvider, LLMError, parse_json_block
+
+DEMO_TOPIC_SCRIPT = {
+    "title": "The Moon in 40 Seconds",
+    "hook": "Hello, and welcome to the Space Brief. Today: the Moon.",
+    "sections": [
+        {"text": "The Moon sits about 384,000 kilometres from Earth, and light takes just over a second to cross that gap.",
+         "visual": "the full Moon in a dark sky"},
+        {"text": "Apollo 11 landed there on the twentieth of July, 1969, and twelve people have walked on its surface in total.",
+         "visual": "Apollo astronaut on the lunar surface"},
+        {"text": "Gravity is only about one sixth of Earth's, so every step turns into a slow, floating bounce.",
+         "visual": "astronaut walking on the Moon"},
+        {"text": "And NASA's Artemis programme aims to take astronauts back.",
+         "visual": "Artemis rocket launch"},
+    ],
+    "cta": "That's your Space Brief. Subscribe for more.",
+    "description": "A quick tour of the Moon: distance, the Apollo landings, low gravity and Artemis.",
+    "hashtags": ["#moon", "#space", "#apollo", "#artemis", "#shorts"],
+}
+
+PROMPT = """You write scripts for vertical short videos ({dur:.0f} seconds, about {words} spoken words).
+Topic: {topic}
+{source}
+Return ONLY JSON: {{"title": str, "hook": str, "sections": [{{"text": str, "visual": str}}], "cta": str,
+"description": str, "hashtags": [str]}}.
+Rules: a strong one-sentence hook, 3 to 5 sections of 1 or 2 short sentences each, a visual idea per section,
+one-sentence closing payoff, only claims you are certain of, no filler, no repeated sentences."""
+
+REVIEW = """Review this short video script for factual consistency, pacing, repetition, weak openings and wording.
+Return ONLY JSON: {{"notes": [str], "fixed": {{"title": str, "hook": str, "sections": [{{"text": str, "visual": str}}], "cta": str}} }}.
+Keep facts you cannot verify out. Script: {script}"""
+
+
+def split_sentences(text: str) -> list[str]:
+    text = re.sub(r"\s+", " ", text.strip())
+    parts = re.split(r"(?<=[.!?])\s+(?=[A-Z0-9\"'])", text)
+    return [p.strip() for p in parts if p.strip()]
+
+
+def script_from_text(text: str, title: str = "") -> Script:
+    """Wrap an explicit user script. Sentence text is preserved verbatim; approved=True."""
+    sents = split_sentences(text)
+    if not sents:
+        raise ValueError("script is empty")
+    hook, rest = sents[0], sents[1:]
+    cta = ""
+    if len(rest) >= 3 and re.search(r"subscribe|follow|more", rest[-1], re.I):
+        cta = rest.pop()
+    sections = [Beat(text=s) for s in rest] or [Beat(text=hook)]
+    if not rest:
+        hook = sents[0]
+        sections = []
+    return Script(title=title or (hook[:60].rstrip(".") or "Untitled"), hook=hook, sections=sections, cta=cta,
+                  hashtags=["#shorts"], approved=True)
+
+
+def review_script(script: Script) -> list[str]:
+    """Deterministic review pass: weak openings, repetition, pacing, filler. Never edits an approved script."""
+    notes: list[str] = []
+    weak = re.compile(r"^(so|well|um|today we|in this video|hey guys|hi guys)\b", re.I)
+    if weak.search(script.hook):
+        notes.append("Weak opening: starts with filler.")
+    if len(script.hook.split()) > 22:
+        notes.append("Hook is long (>22 words); aim for one short sentence.")
+    sents = script.narration
+    norm = [re.sub(r"\W+", " ", s.lower()).strip() for s in sents]
+    for s, n in Counter(norm).items():
+        if n and norm.count(s) > 1:
+            notes.append(f"Repeated sentence: '{s[:40]}'.")
+            break
+    words = sum(len(s.split()) for s in sents)
+    if words > 160:
+        notes.append(f"Long script ({words} words); it will run beyond 75 s at reference pace.")
+    if words < 25:
+        notes.append(f"Very short script ({words} words).")
+    for s in sents:
+        if len(s.split()) > 32:
+            notes.append(f"Very long sentence ({len(s.split())} words): '{s[:40]}...'.")
+    fillers = re.findall(r"\b(basically|literally|very very|really really|you know)\b", " ".join(sents), re.I)
+    if fillers:
+        notes.append(f"Filler words: {', '.join(sorted(set(f.lower() for f in fillers)))}.")
+    if not script.cta:
+        notes.append("No closing call to action (optional).")
+    return notes
+
+
+class ScriptService:
+    def __init__(self, llm: LLMProvider | None):
+        self.llm = llm
+
+    def generate(self, req: GenerationRequest, source_text: str = "") -> Script:
+        if req.script_text.strip():
+            sc = script_from_text(req.script_text, title=req.topic.strip())
+            sc.review_notes = review_script(sc)
+            return sc
+        if req.offline or self.llm is None or "(demo)" in req.topic.lower():
+            return self._offline(req)
+        words = int(req.duration_s * 124 / 60)
+        prompt = PROMPT.format(dur=req.duration_s, words=words, topic=req.topic or "the article below",
+                               source=f"Source text:\n{source_text[:4000]}" if source_text else "")
+        try:
+            data = parse_json_block(self.llm.complete(prompt, json_mode=True))
+            sc = Script(title=data["title"], hook=data["hook"],
+                        sections=[Beat(**b) for b in data["sections"]], cta=data.get("cta", ""),
+                        description=data.get("description", ""), hashtags=data.get("hashtags", []))
+        except (LLMError, KeyError, ValueError, TypeError) as exc:
+            raise LLMError(f"script generation failed: {exc}") from exc
+        sc.review_notes = review_script(sc)
+        if sc.review_notes and not sc.approved:
+            sc = self._llm_fix(sc)
+        return sc
+
+    def _llm_fix(self, sc: Script) -> Script:
+        try:
+            data = parse_json_block(self.llm.complete(REVIEW.format(script=sc.model_dump_json()), json_mode=True))
+            f = data["fixed"]
+            fixed = Script(title=f["title"], hook=f["hook"], sections=[Beat(**b) for b in f["sections"]],
+                           cta=f.get("cta", ""), description=sc.description, hashtags=sc.hashtags,
+                           review_notes=[*review_script(sc), *data.get("notes", [])])
+            return fixed
+        except Exception:  # noqa: BLE001 - review is best effort; keep original
+            return sc
+
+    def _offline(self, req: GenerationRequest) -> Script:
+        t = req.topic.strip().lower()
+        if t and "moon" not in t and "demo" not in t:
+            raise LLMError("Offline mode can only write the built-in demo topic (the Moon). "
+                           "Supply a script or enable an LLM.")
+        return Script(**DEMO_TOPIC_SCRIPT, review_notes=review_script(Script(**DEMO_TOPIC_SCRIPT)))

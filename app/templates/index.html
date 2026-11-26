@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block body %}
+<section class="card"><h2>Create project</h2>
+<form method="post" action="/projects" class="grid">
+  <label>Topic<input name="topic" placeholder="e.g. the Moon"></label>
+  <label>Series title<input name="series_title" value="Weekly Brief"></label>
+  <label class="wide">Script (optional, used verbatim)<textarea name="script_text" rows="5" placeholder="Paste a finished script. It is never rewritten."></textarea></label>
+  <label>Source URL (optional)<input name="source_url" type="url"></label>
+  <label>Duration (s)<input name="duration_s" type="number" value="30" min="10" max="90"></label>
+  <label>Language<input name="language" value="en"></label>
+  <label>TTS engine<select name="tts_engine">{% for e in engines %}<option>{{ e }}</option>{% endfor %}</select></label>
+  <label>Voice<select name="voice">{% for v in voices %}<option>{{ v }}</option>{% endfor %}</select></label>
+  <label>Visuals<select name="visual_source"><option>auto</option><option>stock</option><option>local</option><option>ai</option><option>offline</option></select></label>
+  <label class="chk"><input type="checkbox" name="music" value="true" checked> Music (ducked under voice)</label>
+  <label class="chk"><input type="checkbox" name="sfx" value="true" checked> Transition sound effects</label>
+  <label class="chk"><input type="checkbox" name="captions" value="true"> Word captions (off in reference style)</label>
+  <label class="chk"><input type="checkbox" name="offline" value="true"> Offline demo mode</label>
+  <label class="chk"><input type="checkbox" name="auto_render" value="true"> Render immediately</label>
+  <button class="primary">Create</button>
+</form></section>
+<section class="card"><h2>Video library</h2>
+{% if not projects %}<p class="muted">No videos yet.</p>{% endif %}
+<div class="vgrid">{% for p in projects %}
+ <a class="vcard" href="/projects/{{ p.id }}">
+  {% if p.has_thumb %}<img src="/files/{{ p.id }}/thumbnail.jpg" alt="">{% else %}<div class="ph"></div>{% endif %}
+  <b>{{ p.title }}</b><span class="badge {{ p.status }}">{{ p.status }}</span>
+  <small>{{ p.created_at | int | timestamp }}</small></a>{% endfor %}</div></section>
+{% endblock %}

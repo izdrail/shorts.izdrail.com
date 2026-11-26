@@ -1,0 +1,53 @@
+<template>
+  <style>
+{% include "base.css.j2" %}
+    #root .photo { position:absolute; left:0; top:0; width:{{ c.width }}px; height:{{ photo_h }}px; overflow:hidden; }
+    #root .photo img { position:absolute; left:50%; top:50%; width:{{ img_w }}px; height:{{ img_h }}px; margin-left:-{{ img_w // 2 }}px; margin-top:-{{ img_h // 2 }}px; }
+    #root .fade { position:absolute; left:0; top:{{ photo_h - fade_h }}px; width:{{ c.width }}px; height:{{ fade_h }}px; background:linear-gradient(180deg,rgba(72,13,26,0) 0%,{{ p.panel }} 100%); }
+    #root .top-shade { position:absolute; left:0; top:0; width:{{ c.width }}px; height:260px; background:linear-gradient(180deg,rgba(20,3,8,.55) 0%,rgba(20,3,8,0) 100%); }
+    #root .header { position:absolute; left:0; top:{{ L.header_y_px }}px; width:{{ c.width }}px; text-align:center; font-size:24px; }
+    #root .credit-line { position:absolute; left:{{ L.left_margin_px }}px; top:{{ L.credit_y_px }}px; }
+    #root .rule { left:{{ L.left_margin_px }}px; top:{{ L.rule_y_px }}px; }
+    #root .kicker-line { position:absolute; left:{{ L.left_margin_px }}px; top:{{ L.kicker_y_px }}px; }
+    #root .headline-box { position:absolute; left:{{ L.left_margin_px }}px; top:{{ L.headline_y_px }}px; width:{{ c.width - 2 * L.left_margin_px }}px; }
+{% if stat %}
+    #root .stat-num { position:absolute; left:{{ L.left_margin_px }}px; top:{{ L.kicker_y_px + 50 }}px; font-family:'Playfair Display',serif; font-weight:700; font-size:230px; line-height:1; color:{{ p.gold }}; white-space:nowrap; }
+    #root .stat-label { position:absolute; left:{{ L.left_margin_px }}px; top:{{ L.kicker_y_px + 300 }}px; width:{{ c.width - 2 * L.left_margin_px }}px; font-family:'Playfair Display',serif; font-weight:700; font-size:64px; line-height:1.15; }
+{% endif %}
+  </style>
+  <div id="root" data-composition-id="{{ sid }}" data-width="{{ c.width }}" data-height="{{ c.height }}">
+    <div id="{{ sid }}-scene" class="scene">
+      <div class="photo"><img id="{{ sid }}-img" src="{{ img_src }}" alt="" /></div>
+      <div class="top-shade"></div>
+      <div class="fade"></div>
+      <div id="{{ sid }}-header" class="header kicker">&#10022; {{ series }} &#10022;</div>
+      <div id="{{ sid }}-credit" class="credit credit-line">{{ credit }}</div>
+      <div id="{{ sid }}-rule" class="rule"></div>
+      <div id="{{ sid }}-kicker" class="kicker kicker-line">{{ kicker }}</div>
+{% if stat %}
+      <div id="{{ sid }}-statnum" class="stat-num">{{ stat_value }}</div>
+      <div id="{{ sid }}-statlabel" class="stat-label">{{ stat_label }}</div>
+{% else %}
+      <div id="{{ sid }}-headline" class="headline-box headline">{{ headline_html }}</div>
+{% endif %}
+    </div>
+    <div id="{{ sid }}-edge" class="edge"></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+{% include "transition.js.j2" %}
+    tl.fromTo("#{{ sid }}-img", { scale: {{ m.photo_drift.scale_from }} }, { scale: {{ m.photo_drift.scale_to }}, duration: {{ dur }}, ease: "none" }, 0);
+    const up = (sel, at, d) => tl.fromTo(sel, { opacity: 0, y: {{ m.entrance.distance_px }} }, { opacity: 1, y: 0, duration: {{ m.entrance.duration_s }}, ease: "{{ m.entrance.ease }}" }, at);
+    tl.fromTo("#{{ sid }}-header", { opacity: 0 }, { opacity: 1, duration: 0.5, ease: "power2.out" }, {{ t0 + 0.1 }});
+    up("#{{ sid }}-rule", {{ t0 + 0.30 }});
+    up("#{{ sid }}-kicker", {{ t0 + 0.30 + stagger }});
+{% if stat %}
+    tl.fromTo("#{{ sid }}-statnum", { opacity: 0, scale: 0.92, transformOrigin: "0% 50%" }, { opacity: 1, scale: 1, duration: 0.6, ease: "power3.out" }, {{ t_text }});
+    up("#{{ sid }}-statlabel", {{ t_text + 0.35 }});
+{% else %}
+    up("#{{ sid }}-headline", {{ t_text }});
+{% endif %}
+    up("#{{ sid }}-credit", {{ t_text + 0.55 }});
+    window.__timelines["{{ sid }}"] = tl;
+  </script>
+</template>

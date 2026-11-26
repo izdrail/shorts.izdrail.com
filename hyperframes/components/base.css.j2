@@ -1,0 +1,11 @@
+#root { position:absolute; inset:0; overflow:hidden; font-family:'Open Sans',sans-serif; color:{{ p.cream }}; }
+#root .scene { position:absolute; inset:0; background:linear-gradient(180deg,{{ p.bg_top }} 0%,{{ p.bg_bottom }} 100%); }
+#root .edge { position:absolute; left:0; top:0; width:{{ m.scene_transition.edge_px }}px; height:{{ c.height }}px; background:{{ p.gold }}; }
+#root .serif { font-family:'Playfair Display',serif; font-weight:700; }
+#root .kicker { font-weight:600; font-size:{{ t.kicker.px }}px; letter-spacing:{{ t.kicker.letter_spacing_em }}em; text-transform:uppercase; color:{{ p.gold }}; white-space:nowrap; }
+#root .credit { font-weight:600; font-size:{{ t.credit.px }}px; letter-spacing:{{ t.credit.letter_spacing_em }}em; text-transform:uppercase; color:{{ p.cream }}; opacity:.85; white-space:nowrap; }
+#root .headline { font-family:'Playfair Display',serif; font-weight:700; font-size:{{ t.headline.px }}px; line-height:{{ t.headline.line_height }}; color:{{ p.cream }}; }
+#root .headline em { font-style:normal; color:{{ p.gold }}; }
+#root .rule { position:absolute; width:76px; height:4px; background:{{ p.gold }}; }
+#root .frame { position:absolute; border:2px solid {{ p.frame_line }}; }
+#root .star { position:absolute; width:46px; height:46px; }

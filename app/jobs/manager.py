@@ -1,0 +1,124 @@
+"""Persistent background job manager: progress, cancellation, retry, recovery after restart."""
+from __future__ import annotations
+import json
+import logging
+import threading
+import traceback
+from concurrent.futures import ThreadPoolExecutor
+from typing import Callable
+
+from app.database.db import Database
+
+log = logging.getLogger(__name__)
+
+
+class JobCancelled(Exception):
+    pass
+
+
+class JobContext:
+    def __init__(self, db: Database, job_id: str):
+        self.db, self.job_id = db, job_id
+
+    def progress(self, stage: str, pct: float, msg: str = "") -> None:
+        self.check_cancel()
+        self.db.update_job(self.job_id, stage=stage, progress=round(pct, 3))
+        if msg:
+            self.db.append_log(self.job_id, f"{stage}: {msg}")
+
+    def log(self, msg: str) -> None:
+        self.db.append_log(self.job_id, msg)
+
+    def check_cancel(self) -> None:
+        j = self.db.get_job(self.job_id)
+        if j and j["cancel"]:
+            raise JobCancelled()
+
+
+Handler = Callable[[dict, JobContext], None]
+
+
+class JobManager:
+    def __init__(self, db: Database, max_workers: int = 1):
+        self.db = db
+        self.handlers: dict[str, Handler] = {}
+        self.pool = ThreadPoolExecutor(max_workers=max(1, max_workers), thread_name_prefix="job")
+        self._futures: dict[str, object] = {}
+        self._lock = threading.Lock()
+
+    def register(self, kind: str, handler: Handler) -> None:
+        self.handlers[kind] = handler
+
+    def submit(self, project_id: str, kind: str, params: dict, max_attempts: int = 2) -> str:
+        jid = self.db.create_job(project_id, kind, params, max_attempts)
+        self._enqueue(jid)
+        return jid
+
+    def _enqueue(self, jid: str) -> None:
+        with self._lock:
+            self._futures[jid] = self.pool.submit(self._run, jid)
+
+    def _run(self, jid: str) -> None:
+        job = self.db.get_job(jid)
+        if not job or job["status"] in ("cancelled", "done"):
+            return
+        handler = self.handlers.get(job["kind"])
+        ctx = JobContext(self.db, jid)
+        attempts = job["attempts"] + 1
+        self.db.update_job(jid, status="running", attempts=attempts, error=None)
+        try:
+            if handler is None:
+                raise RuntimeError(f"no handler for job kind {job['kind']}")
+            handler(json.loads(job["params"] or "{}"), ctx)
+            self.db.update_job(jid, status="done", stage="done", progress=1.0)
+        except JobCancelled:
+            self.db.update_job(jid, status="cancelled", stage="cancelled")
+            self.db.append_log(jid, "cancelled by user")
+        except Exception as exc:  # noqa: BLE001 - recorded with traceback
+            tb = traceback.format_exc()
+            log.error("job %s failed: %s\n%s", jid, exc, tb)
+            self.db.append_log(jid, f"ERROR attempt {attempts}: {exc}\n{tb[-1500:]}")
+            if attempts < job["max_attempts"]:
+                self.db.update_job(jid, status="queued", stage="retrying", error=str(exc))
+                self._enqueue(jid)
+            else:
+                self.db.update_job(jid, status="failed", error=str(exc))
+
+    def cancel(self, jid: str) -> bool:
+        j = self.db.get_job(jid)
+        if not j or j["status"] in ("done", "failed", "cancelled"):
+            return False
+        self.db.update_job(jid, cancel=1)
+        if j["status"] == "queued":
+            self.db.update_job(jid, status="cancelled", stage="cancelled")
+        return True
+
+    def retry(self, jid: str) -> bool:
+        j = self.db.get_job(jid)
+        if not j or j["status"] not in ("failed", "cancelled"):
+            return False
+        self.db.update_job(jid, status="queued", cancel=0, error=None, attempts=0, stage="queued")
+        self._enqueue(jid)
+        return True
+
+    def recover(self) -> list[str]:
+        """After a restart: jobs left running/queued are re-enqueued (their stages are idempotent and cached)."""
+        ids = []
+        for j in self.db.list_jobs(limit=500):
+            if j["status"] in ("running", "queued"):
+                self.db.update_job(j["id"], status="queued", stage="recovering")
+                self.db.append_log(j["id"], "recovered after restart")
+                self._enqueue(j["id"])
+                ids.append(j["id"])
+        return ids
+
+    def wait(self, jid: str, timeout: float = 600) -> dict:
+        f = self._futures.get(jid)
+        import time
+        end = time.time() + timeout
+        while time.time() < end:
+            j = self.db.get_job(jid)
+            if j and j["status"] in ("done", "failed", "cancelled"):
+                return j
+            time.sleep(0.2)
+        raise TimeoutError(jid)

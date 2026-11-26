@@ -1,0 +1,7 @@
+{% if has_transition %}
+tl.fromTo("#{{ sid }}-scene", { clipPath: "inset(0px 0px 0px {{ c.width }}px)" }, { clipPath: "inset(0px 0px 0px 0px)", duration: {{ T }}, ease: "{{ m.scene_transition.ease }}" }, 0);
+tl.fromTo("#{{ sid }}-edge", { x: {{ c.width }}, opacity: 1 }, { x: -{{ m.scene_transition.edge_px }}, opacity: 1, duration: {{ T }}, ease: "{{ m.scene_transition.ease }}" }, 0);
+tl.to("#{{ sid }}-edge", { opacity: 0, duration: 0.05 }, {{ T }});
+{% else %}
+tl.fromTo("#{{ sid }}-scene", { opacity: 0 }, { opacity: 1, duration: 0.4, ease: "power2.out" }, 0);
+{% endif %}

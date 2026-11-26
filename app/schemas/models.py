@@ -1,0 +1,184 @@
+"""Validated data models: requests, scripts, scenes, assets, render settings, style profile."""
+from __future__ import annotations
+from enum import Enum
+from typing import Any, Literal
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+
+class LayoutType(str, Enum):
+    title = "title"
+    photo_headline = "photo_headline"
+    stat = "stat"
+    outro = "outro"
+
+
+class VisualSource(str, Enum):
+    auto = "auto"
+    local = "local"
+    stock = "stock"
+    ai = "ai"
+    offline = "offline"
+
+
+class GenerationRequest(BaseModel):
+    topic: str = ""
+    script_text: str = ""
+    source_url: str = ""
+    duration_s: float = Field(30.0, ge=10, le=90)
+    language: str = "en"
+    voice: str = "en_GB-alan-medium"
+    tts_engine: str = "piper"
+    visual_source: VisualSource = VisualSource.auto
+    music: bool = True
+    sfx: bool = True
+    captions: bool = False
+    style_profile: str = "reference-style"
+    series_title: str = "Weekly Brief"
+    offline: bool = False
+
+    @model_validator(mode="after")
+    def need_input(self) -> "GenerationRequest":
+        if not (self.topic.strip() or self.script_text.strip() or self.source_url.strip()):
+            raise ValueError("Provide a topic, a script, or a source URL")
+        return self
+
+
+class Beat(BaseModel):
+    text: str
+    visual: str = ""
+
+
+class Script(BaseModel):
+    title: str
+    hook: str
+    sections: list[Beat]
+    cta: str = ""
+    description: str = ""
+    hashtags: list[str] = []
+    approved: bool = False  # explicit user script, never rewritten
+    review_notes: list[str] = []
+
+    @property
+    def narration(self) -> list[str]:
+        out = [self.hook] + [b.text for b in self.sections]
+        if self.cta:
+            out.append(self.cta)
+        return [t.strip() for t in out if t.strip()]
+
+    @field_validator("title")
+    @classmethod
+    def title_len(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("title is empty")
+        return v.strip()[:100]
+
+
+class WordTiming(BaseModel):
+    word: str
+    start: float
+    end: float
+
+
+class MediaChoice(BaseModel):
+    asset_id: str = ""
+    path: str = ""
+    source: str = ""
+    source_url: str = ""
+    title: str = ""
+    creator: str = ""
+    license: str = ""
+    attribution: str = ""
+    kind: Literal["image", "video", "generated"] = "image"
+    score: float = 0.0
+
+
+class Animation(BaseModel):
+    entrance: str = "fade_up"
+    photo_drift: bool = True
+    stagger_s: float = 0.18
+
+
+class Scene(BaseModel):
+    id: str
+    index: int
+    start: float = Field(ge=0)
+    end: float = Field(gt=0)
+    layout: LayoutType = LayoutType.photo_headline
+    narration: str
+    headline: str = ""
+    kicker: str = ""
+    keywords: list[str] = []
+    entities: list[str] = []
+    visual_description: str = ""
+    search_query: str = ""
+    ai_prompt: str = ""
+    media: MediaChoice | None = None
+    emphasis_words: list[str] = []
+    animation: Animation = Animation()
+    transition: str = "gold_edge_slide"
+    sfx: str = ""
+    words: list[WordTiming] = []
+    stat_value: str = ""
+    stat_label: str = ""
+
+    @model_validator(mode="after")
+    def order(self) -> "Scene":
+        if self.end <= self.start:
+            raise ValueError(f"scene {self.id}: end must be after start")
+        return self
+
+    @property
+    def duration(self) -> float:
+        return round(self.end - self.start, 3)
+
+
+class ScenePlan(BaseModel):
+    width: int = 1080
+    height: int = 1920
+    fps: int = 30
+    duration: float
+    style: str = "reference-style"
+    scenes: list[Scene]
+    voice_path: str = ""
+    music_path: str = ""
+
+    @model_validator(mode="after")
+    def validate_timeline(self) -> "ScenePlan":
+        prev_end = 0.0
+        for i, s in enumerate(self.scenes):
+            if s.index != i:
+                raise ValueError(f"scene index mismatch at {i}")
+            if s.start < prev_end - 1e-3:
+                raise ValueError(f"scene {s.id} overlaps the previous scene")
+            if s.start - prev_end > 0.75:
+                raise ValueError(f"scene {s.id} leaves a gap of {s.start - prev_end:.2f}s")
+            prev_end = max(prev_end, s.end)
+        if self.scenes and abs(prev_end - self.duration) > 0.05:
+            raise ValueError("plan duration does not match last scene end")
+        ids = [s.id for s in self.scenes]
+        if len(ids) != len(set(ids)):
+            raise ValueError("duplicate scene ids")
+        return self
+
+
+class RenderSettings(BaseModel):
+    width: int = 1080
+    height: int = 1920
+    fps: int = 30
+    quality: Literal["draft", "standard", "high"] = "standard"
+    captions: bool = False
+
+
+class StyleProfile(BaseModel):
+    """Typed view of styles/*.json. Unknown keys are kept for components."""
+    model_config = {"extra": "allow"}
+    name: str
+    canvas: dict[str, Any]
+    palette: dict[str, str]
+    typography: dict[str, Any]
+    layouts: dict[str, Any]
+    motion: dict[str, Any]
+    pacing: dict[str, Any]
+    audio: dict[str, Any] = {}
+    captions: dict[str, Any] = {}
+    measured: dict[str, Any] = {}

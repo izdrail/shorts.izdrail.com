@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="{{ lang }}" data-composition-variables='{{ variables }}'>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width={{ c.width }}, height={{ c.height }}" />
+    <script src="assets/vendor/gsap.min.js"></script>
+    <style>
+      * { margin:0; padding:0; box-sizing:border-box; }
+      html, body { margin:0; width:{{ c.width }}px; height:{{ c.height }}px; overflow:hidden; background:{{ p.bg_bottom }}; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="{{ duration }}" data-width="{{ c.width }}" data-height="{{ c.height }}">
+{% for h in hosts %}
+      <div id="{{ h.id }}" data-composition-id="{{ h.id }}" data-composition-src="compositions/{{ h.id }}.html"
+           data-start="{{ h.start }}" data-duration="{{ h.dur }}" data-track-index="{{ h.track }}" data-track-kind="{{ h.kind }}"
+           data-width="{{ c.width }}" data-height="{{ c.height }}" style="z-index:{{ h.z }}"></div>
+{% endfor %}
+      <audio id="voice" src="assets/audio/voice.wav" data-start="0" data-duration="{{ voice_dur }}" data-track-index="20" data-volume="1"></audio>
+{% if music %}
+      <audio id="music" src="assets/audio/music.wav" data-start="0" data-duration="{{ duration }}" data-track-index="21" data-volume="{{ music_volume }}" data-fade-in="1.2" data-fade-out="{{ music_fade }}"></audio>
+{% endif %}
+{% for s in sfx %}
+      <audio id="{{ s.id }}" src="assets/audio/whoosh.wav" data-start="{{ s.start }}" data-duration="0.6" data-track-index="22" data-volume="{{ s.vol }}"></audio>
+{% endfor %}
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

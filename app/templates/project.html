@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}{{ p.title }}{% endblock %}
+{% block body %}
+<h1>{{ p.title }} <span class="badge {{ p.status }}">{{ p.status }}</span></h1>
+<section class="card"><h2>Progress</h2>
+<ol class="stages" id="stages" data-project="{{ p.id }}">{% for s in stages %}<li class="{{ s.state }}">{{ s.name }}</li>{% endfor %}</ol>
+{% if job %}<p id="jobline">Job <code>{{ job.id }}</code>: <b>{{ job.status }}</b> at <i>{{ job.stage }}</i> ({{ (job.progress * 100) | int }}%)
+{% if job.error %}<span class="err">{{ job.error }}</span>{% endif %}</p>
+<div class="bar"><div style="width:{{ (job.progress * 100) | int }}%"></div></div>
+{% if job.status in ('running','queued') %}<form method="post" action="/jobs/{{ job.id }}/cancel"><button>Cancel</button></form>{% endif %}
+{% if job.status in ('failed','cancelled') %}<form method="post" action="/jobs/{{ job.id }}/retry"><button class="primary">Retry</button></form>{% endif %}
+<details><summary>Log</summary><pre>{{ job.log }}</pre></details>{% endif %}</section>
+
+{% if final %}<section class="card"><h2>Preview</h2>
+<video controls playsinline height="560" src="/files/{{ p.id }}/final.mp4"></video>
+<p><a href="/files/{{ p.id }}/final.mp4">final.mp4</a> · <a href="/files/{{ p.id }}/captions.srt">captions.srt</a> ·
+<a href="/files/{{ p.id }}/metadata.json">metadata.json</a> · <a href="/files/{{ p.id }}/report.md">report</a></p>
+<p class="muted">Editable HyperFrames source: <code>{{ p.dir }}/hf</code>. Open it with <code>npx hyperframes preview</code> in that folder.</p></section>{% endif %}
+
+{% if script %}<section class="card"><h2>Script</h2>
+<form method="post" action="/projects/{{ p.id }}/script">
+<label>Title<input name="title" value="{{ script.title }}"></label>
+<label>Narration (one sentence per line is fine; saving makes it an approved script and replans)
+<textarea name="text" rows="7">{{ script.narration | join(' ') }}</textarea></label>
+<button>Save script and replan</button></form>
+{% if script.review_notes %}<ul class="notes">{% for n in script.review_notes %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
+</section>{% endif %}
+
+{% if plan %}<section class="card"><h2>Storyboard</h2>
+<p class="muted">{{ plan.scenes | length }} scenes, {{ plan.duration }} s. Edits rebuild only the affected beat.</p>
+<div class="story">{% for s in plan.scenes %}
+<article class="scene" id="{{ s.id }}">
+ <div class="thumb">{% if s.media %}<img src="/media/{{ s.media.asset_id }}" onerror="this.style.display='none'" alt="">{% else %}<div class="ph">{{ s.layout.value }}</div>{% endif %}</div>
+ <div class="meta"><b>{{ s.id }} · {{ s.layout.value }}</b> <small>{{ '%.2f' % s.start }}s to {{ '%.2f' % s.end }}s ({{ '%.1f' % s.duration }}s)</small>
+ {% if s.media %}<small class="muted">{{ s.media.source }}: {{ s.media.title[:60] }} {{ s.media.license }}</small>{% elif s.layout.value in ('photo_headline','stat') %}<small class="err">needs a visual</small>{% endif %}
+ <form method="post" action="/projects/{{ p.id }}/scenes/{{ s.id }}">
+  <label>Narration<textarea name="narration" rows="2">{{ s.narration }}</textarea></label>
+  <label>Headline<input name="headline" value="{{ s.headline }}"></label>
+  {% if s.layout.value in ('photo_headline','stat') %}<label>Visual search<input name="search_query" value="{{ s.search_query }}"></label>{% endif %}
+  <button>Save scene</button></form>
+ {% if s.layout.value in ('photo_headline','stat') %}
+ <form method="post" action="/projects/{{ p.id }}/scenes/{{ s.id }}/regenerate" class="inline"><button>Regenerate visual</button></form>
+ <form method="post" action="/projects/{{ p.id }}/scenes/{{ s.id }}/asset" class="inline">
+  <select name="asset_id">{% for a in assets %}<option value="{{ a.id }}">{{ (a.title or a.id)[:50] }}</option>{% endfor %}</select><button>Use library asset</button></form>{% endif %}
+ </div></article>{% endfor %}</div>
+<form method="post" action="/projects/{{ p.id }}/render" class="inline">
+ <select name="quality"><option>draft</option><option selected>standard</option><option>high</option></select>
+ <button class="primary">Run checks and render MP4</button></form></section>{% endif %}
+
+{% if history %}<section class="card"><h2>History</h2><ul>{% for h in history %}<li>{{ h.event }} {{ h.detail }}</li>{% endfor %}</ul></section>{% endif %}
+{% endblock %}
