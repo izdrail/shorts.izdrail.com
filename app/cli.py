@@ -74,7 +74,7 @@ def main(argv: list[str] | None = None) -> int:
     d = sub.add_parser("demo")
     d.add_argument("--offline", action="store_true", help="no network visuals (placeholder art)")
     d.add_argument("--captions", action="store_true")
-    d.add_argument("--series", default="Space Brief")
+    d.add_argument("--series", default="Weekly Brief")
     g = sub.add_parser("generate")
     g.add_argument("--topic", default="")
     g.add_argument("--script-file")

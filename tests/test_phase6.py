@@ -247,3 +247,12 @@ def test_gpu_report_never_raises_and_doctor_strict(settings, capsys, monkeypatch
 
 def test_settings_page_shows_gpu_section(client):
     assert "Local AI (GPU)" in client.get("/settings").text
+
+
+def test_demo_script_follows_series_title_default_weekly_brief():
+    from app.services.script.generator import ScriptService
+    from app.schemas.models import GenerationRequest
+    svc = ScriptService.__new__(ScriptService)
+    sc = svc._offline(GenerationRequest(topic="moon demo"))
+    assert "Weekly Brief" in sc.hook and "Weekly Brief" in sc.cta
+    assert "Space Brief" in svc._offline(GenerationRequest(topic="moon", series_title="Space Brief")).hook

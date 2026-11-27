@@ -8,7 +8,7 @@ from app.services.script.llm import LLMProvider, LLMError, parse_json_block
 
 DEMO_TOPIC_SCRIPT = {
     "title": "The Moon in 40 Seconds",
-    "hook": "Hello, and welcome to the Space Brief. Today: the Moon.",
+    "hook": "Hello, and welcome to the {series}. Today: the Moon.",
     "sections": [
         {"text": "The Moon sits about 384,000 kilometres from Earth, and light takes just over a second to cross that gap.",
          "visual": "the full Moon in a dark sky"},
@@ -19,7 +19,7 @@ DEMO_TOPIC_SCRIPT = {
         {"text": "And NASA's Artemis programme aims to take astronauts back.",
          "visual": "Artemis rocket launch"},
     ],
-    "cta": "That's your Space Brief. Subscribe for more.",
+    "cta": "That's your {series}. Subscribe for more.",
     "description": "A quick tour of the Moon: distance, the Apollo landings, low gravity and Artemis.",
     "hashtags": ["#moon", "#space", "#apollo", "#artemis", "#shorts"],
 }
@@ -132,4 +132,7 @@ class ScriptService:
         if t and "moon" not in t and "demo" not in t:
             raise LLMError("Offline mode can only write the built-in demo topic (the Moon). "
                            "Supply a script or enable an LLM.")
-        return Script(**DEMO_TOPIC_SCRIPT, review_notes=review_script(Script(**DEMO_TOPIC_SCRIPT)))
+        d = dict(DEMO_TOPIC_SCRIPT)
+        d["hook"] = d["hook"].format(series=req.series_title)
+        d["cta"] = d["cta"].format(series=req.series_title)
+        return Script(**d, review_notes=review_script(Script(**d)))
