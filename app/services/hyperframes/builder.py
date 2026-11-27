@@ -72,7 +72,8 @@ class HyperframesBuilder:
 
     def build(self, project_dir: Path, plan: ScenePlan, script: Script, *, voice_wav: Path, cache_dir: Path,
               music: bool = True, sfx: bool = True, captions: bool = False, series: str = "Weekly Brief",
-              lang: str = "en", date_text: str | None = None) -> Path:
+              lang: str = "en", date_text: str | None = None, palette: dict | None = None,
+              music_file: Path | None = None) -> Path:
         hf = project_dir / "hf"
         if hf.exists():
             shutil.rmtree(hf)
@@ -88,6 +89,8 @@ class HyperframesBuilder:
         n = len(plan.scenes)
         hosts, sfx_clips = [], []
         base = {**self.ctx(), "series": series.upper()}
+        if palette:
+            base["p"] = palette
         for i, sc in enumerate(plan.scenes):
             has_tr = i > 0 and sc.transition != "none"
             nxt_tr = i + 1 < n and plan.scenes[i + 1].transition != "none"
@@ -163,7 +166,7 @@ class HyperframesBuilder:
         music_on = False
         if music:
             cache_dir.mkdir(parents=True, exist_ok=True)
-            bed = make_music(cache_dir / "music_bed.wav", max(plan.duration, 10))
+            bed = music_file if music_file else make_music(cache_dir / "music_bed.wav", max(plan.duration, 10))
             duck_music(bed, voice_dst, hf / "assets/audio/music.wav", plan.duration,
                        float(self.style.audio.get("duck_db", -12)) * -1)
             music_on = True
@@ -171,7 +174,7 @@ class HyperframesBuilder:
             make_whoosh(hf / "assets/audio/whoosh.wav")
         variables = [
             {"id": "series", "type": "string", "label": "Series title", "default": series},
-            {"id": "accent", "type": "color", "label": "Accent (gold)", "default": self.style.palette["gold"]},
+            {"id": "accent", "type": "color", "label": "Accent (gold)", "default": (palette or self.style.palette)["gold"]},
         ]
         index = self.env.get_template("index.html.j2").render(
             **{**base, "lang": lang, "variables": json.dumps(variables), "duration": plan.duration, "hosts": hosts,

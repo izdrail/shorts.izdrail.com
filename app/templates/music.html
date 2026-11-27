@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block body %}
+<section class="card"><h2>Royalty-free music</h2>
+<div class="flash">Licence check needed. The YouTube Audio Library index lists track names only. Each track is either the standard YouTube Audio Library licence (made for YouTube videos) or CC BY 4.0 (credit required). Tracks are marked <b>unverified</b> until you look them up in YouTube Studio and confirm. Unverified tracks are credited in the report and never picked automatically.</div>
+<form method="get" action="/music" class="inline"><input name="q" value="{{ q }}" placeholder="mood or title, e.g. calm ambient"><button class="primary">Search</button></form>
+{% if err %}<p class="err">{{ err }}</p>{% endif %}
+{% for r in results %}<div class="row"><b>{{ r.title }}</b><span class="tag warn">licence unverified</span>
+<form method="post" action="/music/add" class="inline"><input type="hidden" name="track_id" value="{{ r.id }}"><input type="hidden" name="title" value="{{ r.title }}"><button>Add to library</button></form></div>
+{% else %}{% if q and not err %}<p class="muted">No matches.</p>{% endif %}{% endfor %}</section>
+<section class="card"><h2>My tracks</h2>
+{% for t in tracks %}<div class="row"><b>{{ t.title }}</b><span class="tag">{{ t.duration_s }}s</span>
+<span class="tag {{ 'ok' if t.licence_status in ('user-verified','user-declared') else 'warn' }}">{{ t.licence_status }}</span>
+<span class="tag">credit: {{ t.attribution_required }}</span>
+<audio controls preload="none" src="/music/{{ t.id }}/audio"></audio>
+{% if t.licence_status == 'unverified' %}<form method="post" action="/music/{{ t.id }}/verify" class="inline">
+<label class="chk"><input type="checkbox" name="checked" value="true" required> I checked it in YouTube Studio</label>
+<select name="attribution_required"><option value="no">no credit needed</option><option value="yes">credit required (CC BY)</option></select><button>Mark verified</button></form>{% endif %}
+<form method="post" action="/music/{{ t.id }}/delete" class="inline" onsubmit="return confirm('Remove this track?')"><button>Remove</button></form>
+<small class="muted" style="flex-basis:100%">{{ t.licence_note }}</small></div>
+{% else %}<p class="muted">Nothing here yet. Search above, or upload your own.</p>{% endfor %}</section>
+<section class="card"><h2>Upload a track</h2>
+<form method="post" action="/music/upload" enctype="multipart/form-data" class="grid">
+<label>Audio file<input type="file" name="file" accept="audio/*" required></label><label>Title<input name="title"></label>
+<label>Licence (required)<input name="licence" required placeholder="CC0, CC BY 4.0, I own it..."></label><label>Credit line (if required)<input name="attribution"></label>
+<button class="primary">Upload</button></form></section>
+{% endblock %}

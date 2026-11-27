@@ -35,6 +35,23 @@ class GenerationRequest(BaseModel):
     style_profile: str = "reference-style"
     series_title: str = "Weekly Brief"
     offline: bool = False
+    music_track: str = ""  # id of a track in the music library; empty = generated ambient bed
+    theme_preset: str = ""  # royal | midnight | forest | mono | "" (style profile colours)
+    palette: dict[str, str] = {}  # per-key hex overrides of the video palette
+
+    @field_validator("palette")
+    @classmethod
+    def palette_ok(cls, v: dict[str, str]) -> dict[str, str]:
+        from app.services.theme import VIDEO_KEYS, clean_palette
+        return clean_palette(v, VIDEO_KEYS)
+
+    @field_validator("theme_preset")
+    @classmethod
+    def preset_ok(cls, v: str) -> str:
+        from app.services.theme import PRESETS
+        if v and v not in PRESETS:
+            raise ValueError("unknown theme preset")
+        return v
 
     @model_validator(mode="after")
     def need_input(self) -> "GenerationRequest":

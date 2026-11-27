@@ -26,3 +26,19 @@ An approved or supplied script is never rewritten. Downloaded media keeps source
 
 ## Tests
 `pytest -q`
+
+## Voices, images, music, colours (phase 6)
+
+- **Cloned voices** (`/voices`): upload 10-30 s of speech (consent box is mandatory and recorded). Stored as
+  `voice_samples/<name>/sample.wav`, the same layout as videos.izdrail.com. Select engine `xtts` and the voice name when
+  creating a project. Needs `pip install TTS torch` (Coqui XTTS v2, CPML terms) or `VIDEOS_REPO_PATH` for the bridge.
+- **Image generation**: per-scene "Generate AI image" button, and automatic fallback (video/photo, then AI image, never a
+  gradient) when `visual_source` is `auto` or `ai`. Backends: `IMAGE_API_URL` + `IMAGE_API_KEY` (the `/api/image` endpoint
+  of videos.izdrail.com) or local diffusers (`IMAGE_MODEL`, default `stabilityai/sd-turbo`, Stability AI Community
+  License: free under USD 1M annual revenue). Prompt, seed, model and licence are stored with each image and in the report.
+- **Music** (`/music`): search the YouTube Audio Library index, add tracks, or upload your own. The index has no licence field,
+  so tracks stay `unverified` (standard YouTube licence or CC BY 4.0) until you confirm in YouTube Studio. They are never
+  auto-picked and always appear in the report and `metadata.json`.
+- **Colours** (`/appearance`): studio UI colours and default video palette (presets royal, midnight, forest, mono, plus
+  per-key hex). Per-project overrides are on the create form. Contrast under 4.5:1 is flagged in the report.
+- Run the app with `uvicorn app.main:app` (lazy app) or `--factory app.main:create_app`.

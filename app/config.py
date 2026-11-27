@@ -16,6 +16,11 @@ class Settings(BaseSettings):
     pexels_api_key: str = ""
     pixabay_api_key: str = ""
     tts_engine: str = "piper"
+    image_backend: str = "auto"  # auto | remote | local
+    image_api_url: str = ""  # e.g. https://videos.izdrail.com/api/image
+    image_api_key: str = ""
+    image_model: str = "stabilityai/sd-turbo"
+    yt_audio_api_url: str = "https://thibaultjanbeyer.github.io/YouTube-Free-Audio-Library-API/api.json"
     piper_voice: str = "en_GB-alan-medium"
     videos_repo_path: str = ""
     hyperframes_version: str = "0.9.100"

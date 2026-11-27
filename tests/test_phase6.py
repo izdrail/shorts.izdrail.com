@@ -1,0 +1,201 @@
+"""Cloned voices, image generation, music library, colours."""
+import io
+import json
+import subprocess
+import wave
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from app.services.audio.library import MusicError, MusicLibrary, YouTubeAudioIndex
+from app.services.media.imagegen import ImageGenError, ImageGenerator
+from app.services.media.library import MediaLibrary
+from app.services.theme import clean_palette, contrast, resolve_video_palette, theme_css, ui_theme, video_warnings
+from app.services.voice.clone import VoiceLibrary
+from app.database.db import Database
+
+
+def tone_wav(path, secs=8.0):
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"sine=f=220:d={secs}", str(path)], check=True)
+    return path.read_bytes()
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    from app.config import reset_settings
+    reset_settings()
+    from app.main import create_app
+    return TestClient(create_app())
+
+
+# ----- voices -----
+def test_clone_requires_consent_and_min_length(tmp_path):
+    lib = VoiceLibrary(tmp_path / "v")
+    data = tone_wav(tmp_path / "a.wav", 8)
+    with pytest.raises(ValueError, match="right to clone"):
+        lib.add("me", data, ".wav", consent=False)
+    short = tone_wav(tmp_path / "s.wav", 2)
+    with pytest.raises(ValueError, match="at least"):
+        lib.add("short", short, ".wav", consent=True)
+    assert not (tmp_path / "v" / "short").exists()  # failed upload leaves nothing behind
+    meta = lib.add("Me Voice", data, ".wav", consent=True)
+    assert meta["name"] == "me-voice" and meta["consent_confirmed"] and lib.names() == ["me-voice"]
+    with pytest.raises(ValueError, match="exists"):
+        lib.add("me-voice", data, ".wav", consent=True)
+    with pytest.raises(ValueError):
+        lib._dir("../evil")
+    lib.delete("me-voice")
+    assert lib.names() == []
+
+
+def test_voice_routes(client, tmp_path):
+    data = tone_wav(tmp_path / "a.wav", 7)
+    r = client.post("/voices", data={"name": "stefan", "consent": "true"}, files={"file": ("a.wav", data, "audio/wav")}, follow_redirects=False)
+    assert r.status_code == 303
+    r = client.post("/voices", data={"name": "nope"}, files={"file": ("a.wav", data, "audio/wav")})
+    assert r.status_code == 422
+    assert "stefan" in client.get("/voices").text
+    assert client.get("/voices/stefan/sample.wav").status_code == 200
+    assert client.get("/voices/..%2Fx/sample.wav").status_code in (404, 422)
+    assert client.post("/voices/stefan/delete", follow_redirects=False).status_code == 303
+
+
+def test_xtts_voices_listed_and_cache_key_tracks_sample(settings, tmp_path):
+    from app.services.voice.tts import TTSService
+    t = TTSService(settings)
+    t.clones.add("anna", tone_wav(tmp_path / "a.wav", 7), ".wav", consent=True)
+    assert t.voices("xtts") == ["anna"]
+    k1 = t.key("hi", "xtts", "anna", "en", 1.0)
+    (t.clones.root / "anna" / "sample.wav").write_bytes(tone_wav(tmp_path / "b.wav", 9))
+    assert t.key("hi", "xtts", "anna", "en", 1.0) != k1
+
+
+# ----- images -----
+class FakeBackend:
+    name = "fake"
+    def __init__(self, ok=True): self.ok, self.calls = ok, []
+    def available(self): return True
+    def generate(self, prompt, w, h, seed):
+        self.calls.append((prompt, seed))
+        if not self.ok:
+            raise RuntimeError("boom")
+        b = io.BytesIO(); Image.new("RGB", (w, h), (30, 90, 160)).save(b, "PNG"); return b.getvalue()
+
+
+def test_image_generation_stores_licence_and_is_reproducible(settings, tmp_path):
+    db = Database(settings.db_path); lib = MediaLibrary(db, settings.library_dir)
+    be = FakeBackend()
+    g = ImageGenerator(settings, lib, backends=[be])
+    row = g.generate("the moon over a desert")
+    assert row["source"] == "ai-generated" and "Community License" in row["license"] and "seed" in row["attribution"]
+    g.generate("the moon over a desert")
+    assert be.calls[0] == be.calls[1]  # same prompt and variation, same seed
+    g.generate("the moon over a desert", variation=1)
+    assert be.calls[2][1] != be.calls[0][1]
+
+
+def test_image_generation_failure_is_reported(settings):
+    db = Database(settings.db_path); lib = MediaLibrary(db, settings.library_dir)
+    with pytest.raises(ImageGenError, match="boom"):
+        ImageGenerator(settings, lib, backends=[FakeBackend(ok=False)]).generate("x")
+    with pytest.raises(ImageGenError, match="not configured"):
+        ImageGenerator(settings, lib).generate("x")  # no key, no diffusers
+
+
+# ----- music -----
+INDEX = {"all": [{"id": "A" * 12, "name": "Calm_Ambient_Drift.mp3", "mimeType": "audio/mpeg"},
+                 {"id": "B" * 12, "name": "Fast_Rock_Anthem.mp3", "mimeType": "audio/mpeg"},
+                 {"id": "C" * 12, "name": "notes.txt", "mimeType": "text/plain"}]}
+
+
+def make_music(settings, tmp_path):
+    src = tmp_path / "src.mp3"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=f=330:d=4", str(src)], check=True)
+    idx = YouTubeAudioIndex(settings, fetcher=lambda: INDEX)
+    return MusicLibrary(settings, idx, downloader=lambda tid, dest: dest.write_bytes(src.read_bytes()))
+
+
+def test_music_search_marks_every_track_unverified(settings, tmp_path):
+    lib = make_music(settings, tmp_path)
+    res = lib.index.search("calm ambient")
+    assert [r["title"] for r in res] == ["Calm Ambient Drift"]
+    assert res[0]["licence_status"] == "unverified" and res[0]["attribution_required"] == "unknown"
+    assert lib.index.search("notes") == []  # non-audio entries are dropped
+
+
+def test_music_add_verify_and_unknown_ids(settings, tmp_path):
+    lib = make_music(settings, tmp_path)
+    m = lib.add_from_youtube("A" * 12)
+    assert m["licence_status"] == "unverified" and m["duration_s"] > 3
+    with pytest.raises(MusicError):
+        lib.add_from_youtube("Z" * 12)
+    with pytest.raises(MusicError):
+        lib.add_from_youtube("../../etc/passwd")
+    with pytest.raises(MusicError):
+        lib.verify("A" * 12, "maybe")
+    v = lib.verify("A" * 12, "yes")
+    assert v["licence_status"] == "user-verified" and v["attribution_required"] == "yes"
+    with pytest.raises(MusicError, match="licence"):
+        lib.add_upload(b"x", ".mp3", "t", "")
+    lib.delete("A" * 12)
+    assert lib.list() == []
+
+
+def test_music_verify_route_needs_checkbox(client):
+    lib = client.app.state.ctx.pipeline.music
+    src = lib.dir.parent / "s.mp3"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=f=330:d=4", str(src)], check=True)
+    m = lib.add_upload(src.read_bytes(), ".mp3", "mine", "I own it")
+    assert m["licence_status"] == "user-declared"
+    assert client.get("/music").status_code == 200
+    assert client.post(f"/music/{m['id']}/verify", data={"attribution_required": "no"}).status_code == 422
+
+
+# ----- colours -----
+def test_palette_validation():
+    assert clean_palette({"gold": "#ABC"}) == {"gold": "#abc"}
+    for bad in ("red", "#12", "url(x)", "#gggggg", '#fff"onload=1'):
+        with pytest.raises(ValueError):
+            clean_palette({"gold": bad})
+    with pytest.raises(ValueError):
+        clean_palette({"nope": "#fff"}, ["gold"])
+    base = {"gold": "#111111", "cream": "#222222"}
+    assert resolve_video_palette(base, "midnight", {"cream": "#ffffff"})["cream"] == "#ffffff"
+    with pytest.raises(ValueError):
+        resolve_video_palette(base, "bogus")
+
+
+def test_contrast_warning():
+    assert contrast("#ffffff", "#000000") == 21.0
+    assert video_warnings({"cream": "#777777", "bg_top": "#808080"})
+    assert not video_warnings({"cream": "#ffffff", "bg_top": "#000000"})
+
+
+def test_ui_theme_ignores_junk_and_serves_css(client):
+    assert ui_theme({"gold": "javascript:1", "bg": "#000000", "zzz": "#fff"})["bg"] == "#000000"
+    assert "--gold:#c9a24b" in theme_css(ui_theme({"gold": "nope"}))
+    r = client.post("/appearance/ui", data={"bg": "#101010", "gold": "#ff8800"}, follow_redirects=False)
+    assert r.status_code == 303
+    css = client.get("/theme.css").text
+    assert "--bg:#101010" in css and "--gold:#ff8800" in css
+    assert client.post("/appearance/ui", data={"bg": "red"}).status_code == 422
+    client.post("/appearance/ui", data={"reset": "1"})
+    assert "--bg:#1b0a10" in client.get("/theme.css").text
+    assert client.get("/appearance").status_code == 200
+
+
+def test_request_palette_reaches_composition(settings, style, tmp_path):
+    from app.schemas.models import GenerationRequest
+    r = GenerationRequest(topic="x", theme_preset="forest", palette={"gold": "#ff0000"})
+    pal = resolve_video_palette(style.palette, r.theme_preset, r.palette)
+    assert pal["gold"] == "#ff0000" and pal["bg_top"] == "#0f3a2a"
+    with pytest.raises(ValueError):
+        GenerationRequest(topic="x", palette={"gold": "javascript:1"})
+    with pytest.raises(ValueError):
+        GenerationRequest(topic="x", theme_preset="nope")
+
+
+def test_new_pages_render(client):
+    for u in ("/", "/voices", "/music", "/appearance", "/library", "/settings"):
+        assert client.get(u).status_code == 200, u

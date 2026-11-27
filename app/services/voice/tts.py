@@ -13,7 +13,7 @@ from pathlib import Path
 from app.config import Settings
 
 log = logging.getLogger(__name__)
-SUPPORTED_ENGINES = ["piper", "gtts", "videos_repo"]
+SUPPORTED_ENGINES = ["piper", "gtts", "videos_repo", "xtts"]
 REPO_ENGINES = ["kokoro", "xtts", "gtts", "mms"]  # reachable through the bridge
 
 
@@ -128,15 +128,24 @@ class TTSService:
         self.s = settings
         self.cache = settings.cache_dir / "tts"
         self.cache.mkdir(parents=True, exist_ok=True)
+        from app.services.voice.clone import VoiceLibrary, XTTSEngine
+        self.clones = VoiceLibrary(settings.root / "voice_samples")
         self.engines = engines or {
             "piper": PiperEngine(settings.cache_dir / "voices"),
             "gtts": GTTSEngine(),
             "videos_repo": VideosRepoEngine(settings.videos_repo_path),
+            "xtts": XTTSEngine(self.clones),
         }
         self.stats = {"hits": 0, "misses": 0}
 
     def key(self, text: str, engine: str, voice: str, language: str, speed: float) -> str:
-        return hashlib.sha256(f"{engine}|{voice}|{language}|{speed:.3f}|{text}".encode()).hexdigest()[:32]
+        extra = ""
+        if engine == "xtts":  # a replaced sample must not hit the old cache
+            try:
+                extra = hashlib.sha256(self.clones.sample(voice).read_bytes()).hexdigest()[:12]
+            except Exception:  # noqa: BLE001
+                extra = ""
+        return hashlib.sha256(f"{engine}|{voice}|{extra}|{language}|{speed:.3f}|{text}".encode()).hexdigest()[:32]
 
     def speak(self, text: str, *, engine: str, voice: str, language: str = "en", speed: float = 1.0) -> Path:
         text = " ".join(text.split())
@@ -166,6 +175,8 @@ class TTSService:
         if engine == "piper":
             local = sorted(p.stem for p in (self.s.cache_dir / "voices").glob("*.onnx"))
             return local or ["en_GB-alan-medium", "en_US-lessac-medium", "en_GB-northern_english_male-medium"]
+        if engine == "xtts":
+            return self.clones.names()
         if engine == "videos_repo":
             return REPO_ENGINES
         return ["default"]

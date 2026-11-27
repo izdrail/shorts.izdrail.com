@@ -16,3 +16,23 @@
   }
   tick();
 })();
+
+// Colour presets fill the colour inputs of the form named in data-target.
+document.querySelectorAll('.presets .preset').forEach(function(b){
+  b.addEventListener('click',function(){
+    var f=document.getElementById(b.parentNode.dataset.target), m=JSON.parse(b.dataset.map);
+    Object.keys(m).forEach(function(k){var i=f.querySelector('[name="'+k+'"]'); if(i) i.value=m[k];});
+    var c=f.querySelector('[name="custom_colors"]'); if(c) c.checked=true;
+  });
+});
+// Engine choice switches the voice list.
+(function(){
+  var e=document.getElementById('tts_engine'), v=document.getElementById('voice'), d=document.getElementById('voices-data');
+  if(!e||!v||!d) return; var all=JSON.parse(d.textContent);
+  function fill(){ v.innerHTML=''; (all[e.value]||[]).forEach(function(n){var o=document.createElement('option'); o.textContent=n; v.appendChild(o);}); }
+  e.addEventListener('change',fill); fill();
+})();
+// Typing in a custom colour ticks its "use custom" box.
+document.querySelectorAll('input[type=color]').forEach(function(i){
+  i.addEventListener('input',function(){var c=i.form&&i.form.querySelector('[name="custom_colors"],[name="custom"]'); if(c) c.checked=true;});
+});

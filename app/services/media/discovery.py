@@ -108,6 +108,7 @@ class MediaDiscovery:
                  downloader: Callable[[str, Path], None] | None = None):
         self.s, self.lib = settings, library
         self.providers = providers
+        self.generator = None  # ImageGenerator, set by Pipeline
         self._download = downloader or self._http_download
         self.dl_dir = settings.cache_dir / "media"
         self.dl_dir.mkdir(parents=True, exist_ok=True)
@@ -202,7 +203,17 @@ class MediaDiscovery:
                     if row["id"] in used_ids or any(hamming(row["dhash"], h) < 6 for h in used_hashes if row["dhash"]):
                         continue
                     return self._choice(row, c.score)
+        # 3. AI image (his rule: video, then a generated image, never a gradient)
+        if self.generator is not None and visual in (VisualSource.auto, VisualSource.ai) and self._gen_ok():
+            try:
+                row = self.generator.generate(scene.search_query or scene.headline, scene_text=scene.narration)
+                return self._choice(row, 0.3)
+            except Exception as exc:  # noqa: BLE001
+                log.info("image generation failed for %s: %s", scene.id, exc)
         return self._offline(scene) if allow_offline else None
+
+    def _gen_ok(self) -> bool:
+        return any(s["available"] for s in self.generator.status())
 
     def _fetch(self, c: Candidate, query: str) -> dict | None:
         existing = [r for r in self.lib.all() if r["source_url"] == c.url]

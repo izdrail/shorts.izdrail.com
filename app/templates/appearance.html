@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block body %}
+<section class="card"><h2>Studio colours</h2>
+<p class="muted">Changes the look of this app only. Pick a preset or set each colour; saved on this machine.</p>
+<div class="presets" data-target="ui-form">{% for n, p in presets.items() %}
+<button type="button" class="preset" data-map='{"bg":"{{ p.bg_bottom }}","panel":"{{ p.bg_top }}","ink":"{{ p.cream }}","gold":"{{ p.gold }}","mut":"{{ p.cream }}","line":"{{ p.frame_line }}"}'><i style="background:{{ p.gold }}"></i>{{ n }}</button>{% endfor %}</div>
+<form method="post" action="/appearance/ui" id="ui-form"><div class="swatches">
+{% for k in ui_keys %}<label>{{ k }}<input type="color" name="{{ k }}" value="{{ ui[k] }}"></label>{% endfor %}</div>
+<p><button class="primary">Save studio colours</button> <button name="reset" value="1">Reset to default</button></p></form>
+<div class="preview-ui"><b style="color:var(--gold)">Preview</b> <span class="muted">muted text</span> <button class="primary" type="button">Primary</button> <button type="button">Button</button></div>
+</section>
+<section class="card"><h2>Video colours</h2>
+<p class="muted">Default colours for new videos (HyperFrames palette). You can still override them per project when creating it. Text contrast is checked and warned about in the render report.</p>
+<form method="post" action="/appearance/video">
+<label>Preset<select name="preset">{% for n in presets %}<option value="{{ n }}" {{ 'selected' if n == video_preset }}>{{ n }}</option>{% endfor %}</select></label>
+<label class="chk"><input type="checkbox" name="custom" value="1"> Use the custom colours below instead of the preset</label>
+<div class="swatches">{% for k in video_keys %}<label>{{ k }}<input type="color" name="{{ k }}" value="{{ video[k] }}"></label>{% endfor %}</div>
+<p><button class="primary">Save video colours</button></p></form></section>
+{% endblock %}

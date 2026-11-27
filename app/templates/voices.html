@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block body %}
+<section class="card"><h2>Cloned voices</h2>
+<p class="muted">A clone is a 10 to 30 second clean speech sample used as the XTTS speaker reference (same folder layout as videos.izdrail.com).
+Only upload a voice that is yours or that the speaker has agreed to. The sample stays on this machine.</p>
+{% if not xtts_ok %}<div class="flash">The XTTS engine is not installed here (needs <code>pip install TTS torch</code>). You can add and manage voices now; generating speech with them needs XTTS, or <code>VIDEOS_REPO_PATH</code> pointing at a videos.izdrail.com checkout.</div>{% endif %}
+{% for v in voices %}<div class="row"><b>{{ v.name }}</b><span class="tag">{{ v.duration_s }}s</span>
+<span class="tag {{ 'ok' if v.consent_confirmed else 'warn' }}">{{ 'consent recorded' if v.consent_confirmed else 'no consent record' }}</span>
+<audio controls preload="none" src="/voices/{{ v.name }}/sample.wav"></audio>
+<form method="post" action="/voices/{{ v.name }}/test" class="inline"><button {{ '' if xtts_ok else 'disabled' }}>Test</button></form>
+<form method="post" action="/voices/{{ v.name }}/delete" class="inline" onsubmit="return confirm('Delete this voice?')"><button>Delete</button></form></div>
+{% else %}<p class="muted">No cloned voices yet.</p>{% endfor %}</section>
+<section class="card"><h2>Add a voice</h2>
+<form method="post" action="/voices" enctype="multipart/form-data" class="grid">
+<label>Name<input name="name" required pattern="[A-Za-z0-9 _-]{2,40}" placeholder="e.g. stefan"></label>
+<label>Language<input name="language" value="en"></label>
+<label>Audio sample (wav, mp3, m4a, ogg, flac)<input type="file" name="file" accept="audio/*" required></label>
+<label class="wide">Note (optional)<input name="note"></label>
+<label class="chk wide"><input type="checkbox" name="consent" value="true" required> I own this voice or have the speaker's permission to clone it</label>
+<button class="primary">Add voice</button></form></section>
+{% endblock %}

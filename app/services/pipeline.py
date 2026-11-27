@@ -16,7 +16,10 @@ from app.services.captions.align import Transcriber, align_to_text, to_srt
 from app.services.hyperframes.builder import HyperframesBuilder
 from app.services.hyperframes.runner import HyperframesRunner
 from app.services.media.discovery import MediaDiscovery, ProviderSet
+from app.services.audio.library import MusicLibrary
+from app.services.media.imagegen import ImageGenError, ImageGenerator
 from app.services.media.library import MediaLibrary
+from app.services.theme import resolve_video_palette, video_warnings
 from app.services.media.safety import safe_join
 from app.services.planning.planner import plan_scenes, retime
 from app.services.qa import checks
@@ -42,6 +45,9 @@ class Pipeline:
         self.lib = MediaLibrary(db, settings.library_dir)
         self.tts = tts or TTSService(settings)
         self.discovery = discovery or MediaDiscovery(settings, self.lib, ProviderSet(settings))
+        self.imagegen = ImageGenerator(settings, self.lib)
+        self.discovery.generator = self.imagegen
+        self.music = MusicLibrary(settings)
         self.scripts = scripts or ScriptService(build_llm(settings))
         self.runner = runner or HyperframesRunner(settings.hyperframes_cmd)
         self.transcriber = transcriber or Transcriber(settings.cache_dir / "tts")
@@ -173,6 +179,17 @@ class Pipeline:
         self.db.log_event(pid, "asset_replaced", f"{scene_id}={asset_id}")
         return plan
 
+    def generate_visual(self, pid: str, scene_id: str, prompt: str = "") -> ScenePlan:
+        """Generate a new AI image for one scene (each call with the same prompt gives a new variation)."""
+        plan = self.load_plan(pid)
+        sc = next(s for s in plan.scenes if s.id == scene_id)
+        n = sum(1 for e in self.db.history(pid) if e.get("event") == "image_generated" and e.get("detail", "").startswith(scene_id))
+        row = self.imagegen.generate(prompt.strip() or sc.search_query or sc.headline, scene_text=sc.narration, variation=n)
+        sc.media = self.discovery._choice(row, 1.0)
+        self.save_plan(pid, plan)
+        self.db.log_event(pid, "image_generated", f"{scene_id}={row['id']}")
+        return plan
+
     def regenerate_visual(self, pid: str, scene_id: str) -> ScenePlan:
         plan = self.load_plan(pid)
         req = self.request(pid)
@@ -193,8 +210,13 @@ class Pipeline:
         if missing:
             raise ValueError(f"scenes without media: {', '.join(missing)}")
         b = HyperframesBuilder(style, hf_version=self.s.hyperframes_version)
+        palette = resolve_video_palette(style.palette, req.theme_preset, req.palette)
+        music_file = None
+        if req.music and req.music_track:
+            music_file = Path(self.music.get(req.music_track)["path"])
         hf = b.build(self.pdir(pid), plan, script, voice_wav=Path(plan.voice_path), cache_dir=self.s.cache_dir,
-                     music=req.music, sfx=req.sfx, captions=req.captions, series=req.series_title, lang=req.language)
+                     music=req.music, sfx=req.sfx, captions=req.captions, series=req.series_title, lang=req.language,
+                     palette=palette, music_file=music_file)
         if ctx:
             ctx.progress("compose", 0.82, "HyperFrames project written")
         return hf
@@ -230,7 +252,11 @@ class Pipeline:
                 "created": datetime.now().isoformat(), "hyperframes": self.s.hyperframes_version,
                 "verification": v["info"], "metrics": pm, "reference_comparison": cmp_rows,
                 "credits": [{"scene": s.id, "attribution": s.media.attribution, "source_url": s.media.source_url,
-                             "license": s.media.license} for s in plan.scenes if s.media and s.media.source_url]}
+                             "license": s.media.license} for s in plan.scenes if s.media and s.media.source_url],
+                "ai_images": [{"scene": s.id, "license": s.media.license, "attribution": s.media.attribution}
+                              for s in plan.scenes if s.media and s.media.source == "ai-generated"],
+                "music": self._music_credit(req),
+                "palette_warnings": video_warnings(resolve_video_palette(style.palette, req.theme_preset, req.palette))}
         (d / "metadata.json").write_text(json.dumps(meta, indent=2))
         (d / "report.md").write_text(self.report(pid, script, plan, res, v, pm, cmp_rows))
         out_copy = self.s.output_dir / f"{pid}.mp4"
@@ -239,6 +265,13 @@ class Pipeline:
         self.db.log_event(pid, "rendered", str(final))
         step("done", 1.0, "done")
         return {"final": str(final), "verification": v, "metrics": pm, "comparison": cmp_rows}
+
+    def _music_credit(self, req: GenerationRequest) -> dict | None:
+        if not (req.music and req.music_track):
+            return None
+        m = self.music.get(req.music_track)
+        return {"title": m["title"], "source": m["source"], "licence_status": m["licence_status"],
+                "attribution_required": m["attribution_required"], "note": m["licence_note"], "attribution": m.get("attribution", "")}
 
     def report(self, pid, script, plan, res, v, pm, cmp_rows) -> str:
         lines = [f"# Generation report: {script.title}", "", f"Project `{pid}`, generated {datetime.now():%Y-%m-%d %H:%M}.", "",
@@ -257,6 +290,16 @@ class Pipeline:
         for s in plan.scenes:
             if s.media and s.media.attribution:
                 lines.append(f"- {s.id}: {s.media.attribution} ({s.media.license}) {s.media.source_url}")
+        mc = self._music_credit(self.request(pid))
+        if mc:
+            lines.append(f"- Music: {mc['title']} ({mc['source']}), licence status: {mc['licence_status']}, "
+                         f"attribution required: {mc['attribution_required']}. {mc['note']}")
+        for s in plan.scenes:
+            if s.media and s.media.source == "ai-generated":
+                lines.append(f"- {s.id}: {s.media.attribution} [{s.media.license[:120]}]")
+        for w in video_warnings(resolve_video_palette(load_style(self.s, self.request(pid).style_profile).palette,
+                                                      self.request(pid).theme_preset, self.request(pid).palette)):
+            lines.append(f"- Colour warning: {w}")
         if script.review_notes:
             lines += ["", "## Script review notes", *[f"- {n}" for n in script.review_notes]]
         return "\n".join(lines) + "\n"

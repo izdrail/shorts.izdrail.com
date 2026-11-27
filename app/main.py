@@ -5,14 +5,18 @@ import tempfile
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from app.context import App, build_app
 from app.schemas.models import GenerationRequest, Script, VisualSource
 from app.services.media.safety import UnsafeInput, safe_join
+from app.services.audio.library import MusicError
+from app.services.media.imagegen import ImageGenError
 from app.services.script.generator import script_from_text
+from app.services.theme import PRESETS, UI_KEYS, VIDEO_KEYS, theme_css, ui_theme, valid_hex
+from app.services.voice.tts import TTSError
 
 BASE = Path(__file__).resolve().parent
 ALLOWED_PREVIEW = {".mp4", ".jpg", ".jpeg", ".png", ".json", ".srt", ".md", ".wav", ".html"}
@@ -29,6 +33,19 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
     import time as _t
     tpl.env.filters["timestamp"] = lambda v: _t.strftime("%Y-%m-%d %H:%M", _t.localtime(v))
     ctx.jobs.recover()
+
+    from fastapi.exceptions import RequestValidationError
+    from starlette.exceptions import HTTPException as StarletteHTTPException
+    import html as _html
+
+    @api.exception_handler(StarletteHTTPException)
+    async def http_err(request: Request, exc: StarletteHTTPException):
+        if "text/html" in request.headers.get("accept", "") and request.method in ("GET", "POST"):
+            body = (f"<!doctype html><link rel=stylesheet href=/static/studio.css><link rel=stylesheet href=/theme.css>"
+                    f"<main><div class=flash><b>{exc.status_code}</b> {_html.escape(str(exc.detail))}</div>"
+                    f"<p><a href='javascript:history.back()'>Back</a></p></main>")
+            return HTMLResponse(body, status_code=exc.status_code)
+        return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
 
     def project_or_404(pid: str) -> dict:
         p = ctx.db.get_project(pid)
@@ -55,20 +72,34 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
         projects = ctx.db.list_projects()
         for p in projects:
             p["has_thumb"] = (Path(p["dir"]) / "thumbnail.jpg").exists()
-        return tpl.TemplateResponse(request, "index.html", {"projects": projects, "voices": ctx.pipeline.tts.voices("piper"),
-                                                            "engines": ["piper", "gtts", "videos_repo"]})
+        saved = ctx.db.get_settings()
+        engines = ["piper", "gtts", "videos_repo", "xtts"]
+        return tpl.TemplateResponse(request, "index.html", {
+            "projects": projects, "voices": ctx.pipeline.tts.voices("piper"), "engines": engines,
+            "voices_by_engine": {e: ctx.pipeline.tts.voices(e) for e in engines},
+            "tracks": ctx.pipeline.music.list(), "presets": PRESETS, "video_keys": VIDEO_KEYS,
+            "defaults": {**PRESETS["royal"], **saved.get("video_palette", {})},
+            "default_preset": saved.get("video_preset", "royal"), "xtts_ok": ctx.pipeline.tts.engines["xtts"].available()})
 
     @api.post("/projects")
     def create_project(topic: str = Form(""), script_text: str = Form(""), source_url: str = Form(""),
                        duration_s: float = Form(30), language: str = Form("en"), voice: str = Form("en_GB-alan-medium"),
                        tts_engine: str = Form("piper"), visual_source: str = Form("auto"), music: bool = Form(False),
                        sfx: bool = Form(False), captions: bool = Form(False), series_title: str = Form("Weekly Brief"),
-                       offline: bool = Form(False), auto_render: bool = Form(False)):
+                       offline: bool = Form(False), auto_render: bool = Form(False), music_track: str = Form(""),
+                       theme_preset: str = Form(""), custom_colors: bool = Form(False), pal_bg_top: str = Form(""),
+                       pal_bg_bottom: str = Form(""), pal_panel: str = Form(""), pal_cream: str = Form(""),
+                       pal_gold: str = Form(""), pal_gold_dim: str = Form(""), pal_frame_line: str = Form("")):
+        pal = {}
+        if custom_colors:
+            pal = {k: v for k, v in {"bg_top": pal_bg_top, "bg_bottom": pal_bg_bottom, "panel": pal_panel, "cream": pal_cream,
+                                     "gold": pal_gold, "gold_dim": pal_gold_dim, "frame_line": pal_frame_line}.items() if v}
         try:
             req = GenerationRequest(topic=topic, script_text=script_text, source_url=source_url, duration_s=duration_s,
                                     language=language, voice=voice, tts_engine=tts_engine,
                                     visual_source=VisualSource(visual_source), music=music, sfx=sfx, captions=captions,
-                                    series_title=series_title, offline=offline)
+                                    series_title=series_title, offline=offline, music_track=music_track,
+                                    theme_preset=theme_preset, palette=pal)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         pid = ctx.pipeline.create(req, topic)
@@ -124,6 +155,17 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
             ctx.pipeline.replace_asset(pid, sid, asset_id)
         except (KeyError, StopIteration):
             raise HTTPException(404, "unknown scene or asset")
+        return RedirectResponse(f"/projects/{pid}#{sid}", 303)
+
+    @api.post("/projects/{pid}/scenes/{sid}/generate")
+    def gen_image(pid: str, sid: str, prompt: str = Form("")):
+        project_or_404(pid)
+        try:
+            ctx.pipeline.generate_visual(pid, sid, prompt)
+        except StopIteration:
+            raise HTTPException(404, "unknown scene")
+        except ImageGenError as exc:
+            raise HTTPException(503, str(exc)) from exc
         return RedirectResponse(f"/projects/{pid}#{sid}", 303)
 
     @api.post("/projects/{pid}/scenes/{sid}/regenerate")
@@ -222,6 +264,145 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
                     object.__setattr__(ctx.settings, k, v.strip())
         return RedirectResponse("/settings", 303)
 
+    # ---------- appearance (colours) ----------
+    @api.get("/theme.css")
+    def theme_css_route():
+        return Response(theme_css(ui_theme(ctx.db.get_settings().get("ui_theme"))), media_type="text/css",
+                        headers={"Cache-Control": "no-cache"})
+
+    @api.get("/appearance", response_class=HTMLResponse)
+    def appearance(request: Request):
+        saved = ctx.db.get_settings()
+        return tpl.TemplateResponse(request, "appearance.html", {
+            "ui": ui_theme(saved.get("ui_theme")), "ui_keys": list(UI_KEYS), "presets": PRESETS,
+            "video": {**PRESETS["royal"], **saved.get("video_palette", {})}, "video_keys": VIDEO_KEYS,
+            "video_preset": saved.get("video_preset", "royal")})
+
+    @api.post("/appearance/ui")
+    async def save_ui_theme(request: Request):
+        form = await request.form()
+        try:
+            if form.get("reset"):
+                ctx.db.set_setting("ui_theme", {})
+            else:
+                ctx.db.set_setting("ui_theme", {k: valid_hex(str(form.get(k, ""))) for k in UI_KEYS if form.get(k)})
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        return RedirectResponse("/appearance", 303)
+
+    @api.post("/appearance/video")
+    async def save_video_theme(request: Request):
+        form = await request.form()
+        preset = str(form.get("preset", ""))
+        if preset and preset not in PRESETS:
+            raise HTTPException(422, "unknown preset")
+        try:
+            pal = {k: valid_hex(str(form.get(k, ""))) for k in VIDEO_KEYS if form.get(k)} if form.get("custom") else {}
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        ctx.db.set_setting("video_preset", preset or "royal")
+        ctx.db.set_setting("video_palette", pal or (PRESETS[preset] if preset else {}))
+        return RedirectResponse("/appearance", 303)
+
+    # ---------- cloned voices ----------
+    @api.get("/voices", response_class=HTMLResponse)
+    def voices_page(request: Request, msg: str = ""):
+        eng = ctx.pipeline.tts.engines["xtts"]
+        return tpl.TemplateResponse(request, "voices.html", {"voices": ctx.pipeline.tts.clones.list(), "xtts_ok": eng.available(),
+                                                             "msg": msg})
+
+    @api.post("/voices")
+    async def add_voice(name: str = Form(...), consent: bool = Form(False), note: str = Form(""), language: str = Form("en"),
+                        file: UploadFile = File(...)):
+        limit = ctx.settings.max_upload_mb * 1024 * 1024
+        data = await file.read(limit + 1)
+        if len(data) > limit:
+            raise HTTPException(413, "file too large")
+        try:
+            ctx.pipeline.tts.clones.add(name, data, Path(file.filename or "").suffix, consent=consent, note=note, language=language)
+        except (ValueError, TTSError) as exc:
+            raise HTTPException(422, str(exc)) from exc
+        return RedirectResponse("/voices", 303)
+
+    @api.post("/voices/{name}/delete")
+    def delete_voice(name: str):
+        try:
+            ctx.pipeline.tts.clones.delete(name)
+        except (KeyError, ValueError):
+            raise HTTPException(404, "unknown voice")
+        return RedirectResponse("/voices", 303)
+
+    @api.get("/voices/{name}/sample.wav")
+    def voice_sample(name: str):
+        try:
+            return FileResponse(ctx.pipeline.tts.clones.sample(name))
+        except (TTSError, ValueError):
+            raise HTTPException(404)
+
+    @api.post("/voices/{name}/test")
+    def test_voice(name: str, text: str = Form("This is a short test of my cloned voice."), language: str = Form("en")):
+        try:
+            wav = ctx.pipeline.tts.speak(text[:300], engine="xtts", voice=name, language=language)
+        except (TTSError, ValueError) as exc:
+            raise HTTPException(503, str(exc)) from exc
+        return FileResponse(wav, media_type="audio/wav")
+
+    # ---------- music (royalty-free) ----------
+    @api.get("/music", response_class=HTMLResponse)
+    def music_page(request: Request, q: str = ""):
+        results, err = [], ""
+        if q:
+            try:
+                results = ctx.pipeline.music.index.search(q)
+            except MusicError as exc:
+                err = str(exc)
+        return tpl.TemplateResponse(request, "music.html", {"q": q, "results": results, "err": err, "tracks": ctx.pipeline.music.list()})
+
+    @api.post("/music/add")
+    def music_add(track_id: str = Form(...), title: str = Form("")):
+        try:
+            ctx.pipeline.music.add_from_youtube(track_id, title)
+        except MusicError as exc:
+            raise HTTPException(502, str(exc)) from exc
+        return RedirectResponse("/music", 303)
+
+    @api.post("/music/upload")
+    async def music_upload(file: UploadFile = File(...), title: str = Form(""), licence: str = Form(""), attribution: str = Form("")):
+        limit = ctx.settings.max_upload_mb * 1024 * 1024
+        data = await file.read(limit + 1)
+        if len(data) > limit:
+            raise HTTPException(413, "file too large")
+        try:
+            ctx.pipeline.music.add_upload(data, Path(file.filename or "").suffix, title, licence, attribution)
+        except MusicError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        return RedirectResponse("/music", 303)
+
+    @api.post("/music/{tid}/verify")
+    def music_verify(tid: str, attribution_required: str = Form(...), checked: bool = Form(False)):
+        if not checked:
+            raise HTTPException(422, "tick the box to confirm you checked this track's licence in YouTube Studio")
+        try:
+            ctx.pipeline.music.verify(tid, attribution_required)
+        except MusicError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        return RedirectResponse("/music", 303)
+
+    @api.post("/music/{tid}/delete")
+    def music_delete(tid: str):
+        try:
+            ctx.pipeline.music.delete(tid)
+        except MusicError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        return RedirectResponse("/music", 303)
+
+    @api.get("/music/{tid}/audio")
+    def music_audio(tid: str):
+        try:
+            return FileResponse(ctx.pipeline.music.get(tid)["path"], media_type="audio/mpeg")
+        except MusicError:
+            raise HTTPException(404)
+
     @api.get("/health")
     def health():
         return {"ok": True, "db": ctx.db.journal_mode()}
@@ -229,12 +410,12 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
     return api
 
 
-app = None
+_app = None
 
 
 def __getattr__(name: str):  # lazy `uvicorn app.main:app`
-    global app
+    global _app
     if name == "app":
-        app = create_app()
-        return app
+        _app = _app or create_app()
+        return _app
     raise AttributeError(name)

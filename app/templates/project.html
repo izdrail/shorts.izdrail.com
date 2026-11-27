@@ -39,7 +39,8 @@
   {% if s.layout.value in ('photo_headline','stat') %}<label>Visual search<input name="search_query" value="{{ s.search_query }}"></label>{% endif %}
   <button>Save scene</button></form>
  {% if s.layout.value in ('photo_headline','stat') %}
- <form method="post" action="/projects/{{ p.id }}/scenes/{{ s.id }}/regenerate" class="inline"><button>Regenerate visual</button></form>
+ <form method="post" action="/projects/{{ p.id }}/scenes/{{ s.id }}/regenerate" class="inline"><button>Find another image</button></form>
+ <form method="post" action="/projects/{{ p.id }}/scenes/{{ s.id }}/generate" class="inline"><input name="prompt" placeholder="describe an image to generate" value="{{ s.search_query }}"><button>Generate AI image</button></form>
  <form method="post" action="/projects/{{ p.id }}/scenes/{{ s.id }}/asset" class="inline">
   <select name="asset_id">{% for a in assets %}<option value="{{ a.id }}">{{ (a.title or a.id)[:50] }}</option>{% endfor %}</select><button>Use library asset</button></form>{% endif %}
  </div></article>{% endfor %}</div>

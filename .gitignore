@@ -12,3 +12,4 @@ library/*
 node_modules/
 .hyperframes/
 *.db*
+voice_samples/
