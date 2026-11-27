@@ -45,7 +45,7 @@ def doctor(strict: bool = False) -> int:
     rows.append(("pixabay key", "set" if s.pixabay_api_key else "unset (optional)", True))
     ok = True
     for name, val, good in rows:
-        tag = "warn" if good == "warn" else ("ok" if good else "FAIL")
+        tag = "warn" if good == "warn" else ("ok" if good is True else "FAIL")
         print(f"[{tag}] {name}: {val}")
         ok &= good in (True, "warn")
     return 0 if ok else 1
