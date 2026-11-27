@@ -249,6 +249,7 @@ class Pipeline:
         cmp_rows = checks.compare_to_reference(pm, style)
         meta = {"title": script.title, "description": script.description, "hashtags": script.hashtags,
                 "duration": plan.duration, "language": req.language, "voice": req.voice, "engine": req.tts_engine,
+                "engine_used": list(self.tts.last_engine), "device": __import__("app.services.gpu", fromlist=["device"]).device(),
                 "created": datetime.now().isoformat(), "hyperframes": self.s.hyperframes_version,
                 "verification": v["info"], "metrics": pm, "reference_comparison": cmp_rows,
                 "credits": [{"scene": s.id, "attribution": s.media.attribution, "source_url": s.media.source_url,

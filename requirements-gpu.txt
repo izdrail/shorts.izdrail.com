@@ -1,0 +1,6 @@
+# Local GPU stack (optional, heavy). Install torch first with the CUDA build matching your driver, e.g.
+#   pip install torch --index-url https://download.pytorch.org/whl/cu121
+coqui-tts>=0.24
+diffusers>=0.30
+transformers
+accelerate

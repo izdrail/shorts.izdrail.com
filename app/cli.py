@@ -11,7 +11,7 @@ from app.context import build_app
 from app.schemas.models import GenerationRequest, VisualSource
 
 
-def doctor() -> int:
+def doctor(strict: bool = False) -> int:
     s = get_settings()
     rows = []
 
@@ -35,13 +35,19 @@ def doctor() -> int:
         rows.append(("tts:piper", "installed", True))
     except ImportError:
         rows.append(("tts:piper", "missing", False))
+    from app.services.gpu import gpu_report
+    for g in gpu_report():  # local-GPU defaults: images (diffusers) and voices (Coqui XTTS)
+        rows.append((g["name"], g["detail"] + ("" if g["ok"] else f"  -> {g['fix']}"), True if g["ok"] else ("FAIL" if strict else "warn")))
+    rows.append(("image backend", f"{s.image_backend} (local GPU first; IMAGE_API_URL {'set' if s.image_api_url else 'unset, optional'})", True))
+    rows.append(("tts engine", f"{s.tts_engine} (cloned voice, else Coqui XTTS speaker, else piper)", True))
     rows.append(("ollama url", s.ollama_api_url, bool(s.ollama_api_url)))
     rows.append(("pexels key", "set" if s.pexels_api_key else "unset (optional)", True))
     rows.append(("pixabay key", "set" if s.pixabay_api_key else "unset (optional)", True))
     ok = True
     for name, val, good in rows:
-        print(f"[{'ok' if good else 'FAIL'}] {name}: {val}")
-        ok &= bool(good)
+        tag = "warn" if good == "warn" else ("ok" if good else "FAIL")
+        print(f"[{tag}] {name}: {val}")
+        ok &= good in (True, "warn")
     return 0 if ok else 1
 
 
@@ -63,7 +69,8 @@ def generate(req: GenerationRequest, title: str = "", render: bool = True) -> in
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser("shorts-studio")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("doctor")
+    dd = sub.add_parser("doctor")
+    dd.add_argument("--strict", action="store_true", help="fail when the local GPU stack (torch, CUDA, Coqui TTS, diffusers) is incomplete")
     d = sub.add_parser("demo")
     d.add_argument("--offline", action="store_true", help="no network visuals (placeholder art)")
     d.add_argument("--captions", action="store_true")
@@ -73,7 +80,7 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--script-file")
     g.add_argument("--duration", type=float, default=30)
     g.add_argument("--voice", default="en_GB-alan-medium")
-    g.add_argument("--engine", default="piper")
+    g.add_argument("--engine", default="auto", help="auto|xtts|coqui|piper|gtts|videos_repo")
     g.add_argument("--series", default="Weekly Brief")
     g.add_argument("--captions", action="store_true")
     g.add_argument("--no-render", action="store_true")
@@ -83,7 +90,7 @@ def main(argv: list[str] | None = None) -> int:
     sv.add_argument("--port", type=int, default=8000)
     a = ap.parse_args(argv)
     if a.cmd == "doctor":
-        return doctor()
+        return doctor(a.strict)
     if a.cmd == "demo":
         req = GenerationRequest(topic="the Moon (demo)", offline=True if a.offline else False, series_title=a.series,
                                 captions=a.captions, visual_source=VisualSource.auto, script_text="")

@@ -68,11 +68,16 @@ class LocalBackend:
         except ImportError:
             return False
 
+    def on_gpu(self) -> bool:
+        from app.services.gpu import device
+        return device() in ("cuda", "mps")
+
     def generate(self, prompt, width, height, seed):
         import torch
         from diffusers import AutoPipelineForText2Image
         if self._pipe is None:
-            dev = "cuda" if torch.cuda.is_available() else "cpu"
+            from app.services.gpu import device
+            dev = device() if device() != "mps" else "mps"
             self._pipe = AutoPipelineForText2Image.from_pretrained(
                 self.model, torch_dtype=torch.float16 if dev == "cuda" else torch.float32).to(dev)
         g = torch.Generator().manual_seed(seed)
@@ -92,8 +97,8 @@ class ImageGenerator:
     def __init__(self, settings: Settings, library, backends: list[Backend] | None = None):
         self.s, self.lib = settings, library
         self.backends = backends if backends is not None else [
-            RemoteBackend(settings.image_api_url, settings.image_api_key),
-            LocalBackend(settings.image_model),
+            LocalBackend(settings.image_model),  # local GPU first
+            RemoteBackend(settings.image_api_url, settings.image_api_key),  # optional fallback
         ]
         if settings.image_backend in ("remote", "local"):
             self.backends = [b for b in self.backends if b.name == settings.image_backend]

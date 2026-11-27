@@ -95,14 +95,29 @@ class VoiceLibrary:
         d.rmdir()
 
 
-class XTTSEngine(Engine):
-    """Coqui XTTS v2 voice cloning. Needs `pip install TTS torch` (heavy, optional) and accepts the
-    Coqui CPML terms on first model download. The voice argument is a cloned-voice name."""
-    name = "xtts"
-    LANGS = {"en", "es", "fr", "de", "it", "pt", "pl", "tr", "ru", "nl", "cs", "ar", "zh-cn", "ja", "hu", "ko", "hi"}
+_MODEL = {}
 
-    def __init__(self, voices: VoiceLibrary, model: str = "tts_models/multilingual/multi-dataset/xtts_v2"):
-        self.voices, self.model, self._tts = voices, model, None
+
+def load_xtts(model: str):
+    """One shared Coqui XTTS v2 model, moved to the GPU when torch sees one."""
+    if model not in _MODEL:
+        from TTS.api import TTS  # type: ignore
+        from app.services.gpu import device
+        t = TTS(model)
+        dev = device()
+        if dev in ("cuda", "mps"):
+            t = t.to(dev)
+        _MODEL[model] = t
+    return _MODEL[model]
+
+
+XTTS_LANGS = {"en", "es", "fr", "de", "it", "pt", "pl", "tr", "ru", "nl", "cs", "ar", "zh-cn", "ja", "hu", "ko", "hi"}
+
+
+class _CoquiBase(Engine):
+    def __init__(self, voices: VoiceLibrary, model: str = "tts_models/multilingual/multi-dataset/xtts_v2",
+                 speaker: str = "Claribel Dervla"):
+        self.voices, self.model, self.speaker = voices, model, speaker
 
     def available(self) -> bool:
         try:
@@ -111,11 +126,28 @@ class XTTSEngine(Engine):
         except ImportError:
             return False
 
+    def _check(self, language: str) -> None:
+        if language not in XTTS_LANGS:
+            raise TTSError(f"XTTS does not support language '{language}' (supported: {sorted(XTTS_LANGS)})")
+
+
+class XTTSEngine(_CoquiBase):
+    """Coqui XTTS v2 voice cloning from a reference sample. The voice argument is a cloned-voice name.
+    Needs `pip install coqui-tts torch` and the Coqui CPML licence accepted on first model download."""
+    name = "xtts"
+
     def synth(self, text, voice, language, speed, out_wav):
-        if language not in self.LANGS:
-            raise TTSError(f"XTTS does not support language '{language}' (supported: {sorted(self.LANGS)})")
+        self._check(language)
         sample = self.voices.sample(voice)
-        if self._tts is None:
-            from TTS.api import TTS  # type: ignore
-            self._tts = TTS(self.model)
-        self._tts.tts_to_file(text=text, speaker_wav=str(sample), language=language, file_path=str(out_wav), speed=speed)
+        load_xtts(self.model).tts_to_file(text=text, speaker_wav=str(sample), language=language,
+                                          file_path=str(out_wav), speed=speed)
+
+
+class CoquiEngine(_CoquiBase):
+    """Coqui XTTS v2 with one of its built-in speakers (no cloning). The voice argument is a speaker name."""
+    name = "coqui"
+
+    def synth(self, text, voice, language, speed, out_wav):
+        self._check(language)
+        spk = voice if voice and " " in voice else self.speaker  # built-in names look like "Claribel Dervla"
+        load_xtts(self.model).tts_to_file(text=text, speaker=spk, language=language, file_path=str(out_wav), speed=speed)

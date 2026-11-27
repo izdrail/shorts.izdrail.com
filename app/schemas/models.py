@@ -27,7 +27,7 @@ class GenerationRequest(BaseModel):
     duration_s: float = Field(30.0, ge=10, le=90)
     language: str = "en"
     voice: str = "en_GB-alan-medium"
-    tts_engine: str = "piper"
+    tts_engine: str = "auto"  # auto | xtts | coqui | piper | gtts | videos_repo
     visual_source: VisualSource = VisualSource.auto
     music: bool = True
     sfx: bool = True

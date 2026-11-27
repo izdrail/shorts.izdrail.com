@@ -199,3 +199,51 @@ def test_request_palette_reaches_composition(settings, style, tmp_path):
 def test_new_pages_render(client):
     for u in ("/", "/voices", "/music", "/appearance", "/library", "/settings"):
         assert client.get(u).status_code == 200, u
+
+
+# ----- local GPU defaults -----
+def test_defaults_prefer_local_gpu(settings):
+    from app.config import Settings
+    from app.schemas.models import GenerationRequest
+    assert Settings().tts_engine == "auto" and Settings().image_backend == "auto"
+    assert GenerationRequest(topic="x").tts_engine == "auto"
+    db = Database(settings.db_path)
+    g = ImageGenerator(settings, MediaLibrary(db, settings.library_dir))
+    assert [b.name for b in g.backends] == ["local", "remote"]
+
+
+def test_auto_engine_resolution(settings, tmp_path):
+    from app.services.voice.tts import TTSService
+    t = TTSService(settings)
+
+    class Yes:
+        def available(self): return True
+    class No:
+        def available(self): return False
+    t.clones.add("anna", tone_wav(tmp_path / "a.wav", 7), ".wav", consent=True)
+    t.engines.update({"xtts": Yes(), "coqui": Yes(), "piper": Yes()})
+    assert t.resolve("auto", "anna") == ("xtts", "anna")
+    assert t.resolve("auto", "en_GB-alan-medium") == ("coqui", settings.coqui_speaker)
+    t.engines["coqui"] = No()
+    assert t.resolve("auto", "en_GB-alan-medium") == ("piper", "en_GB-alan-medium")
+    t.engines["piper"] = No()
+    assert t.resolve("auto", "x")[0] == "gtts"
+    assert t.resolve("piper", "v") == ("piper", "v")  # explicit engine is never rewritten
+
+
+def test_gpu_report_never_raises_and_doctor_strict(settings, capsys, monkeypatch):
+    from app.services import gpu
+    rows = gpu.gpu_report()
+    assert {"torch", "gpu"} <= {r["name"] for r in rows} and all("fix" in r for r in rows)
+    monkeypatch.setattr(gpu, "gpu_report", lambda: [{"name": "gpu", "detail": "cpu", "ok": False, "required": True, "fix": "install cuda"}])
+    from app import cli
+    monkeypatch.setenv("DATA_DIR", str(settings.root))
+    cli.doctor(strict=False)
+    out = capsys.readouterr().out
+    assert "[warn] gpu: cpu" in out
+    assert cli.doctor(strict=True) == 1
+    assert "[FAIL] gpu" in capsys.readouterr().out
+
+
+def test_settings_page_shows_gpu_section(client):
+    assert "Local AI (GPU)" in client.get("/settings").text

@@ -13,7 +13,7 @@ from pathlib import Path
 from app.config import Settings
 
 log = logging.getLogger(__name__)
-SUPPORTED_ENGINES = ["piper", "gtts", "videos_repo", "xtts"]
+SUPPORTED_ENGINES = ["auto", "xtts", "coqui", "piper", "gtts", "videos_repo"]
 REPO_ENGINES = ["kokoro", "xtts", "gtts", "mms"]  # reachable through the bridge
 
 
@@ -128,15 +128,17 @@ class TTSService:
         self.s = settings
         self.cache = settings.cache_dir / "tts"
         self.cache.mkdir(parents=True, exist_ok=True)
-        from app.services.voice.clone import VoiceLibrary, XTTSEngine
+        from app.services.voice.clone import CoquiEngine, VoiceLibrary, XTTSEngine
         self.clones = VoiceLibrary(settings.root / "voice_samples")
         self.engines = engines or {
             "piper": PiperEngine(settings.cache_dir / "voices"),
             "gtts": GTTSEngine(),
             "videos_repo": VideosRepoEngine(settings.videos_repo_path),
             "xtts": XTTSEngine(self.clones),
+            "coqui": CoquiEngine(self.clones, speaker=settings.coqui_speaker),
         }
         self.stats = {"hits": 0, "misses": 0}
+        self.last_engine: tuple[str, str] = ("", "")
 
     def key(self, text: str, engine: str, voice: str, language: str, speed: float) -> str:
         extra = ""
@@ -147,7 +149,21 @@ class TTSService:
                 extra = ""
         return hashlib.sha256(f"{engine}|{voice}|{extra}|{language}|{speed:.3f}|{text}".encode()).hexdigest()[:32]
 
+    def resolve(self, engine: str, voice: str) -> tuple[str, str]:
+        """engine 'auto': cloned voice -> xtts; else Coqui XTTS stock speaker; else piper; else gtts."""
+        if engine != "auto":
+            return engine, voice
+        if voice in self.clones.names() and self.engines["xtts"].available():
+            return "xtts", voice
+        if self.engines["coqui"].available():
+            return "coqui", self.s.coqui_speaker
+        if self.engines["piper"].available():
+            return "piper", voice if not " " in voice and voice.count("-") >= 2 else self.s.piper_voice
+        return "gtts", "default"
+
     def speak(self, text: str, *, engine: str, voice: str, language: str = "en", speed: float = 1.0) -> Path:
+        engine, voice = self.resolve(engine, voice)
+        self.last_engine = (engine, voice)
         text = " ".join(text.split())
         if not text:
             raise TTSError("empty narration text")
@@ -177,6 +193,10 @@ class TTSService:
             return local or ["en_GB-alan-medium", "en_US-lessac-medium", "en_GB-northern_english_male-medium"]
         if engine == "xtts":
             return self.clones.names()
+        if engine == "coqui":
+            return [self.s.coqui_speaker, "Ana Florence", "Daisy Studios", "Andrew Chipper", "Craig Gutsy"]
+        if engine == "auto":
+            return self.clones.names() + [self.s.coqui_speaker]
         if engine == "videos_repo":
             return REPO_ENGINES
         return ["default"]

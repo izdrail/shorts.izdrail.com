@@ -7,7 +7,10 @@
 <label>Default Piper voice<input name="piper_voice" value="{{ s.piper_voice }}"></label>
 <label>HyperFrames command<input name="hyperframes_cmd" value="{{ s.hyperframes_cmd }}"></label>
 <button class="primary">Save</button></form>
-<table><tr><th>Key</th><th>Value</th></tr>
+<h3>Local AI (GPU)</h3><table><tr><th>Component</th><th>Status</th><th>Fix</th></tr>
+{% for g in gpu %}<tr><td>{{ g.name }}</td><td><span class="tag {{ 'ok' if g.ok else 'warn' }}">{{ 'ok' if g.ok else 'missing' }}</span> {{ g.detail }}</td><td class="muted">{{ '' if g.ok else g.fix }}</td></tr>{% endfor %}</table>
+<p class="muted">Same check from a terminal: <code>python -m app.cli doctor --strict</code>. Image backends in order: {% for i in image_status %}{{ i.backend }} ({{ 'ready' if i.available else 'not ready' }}){{ ', ' if not loop.last }}{% endfor %}.</p>
+<h3>Configuration</h3><table><tr><th>Key</th><th>Value</th></tr>
 {% for k, v in s.items() %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}</table>
 <p class="muted">API keys are read from environment variables only (PEXELS_API_KEY, PIXABAY_API_KEY, OPENAI_API_KEY). They are never stored or shown.</p></section>
 {% endblock %}

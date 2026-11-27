@@ -73,9 +73,9 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
         for p in projects:
             p["has_thumb"] = (Path(p["dir"]) / "thumbnail.jpg").exists()
         saved = ctx.db.get_settings()
-        engines = ["piper", "gtts", "videos_repo", "xtts"]
+        engines = ["auto", "xtts", "coqui", "piper", "gtts", "videos_repo"]
         return tpl.TemplateResponse(request, "index.html", {
-            "projects": projects, "voices": ctx.pipeline.tts.voices("piper"), "engines": engines,
+            "projects": projects, "voices": ctx.pipeline.tts.voices("auto"), "engines": engines,
             "voices_by_engine": {e: ctx.pipeline.tts.voices(e) for e in engines},
             "tracks": ctx.pipeline.music.list(), "presets": PRESETS, "video_keys": VIDEO_KEYS,
             "defaults": {**PRESETS["royal"], **saved.get("video_palette", {})},
@@ -84,7 +84,7 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
     @api.post("/projects")
     def create_project(topic: str = Form(""), script_text: str = Form(""), source_url: str = Form(""),
                        duration_s: float = Form(30), language: str = Form("en"), voice: str = Form("en_GB-alan-medium"),
-                       tts_engine: str = Form("piper"), visual_source: str = Form("auto"), music: bool = Form(False),
+                       tts_engine: str = Form("auto"), visual_source: str = Form("auto"), music: bool = Form(False),
                        sfx: bool = Form(False), captions: bool = Form(False), series_title: str = Form("Weekly Brief"),
                        offline: bool = Form(False), auto_render: bool = Form(False), music_track: str = Form(""),
                        theme_preset: str = Form(""), custom_colors: bool = Form(False), pal_bg_top: str = Form(""),
@@ -251,7 +251,9 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
                 "library_dir": str(s.library_dir), "projects_dir": str(s.projects_dir), "journal_mode": ctx.db.journal_mode(),
                 "max_concurrent_jobs": s.max_concurrent_jobs, "temp_retention_days": s.temp_retention_days,
                 "videos_repo_path": s.videos_repo_path or "(unset)"}
-        return tpl.TemplateResponse(request, "settings.html", {"s": view, "saved": ctx.db.get_settings()})
+        from app.services.gpu import gpu_report
+        return tpl.TemplateResponse(request, "settings.html", {"s": view, "saved": ctx.db.get_settings(), "gpu": gpu_report(),
+                                                               "image_status": ctx.pipeline.imagegen.status()})
 
     @api.post("/settings")
     def save_settings(ollama_api_url: str = Form(""), ollama_model: str = Form(""), hyperframes_cmd: str = Form(""),
