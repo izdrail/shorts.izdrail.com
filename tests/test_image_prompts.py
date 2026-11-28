@@ -232,3 +232,20 @@ def test_boost_blocked_for_non_astronomy_context_and_needs_second_signal():
     assert boost(sc, cand("Moon crater Tycho from lunar orbit")) == 0.12
     assert boost(sc, cand("Apollo 11 Moon landing", "NASA")) == 0.24
     assert boost(sc, cand("Moon painting by NASA artist")) == 0.0
+
+
+def test_library_reuse_reapplies_context_guards():
+    from app.services.media.discovery import MediaDiscovery as M
+    sc = Scene(id="s05", index=5, start=0, end=5, layout="photo_headline", narration="x", headline="h",
+               search_query="moon", topic_terms=["moon"], keywords=[])
+    q = M.quarantine_reason
+    assert q(sc, "Moon And Lake")
+    assert q(sc, "Moon Monk's robes", "DigitalDefection")
+    assert q(sc, "Jupiter and its Moon diagram")
+    assert q(sc, "Saturn rings diagram", "NASA") == "other planet or diagram"   # authority alone does not save it
+    assert q(Scene(id="s6", index=6, start=0, end=1, layout="photo_headline", narration="x", headline="h", search_query="x", topic_terms=["mars"], keywords=[]), "Mars lander on the surface", "NASA") == ""
+    assert q(sc, "Moon") == "no second on-topic signal"
+    assert q(sc, "The Moon's North Pole", "NASA Goddard") == ""
+    assert q(sc, "Moon crater Tycho from lunar orbit") == ""
+    assert q(Scene(id="s1", index=1, start=0, end=1, layout="photo_headline", narration="x", headline="h",
+                   search_query="x", topic_terms=[], keywords=[]), "Moon And Lake") == ""   # old plans unchanged

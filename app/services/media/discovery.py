@@ -124,6 +124,9 @@ def _without_names(title: str) -> str:
     return " ".join(out)
 
 
+_AUTHORITY = r"\b(nasa|esa|jpl|apollo|lro|hubble|smithsonian|goddard|lunar reconnaissance)\b"
+OTHER_BODIES = {"jupiter", "saturn", "mars", "venus", "mercury", "neptune", "uranus", "pluto", "sun", "comet", "asteroid", "galaxy", "nebula"}
+DIAGRAM_WORDS = {"diagram", "chart", "graph", "infographic", "schematic", "map", "slide", "rings"}
 NON_ASTRO_CONTEXT = {"monk", "robe", "robes", "armor", "armour", "costume", "cosplay", "character", "characters", "game", "games",
                      "gaming", "art", "artwork", "painting", "paintings", "illustration", "cartoon", "anime", "fantasy", "lake",
                      "mountain", "river", "forest", "beach", "wallpaper", "drawing", "sketch", "poster", "logo", "figure", "statue",
@@ -185,6 +188,22 @@ class MediaDiscovery:
         return any(w == h or (len(w) >= 5 and len(h) >= 5 and w[:5] == h[:5]) for w in want for h in have)
 
     @staticmethod
+    def quarantine_reason(scene: Scene, title: str, creator: str = "") -> str:
+        """Extra guards for reusing a stored asset (it passed an older, weaker check when it was saved): non-astronomy
+        context words, and a second on-topic signal (authority or astronomy term) besides the bare topic word."""
+        if not scene.topic_terms:
+            return ""
+        text = f"{title} {creator}".lower()
+        words = set(re.findall(r"[a-z0-9]+", text))
+        if words & NON_ASTRO_CONTEXT:
+            return "non-astronomy context"
+        if words & (OTHER_BODIES | DIAGRAM_WORDS) - set(scene.topic_terms):
+            return "other planet or diagram"  # e.g. a Jupiter ring diagram stored for another video
+        if re.search(_AUTHORITY, text) or words & ASTRO_TERMS:
+            return ""
+        return "no second on-topic signal"
+
+    @staticmethod
     def topic_boost(scene: Scene, c: Candidate) -> float:
         """Long descriptive titles dilute the text similarity, so on-topic hits get credit for naming the topic and for coming
         from an authoritative space source. Only applied after on_topic passed, so every junk/name/sport guard still holds."""
@@ -192,7 +211,7 @@ class MediaDiscovery:
         words = set(re.findall(r"[a-z0-9]+", text))
         if words & NON_ASTRO_CONTEXT:
             return 0.0  # "Moon Monk's robes", "Moon And Lake": the topic word sits in game, art or landscape context
-        authority = bool(re.search(r"\b(nasa|esa|jpl|apollo|lro|hubble|smithsonian|goddard|lunar reconnaissance)\b", text))
+        authority = bool(re.search(_AUTHORITY, text))
         second = authority or bool(words & ASTRO_TERMS)  # a second on-topic signal besides the bare topic word
         have = set(tokens(_without_names(c.title)))
         b = 0.12 if second and any(t in have for t in (scene.topic_terms or [])) else 0.0
@@ -243,6 +262,10 @@ class MediaDiscovery:
                     continue  # AI images are made per scene; reusing another project's picture matched on prompt words only
                 if not self.on_topic(scene, row["title"] or "", row["creator"] or ""):
                     self._note(f"{scene.id} library skip off-topic: {(row['title'] or '')[:50]!r}")
+                    continue
+                why = self.quarantine_reason(scene, row["title"] or "", row["creator"] or "")
+                if why:  # stored assets are never deleted, only skipped for scenes they do not fit
+                    self._note(f"{scene.id} library quarantine ({why}): {(row['title'] or '')[:50]!r}")
                     continue
                 if re.search(r"(?<![a-z])(nc|nd)(?![a-z])", (row["license"] or "").lower()):
                     continue  # cached NC/ND assets are never reused for new videos
