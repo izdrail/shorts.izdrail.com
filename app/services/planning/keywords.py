@@ -57,9 +57,11 @@ ABSTRACT = {"seeing", "real-time", "realtime", "deployment", "advanced", "feat",
             "component", "engineered", "extreme", "conditions", "scale", "operation", "breathtaking", "shifts", "perspective",
             "humanity", "next", "already", "underway", "isn't", "it's", "isnt", "demo", "science", "navigation", "mission",
             "step", "future", "achieve", "reveals", "incredible", "key", "means", "shows", "proof", "complex", "simple",
-            "important", "amazing", "powerful", "beyond", "unlocked", "making", "making"}
-SHOTS = ["wide landscape view", "close-up detail", "low angle", "aerial view", "macro texture", "silhouette against the sky",
-         "symmetrical composition", "long shadows at dusk"]
+            "important", "amazing", "powerful", "beyond", "unlocked", "making", "watch", "illustrates", "visual", "resulting",
+            "witness", "unlocking", "secrets", "pattern", "power", "exactly", "experiment", "understanding", "principles", "start", "experimenting", "simulate"}
+# Neutral framing words only: "aerial view" turned a moon beat into farmland, "landscape" and "sky" pull earthly scenery.
+SHOTS = ["wide shot", "close-up detail", "low angle", "macro texture", "dramatic side lighting", "symmetrical composition",
+         "soft backlight", "long shadows"]
 
 
 def image_prompt(title: str, beat: str, ents: list[str] | None = None, index: int = 0) -> str:
@@ -67,7 +69,7 @@ def image_prompt(title: str, beat: str, ents: list[str] | None = None, index: in
     Stage directions from the script ("Dynamic footage of ...") are never used, they produce generic pictures."""
     subject = " ".join([w for w in re.findall(r"[A-Za-z0-9'-]+", title) if w.lower() not in STOP | DIRECTION_WORDS | ABSTRACT
                        and w.lower() not in {"demo", "journey", "beyond", "witnessing", "exploring", "discovering", "guide"}][:4])
-    own = [e for e in (ents or [])[:2]] + [k for k in extract_keywords(beat, 8) if k not in ABSTRACT and "'" not in k][:2]
+    own = [e for e in (ents or [])[:2]] + [k for k in extract_keywords(beat, 8) if k not in ABSTRACT and "'" not in k and not k.endswith("ly")][:2]
     parts: list[str] = []
     for w in [subject, *own]:
         w = w.strip() if isinstance(w, str) else " ".join(w)
