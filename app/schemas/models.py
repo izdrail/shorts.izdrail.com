@@ -129,6 +129,7 @@ class Scene(BaseModel):
     visual_description: str = ""
     search_query: str = ""
     ai_prompt: str = ""
+    topic_terms: list[str] = []
     media: MediaChoice | None = None
     emphasis_words: list[str] = []
     animation: Animation = Animation()

@@ -87,7 +87,8 @@ def plan_scenes(script: Script, style: StyleProfile, series_title: str = "Weekly
                 if v and set(kw.extract_keywords(k, 8)) & set(keys):
                     hint = v
                     break
-        query = hint or " ".join((ents[:2] + keys)[:3])
+        topic = kw.topic_terms(script.title)
+        query = hint or " ".join(dict.fromkeys([*topic[:2], *(w.lower() for w in ents[:1]), *keys[:2]]))
         stat = kw.extract_stat(b) if i - last_stat > 1 else None
         layout = LayoutType.stat if stat else LayoutType.photo_headline
         if stat:
@@ -96,7 +97,7 @@ def plan_scenes(script: Script, style: StyleProfile, series_title: str = "Weekly
             kicker=f"{series_title.upper()} \u00b7 {i + 1} OF {n_photo}",
             keywords=keys, entities=ents, search_query=query,
             visual_description=hint or f"photo that shows: {query}",
-            ai_prompt=kw.image_prompt(script.title, b, ents),
+            ai_prompt=kw.image_prompt(script.title, b, ents), topic_terms=topic,
             emphasis_words=[w for w in (ents[:1] or keys[:1])],
             stat_value=stat[0] if stat else "", stat_label=stat[1] if stat else "",
             sfx="whoosh")

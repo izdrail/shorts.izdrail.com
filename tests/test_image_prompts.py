@@ -45,3 +45,13 @@ def test_headline_never_ends_on_a_dangling_word():
     h = headline_from("The demonstration proves that complex physics can be understood through hands-on learning.")
     assert h.split()[-1].lower() not in {"through", "to", "of", "the", "a"}
     assert len(h.split()) <= 10
+
+
+def test_photo_queries_are_topic_based_and_off_topic_hits_rejected():
+    from app.services.planning.keywords import topic_terms
+    assert topic_terms("Witnessing the Moon Demo: A Journey Beyond Earth") == ["moon", "earth"]
+    mk = lambda **kw: Scene(id="s02", index=2, start=0, end=5, layout="photo_headline", narration="x", headline="h", **kw)
+    sc = mk(topic_terms=["moon", "earth"])
+    assert not MediaDiscovery.on_topic(sc, "UEI Boards", "Openverse")
+    assert MediaDiscovery.on_topic(sc, "Full Moon over the sea", "someone")
+    assert MediaDiscovery.on_topic(mk(), "anything")

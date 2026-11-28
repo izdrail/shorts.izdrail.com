@@ -39,6 +39,19 @@ DIRECTION_WORDS = {"footage", "shots", "shot", "closeup", "close-up", "time-laps
                    "scene", "video", "showing", "shows", "of", "or"}
 
 
+GENERIC_TITLE = {"demo", "journey", "beyond", "witnessing", "exploring", "discovering", "guide", "weekly", "brief", "how", "why"}
+
+
+def topic_terms(title: str) -> list[str]:
+    """Distinctive words of the video title, used to anchor photo search and to reject off-topic hits."""
+    out: list[str] = []
+    for w in re.findall(r"[A-Za-z0-9'-]+", title):
+        lw = w.lower()
+        if len(lw) >= 3 and lw not in STOP | DIRECTION_WORDS | GENERIC_TITLE and lw not in out:
+            out.append(lw)
+    return out[:4]
+
+
 def image_prompt(title: str, beat: str, ents: list[str] | None = None) -> str:
     """Subject-based prompt for image generation: the video's topic plus what this beat is about.
     Stage directions from the script ("Dynamic footage of ...") are never used, they produce generic pictures."""

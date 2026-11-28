@@ -140,6 +140,16 @@ class MediaDiscovery:
         return caps
 
     @staticmethod
+    def on_topic(scene: Scene, title: str, creator: str = "") -> bool:
+        """A photo must name the video's topic (title words) or this beat's entities; otherwise it is off-topic and we
+        fall through to an AI image. Plans without topic terms (older projects) skip the check."""
+        want = {t for t in (scene.topic_terms or [])} | {t for e in scene.entities for t in tokens(e)}
+        if not scene.topic_terms:
+            return True
+        have = set(tokens(f"{title} {creator}"))
+        return any(w == h or (len(w) >= 5 and len(h) >= 5 and w[:5] == h[:5]) for w in want for h in have)
+
+    @staticmethod
     def _score(query: str, c: Candidate, key_terms: set[str] | None = None) -> float:
         text = f"{c.title} {c.creator}".lower()
         if any(b in text for b in _blocklist()):
@@ -178,6 +188,8 @@ class MediaDiscovery:
             for sc, row in self.lib.search(query, 5, exclude=used_ids):
                 if any(b in f"{row['title']} {row['creator']}".lower() for b in _blocklist()):
                     continue
+                if not self.on_topic(scene, row["title"] or "", row["creator"] or ""):
+                    continue
                 if re.search(r"(?<![a-z])(nc|nd)(?![a-z])", (row["license"] or "").lower()):
                     continue  # cached NC/ND assets are never reused for new videos
                 if sc >= 0.25 and not any(hamming(row["dhash"], h) < 6 for h in used_hashes if row["dhash"]):
@@ -195,7 +207,7 @@ class MediaDiscovery:
                 cands = sorted(self.providers.search(q), key=lambda c: -self._score(query, c, kt))
                 for c in cands:
                     c.score = self._score(query, c, kt)
-                    if c.score < RELEVANCE_MIN:
+                    if c.score < RELEVANCE_MIN or not self.on_topic(scene, c.title, c.creator):
                         continue
                     row = self._fetch(c, query)
                     if row is None:
