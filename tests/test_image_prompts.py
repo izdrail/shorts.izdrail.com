@@ -105,3 +105,35 @@ def test_library_reuse_skips_ai_generated_assets(settings):
     n = len(be.calls)
     d.assign([mk(3)], VisualSource.auto)
     assert len(be.calls) == n + 1  # a fresh image, not the previous project's picture
+
+
+def test_photo_queries_use_topic_nouns_and_headline_never_ends_on_ing():
+    from app.services.planning.keywords import photo_queries, headline_from, image_prompt, concrete
+    qs = photo_queries(["moon", "earth"], [], ["meticulous", "dust", "collecting"])
+    assert qs[0] == "moon dust" and all("meticulous" not in q for q in qs)
+    h = headline_from("Understanding these samples is the critical first step in achieving our ultimate goal: reaching the stars.")
+    assert not h.lower().endswith(("achieving", " in")) and len(h.split()) <= 10, h
+    p = image_prompt("Witness the Moon Demo!", "The process involves rigorous testing to determine the mineral makeup", [], 4)
+    assert "rigorous" not in p and "testing" not in p
+    assert concrete("dust") and not concrete("crucial") and not concrete("testing")
+
+
+def test_photo_search_tries_topic_query_first_and_scores_against_it(settings):
+    from app.services.media.discovery import Candidate
+    db = Database(settings.db_path); lib = MediaLibrary(db, settings.library_dir)
+    seen = []
+
+    class P:
+        def search(self, q, limit=8):
+            seen.append(q)
+            return [Candidate(url="u", download_url="u", title="Moon dust sample NASA", creator="NASA", license="cc0",
+                              attribution="", source="Wikimedia Commons", width=1600, height=1200)] if "moon" in q else []
+    d = MediaDiscovery(settings, lib, providers=None)
+    d.providers = P()
+    d._fetch = lambda c, q: {"id": "x1", "dhash": "", "path": "p", "source": c.source, "source_url": c.url, "title": c.title,
+                              "creator": c.creator, "license": c.license, "attribution": ""}
+    sc = Scene(id="s02", index=2, start=0, end=5, layout="photo_headline", narration="x", headline="h",
+               search_query="Close-up shot of hands handling samples", keywords=["meticulous", "dust"],
+               topic_terms=["moon", "earth"])
+    ch = d.choose(sc, set(), [], VisualSource.auto, False)
+    assert seen[0] == "moon dust" and ch is not None and ch.source == "Wikimedia Commons"

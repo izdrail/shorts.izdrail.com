@@ -205,19 +205,22 @@ class MediaDiscovery:
         # 2. open providers
         if visual in (VisualSource.auto, VisualSource.stock) and self.providers is not None:
             tried = set()
-            for q in (query, " ".join(tokens(query)[:2])):
+            from app.services.planning.keywords import DIRECTION_WORDS, photo_queries
+            topic_qs = photo_queries(scene.topic_terms, scene.entities, scene.keywords) if scene.topic_terms else []
+            fallback = " ".join([t for t in tokens(query) if t not in DIRECTION_WORDS][:2])
+            for q in (*topic_qs[:2], query, fallback):
                 if not q or q in tried:
                     continue
                 tried.add(q)
                 kt = self.key_terms(scene)
-                cands = sorted(self.providers.search(q), key=lambda c: -self._score(query, c, kt))
+                cands = sorted(self.providers.search(q), key=lambda c: -self._score(q, c, kt))
                 by_src: dict[str, int] = {}
                 for c in cands:
                     by_src[c.source] = by_src.get(c.source, 0) + 1
                 self._note(f"{scene.id} photo search {q!r}: {len(cands)} hits {by_src or ''}")
                 shown = 0
                 for c in cands:
-                    c.score = self._score(query, c, kt)
+                    c.score = self._score(q, c, kt)
                     why = "low score" if c.score < RELEVANCE_MIN else "" if self.on_topic(scene, c.title, c.creator) else "off-topic"
                     if why:
                         if shown < 5:

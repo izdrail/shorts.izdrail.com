@@ -42,6 +42,17 @@ DIRECTION_WORDS = {"footage", "shots", "shot", "closeup", "close-up", "time-laps
 GENERIC_TITLE = {"demo", "journey", "beyond", "witnessing", "exploring", "discovering", "guide", "weekly", "brief", "how", "why"}
 
 
+def photo_queries(topic: list[str], ents: list[str], keys: list[str]) -> list[str]:
+    """Photo search queries from what the picture should show (topic nouns), most specific first."""
+    nouns = [k for k in keys if concrete(k)]
+    out = []
+    for q in (" ".join(dict.fromkeys([*topic[:1], *[e.lower() for e in ents[:1]], *nouns[:1]])),
+              " ".join(dict.fromkeys([*topic[:2], *nouns[:1]])), " ".join(topic[:2])):
+        if q.strip() and q not in out:
+            out.append(q)
+    return out
+
+
 def topic_terms(title: str) -> list[str]:
     """Distinctive words of the video title, used to anchor photo search and to reject off-topic hits."""
     out: list[str] = []
@@ -58,10 +69,19 @@ ABSTRACT = {"seeing", "real-time", "realtime", "deployment", "advanced", "feat",
             "humanity", "next", "already", "underway", "isn't", "it's", "isnt", "demo", "science", "navigation", "mission",
             "step", "future", "achieve", "reveals", "incredible", "key", "means", "shows", "proof", "complex", "simple",
             "important", "amazing", "powerful", "beyond", "unlocked", "making", "watch", "illustrates", "visual", "resulting",
-            "witness", "unlocking", "secrets", "pattern", "power", "exactly", "experiment", "understanding", "principles", "start", "experimenting", "simulate"}
+            "crucial", "critical", "process", "demonstration", "data", "goals", "goal", "witness", "unlocking", "secrets", "pattern", "power", "exactly", "experiment", "understanding", "principles", "start", "experimenting", "simulate"}
 # Neutral framing words only: "aerial view" turned a moon beat into farmland, "landscape" and "sky" pull earthly scenery.
-SHOTS = ["wide shot", "close-up detail", "low angle", "macro texture", "dramatic side lighting", "symmetrical composition",
-         "soft backlight", "long shadows"]
+ABSTRACT_SUFFIX = ("tion", "ous", "ful", "ive", "able", "ible", "ing", "ed", "ly", "ness", "ity")
+
+
+def concrete(word: str) -> bool:
+    """Heuristic: adjectives, verbs and adverbs draw no picture ("meticulous", "testing", "rigorous", "ensures")."""
+    w = word.lower()
+    return (w not in ABSTRACT and "'" not in w and len(w) >= 4 and not w.endswith(ABSTRACT_SUFFIX)
+            and not (w.endswith("s") and w[:-1] in ABSTRACT))
+
+
+SHOTS = ["wide shot", "close-up detail", "low angle", "macro texture", "dramatic side lighting", "symmetrical composition"]
 
 
 def image_prompt(title: str, beat: str, ents: list[str] | None = None, index: int = 0) -> str:
@@ -69,7 +89,7 @@ def image_prompt(title: str, beat: str, ents: list[str] | None = None, index: in
     Stage directions from the script ("Dynamic footage of ...") are never used, they produce generic pictures."""
     subject = " ".join([w for w in re.findall(r"[A-Za-z0-9'-]+", title) if w.lower() not in STOP | DIRECTION_WORDS | ABSTRACT
                        and w.lower() not in {"demo", "journey", "beyond", "witnessing", "exploring", "discovering", "guide"}][:4])
-    own = [e for e in (ents or [])[:2]] + [k for k in extract_keywords(beat, 8) if k not in ABSTRACT and "'" not in k and not k.endswith("ly")][:2]
+    own = [e for e in (ents or [])[:2]] + [k for k in extract_keywords(beat, 10) if concrete(k)][:2]
     parts: list[str] = []
     for w in [subject, *own]:
         w = w.strip() if isinstance(w, str) else " ".join(w)
@@ -117,7 +137,7 @@ def headline_from(text: str, max_words: int = 10) -> str:
             first = cut
         else:
             ws = first.split()[:max_words]
-            while len(ws) > 3 and ws[-1].lower().strip(",;:") in _DANGLING:
+            while len(ws) > 3 and (ws[-1].lower().strip(",;:") in _DANGLING or ws[-1].lower().endswith("ing")):
                 ws.pop()
             first = " ".join(ws)
     first = first.strip(" ,")
