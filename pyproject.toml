@@ -10,6 +10,7 @@ dependencies = [
 ]
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+faces = ["opencv-python-headless>=4.9"]  # optional: reject stock photos with a prominent face
 [project.scripts]
 shorts-studio = "app.cli:main"
 [tool.pytest.ini_options]

@@ -14,6 +14,7 @@ from PIL import Image, ImageDraw, ImageFont
 from app.adapters.vendor.media.base import Media, MediaType
 from app.config import Settings
 from app.schemas.models import MediaChoice, Scene, VisualSource
+from app.services.media import faces
 from app.services.media.library import MediaLibrary, dhash, hamming, similarity, tokens
 from app.services.media.safety import UnsafeInput, safe_name, validate_url
 
@@ -131,7 +132,9 @@ DIAGRAM_WORDS = {"diagram", "chart", "graph", "infographic", "schematic", "map",
 NON_ASTRO_CONTEXT = {"monk", "robe", "robes", "armor", "armour", "costume", "cosplay", "character", "characters", "game", "games",
                      "gaming", "art", "artwork", "painting", "paintings", "illustration", "cartoon", "anime", "fantasy", "lake",
                      "mountain", "river", "forest", "beach", "wallpaper", "drawing", "sketch", "poster", "logo", "figure", "statue",
-                     "knight", "wizard", "warrior", "sword", "dragon", "tattoo", "fashion", "model", "toy", "lego"}
+                     "knight", "wizard", "warrior", "sword", "dragon", "tattoo", "fashion", "model", "toy", "lego",
+                     "mural", "forest", "conference", "settlement", "museum", "exhibit", "exhibition", "gallery", "portrait", "selfie",
+                     "family", "kid", "kids", "child", "children", "girl", "boy", "tourist", "tourists", "visit", "trip", "wedding", "party"}
 ASTRO_TERMS = {"lunar", "crater", "craters", "orbit", "orbiter", "orbital", "eclipse", "phase", "phases", "full", "crescent", "gibbous",
                "surface", "regolith", "lander", "landing", "astronaut", "astronauts", "telescope", "space", "spacecraft", "satellite",
                "mare", "earthrise", "moonrise", "supermoon", "probe", "rover"}
@@ -270,6 +273,9 @@ class MediaDiscovery:
                     continue
                 if re.search(r"(?<![a-z])(nc|nd)(?![a-z])", (row["license"] or "").lower()):
                     continue  # cached NC/ND assets are never reused for new videos
+                if faces.has_prominent_face(row["path"]):
+                    self._note(f"{scene.id} library skip (prominent face): {(row['title'] or '')[:50]!r}")
+                    continue
                 if sc >= 0.25 and not any(hamming(row["dhash"], h) < 6 for h in used_hashes if row["dhash"]):
                     return self._choice(row, sc)
         if visual in (VisualSource.auto, VisualSource.stock) and self.providers is None:
@@ -308,6 +314,9 @@ class MediaDiscovery:
                         continue
                     row = self._fetch(c, query)
                     if row is None:
+                        continue
+                    if faces.has_prominent_face(row["path"]):
+                        self._note(f"{scene.id}   reject (prominent face) {c.title[:50]!r} [{c.source}]")
                         continue
                     if row["id"] in used_ids or any(hamming(row["dhash"], h) < 6 for h in used_hashes if row["dhash"]):
                         continue

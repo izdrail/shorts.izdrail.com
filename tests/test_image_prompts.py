@@ -268,3 +268,38 @@ def test_ai_prompt_and_negative_discourage_collages():
     from app.services.media.imagegen import NEGATIVE
     assert "collage" in NEGATIVE and "grid" in NEGATIVE
     assert "single image" in image_prompt("The Moon", "Dust on the surface", [], 2)
+
+
+def test_more_context_words_block_boost_and_reuse():
+    from app.services.media.discovery import Candidate
+    sc = Scene(id="s02", index=2, start=0, end=5, layout="photo_headline", narration="x", headline="h",
+               search_query="moon", topic_terms=["moon"], keywords=[])
+    t = "Escheresque Forest on the Moon during our lunar settlement conference"
+    c = Candidate(url="u", download_url="u", title=t, creator="Jurvetson", license="cc0", attribution="", source="Openverse", width=2000, height=1500)
+    assert MediaDiscovery.topic_boost(sc, c) == 0.0
+    assert MediaDiscovery.quarantine_reason(sc, t, "Jurvetson", 0.9)
+    for w in ("mural", "museum", "selfie", "family", "child", "wedding", "tourist"):
+        assert MediaDiscovery.quarantine_reason(sc, f"Moon {w} lunar crater", "", 0.9), w
+
+
+def test_face_check_skipped_without_opencv_and_rejects_with_stub(monkeypatch, settings, tmp_path):
+    from app.services.media import faces, discovery
+    from app.services.media.discovery import Candidate
+    img = tmp_path / "a.jpg"; Image.new("RGB", (800, 600), "gray").save(img)
+    if not faces.available():
+        assert faces.has_prominent_face(img) is False       # no dependency: never rejects
+    db = Database(settings.db_path); lib = MediaLibrary(db, settings.library_dir)
+
+    class P:
+        def search(self, q, limit=8):
+            return [Candidate(url="u1", download_url="u1", title="The Moon's North Pole", creator="NASA Goddard", license="cc0",
+                              attribution="", source="Openverse", width=2000, height=1500)]
+    d = MediaDiscovery(settings, lib, providers=None); d.providers = P()
+    d._fetch = lambda c, q: lib.add(img, source="Openverse", source_url=c.url, title=c.title, creator=c.creator, license="cc0")
+    d.generator = ImageGenerator(settings, lib, backends=[Backend()])
+    sc = Scene(id="s03", index=3, start=0, end=5, layout="photo_headline", narration="x", headline="h",
+               search_query="moon", topic_terms=["moon"], keywords=["crater"], ai_prompt="Moon crater")
+    monkeypatch.setattr(faces, "has_prominent_face", lambda p: False)
+    assert d.choose(sc, set(), [], VisualSource.auto, False).source != "ai-generated"
+    monkeypatch.setattr(faces, "has_prominent_face", lambda p: True)
+    assert d.choose(sc, set(), [], VisualSource.auto, False).source == "ai-generated"
