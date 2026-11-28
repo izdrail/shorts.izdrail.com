@@ -124,6 +124,14 @@ def _without_names(title: str) -> str:
     return " ".join(out)
 
 
+NON_ASTRO_CONTEXT = {"monk", "robe", "robes", "armor", "armour", "costume", "cosplay", "character", "characters", "game", "games",
+                     "gaming", "art", "artwork", "painting", "paintings", "illustration", "cartoon", "anime", "fantasy", "lake",
+                     "mountain", "river", "forest", "beach", "wallpaper", "drawing", "sketch", "poster", "logo", "figure", "statue",
+                     "knight", "wizard", "warrior", "sword", "dragon", "tattoo", "fashion", "model", "toy", "lego"}
+ASTRO_TERMS = {"lunar", "crater", "craters", "orbit", "orbiter", "orbital", "eclipse", "phase", "phases", "full", "crescent", "gibbous",
+               "surface", "regolith", "lander", "landing", "astronaut", "astronauts", "telescope", "space", "spacecraft", "satellite",
+               "mare", "earthrise", "moonrise", "supermoon", "probe", "rover"}
+
 class MediaDiscovery:
     def __init__(self, settings: Settings, library: MediaLibrary, providers: ProviderSet | None = None,
                  downloader: Callable[[str, Path], None] | None = None):
@@ -180,10 +188,15 @@ class MediaDiscovery:
     def topic_boost(scene: Scene, c: Candidate) -> float:
         """Long descriptive titles dilute the text similarity, so on-topic hits get credit for naming the topic and for coming
         from an authoritative space source. Only applied after on_topic passed, so every junk/name/sport guard still holds."""
-        have = set(tokens(_without_names(c.title)))
-        b = 0.12 if any(t in have for t in (scene.topic_terms or [])) else 0.0
         text = f"{c.title} {c.creator}".lower()
-        if re.search(r"\b(nasa|esa|jpl|apollo|lro|hubble|smithsonian|goddard|lunar reconnaissance)\b", text):
+        words = set(re.findall(r"[a-z0-9]+", text))
+        if words & NON_ASTRO_CONTEXT:
+            return 0.0  # "Moon Monk's robes", "Moon And Lake": the topic word sits in game, art or landscape context
+        authority = bool(re.search(r"\b(nasa|esa|jpl|apollo|lro|hubble|smithsonian|goddard|lunar reconnaissance)\b", text))
+        second = authority or bool(words & ASTRO_TERMS)  # a second on-topic signal besides the bare topic word
+        have = set(tokens(_without_names(c.title)))
+        b = 0.12 if second and any(t in have for t in (scene.topic_terms or [])) else 0.0
+        if authority:
             b += 0.12
         return b
 
@@ -261,7 +274,7 @@ class MediaDiscovery:
                 for c in cands:
                     c.score = self._score(q, c, kt)
                     if scene.topic_terms and self.on_topic(scene, c.title, c.creator):
-                        c.score += self.topic_boost(scene, c)
+                        c.score += self.topic_boost(scene, c)  # 0 for non-astronomy context; needs a second signal for the title part
                     floor = TOPIC_MIN if scene.topic_terms else RELEVANCE_MIN
                     why = "low score" if c.score < floor else "" if self.on_topic(scene, c.title, c.creator) else "off-topic"
                     if why:

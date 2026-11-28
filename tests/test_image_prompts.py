@@ -217,3 +217,18 @@ def test_headline_never_ends_on_adjective_or_participle():
         assert len(h.split()) >= 4
     assert headline_from("The technology includes advanced navigation software crucial for landing.") == \
         "The technology includes advanced navigation software crucial for landing"
+
+
+def test_boost_blocked_for_non_astronomy_context_and_needs_second_signal():
+    from app.services.media.discovery import Candidate
+    sc = Scene(id="s05", index=5, start=0, end=5, layout="photo_headline", narration="x", headline="h",
+               search_query="moon", topic_terms=["moon"], keywords=[])
+    def cand(t, cr="x", src="Internet Archive"):
+        return Candidate(url="u", download_url="u", title=t, creator=cr, license="cc0", attribution="", source=src, width=2000, height=1500)
+    boost = MediaDiscovery.topic_boost
+    assert boost(sc, cand("Moon Monk's robes", "DigitalDefection")) == 0.0
+    assert boost(sc, cand("Moon And Lake")) == 0.0
+    assert boost(sc, cand("Moon")) == 0.0                      # bare topic word alone earns nothing
+    assert boost(sc, cand("Moon crater Tycho from lunar orbit")) == 0.12
+    assert boost(sc, cand("Apollo 11 Moon landing", "NASA")) == 0.24
+    assert boost(sc, cand("Moon painting by NASA artist")) == 0.0
