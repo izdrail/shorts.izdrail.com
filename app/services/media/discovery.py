@@ -189,6 +189,8 @@ class MediaDiscovery:
             for sc, row in self.lib.search(query, 5, exclude=used_ids):
                 if any(b in f"{row['title']} {row['creator']}".lower() for b in _blocklist()):
                     continue
+                if "generated" in (row["source"] or "").lower() or (row["license"] or "").lower().startswith("ai"):
+                    continue  # AI images are made per scene; reusing another project's picture matched on prompt words only
                 if not self.on_topic(scene, row["title"] or "", row["creator"] or ""):
                     self._note(f"{scene.id} library skip off-topic: {(row['title'] or '')[:50]!r}")
                     continue

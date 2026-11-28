@@ -92,3 +92,16 @@ def test_media_choice_is_logged_per_scene(settings):
                search_query="moon", ai_prompt="Moon, wide landscape view")
     d.assign([sc], VisualSource.auto)
     assert any("no photo providers" in n for n in notes) and any("AI image" in n and "Moon" in n for n in notes)
+
+
+def test_library_reuse_skips_ai_generated_assets(settings):
+    db = Database(settings.db_path); lib = MediaLibrary(db, settings.library_dir)
+    be = Backend()
+    d = MediaDiscovery(settings, lib, providers=None)
+    d.generator = ImageGenerator(settings, lib, backends=[be])
+    mk = lambda i: Scene(id=f"s{i:02d}", index=i, start=0, end=5, layout="photo_headline", narration="x", headline="h",
+                         search_query="moon rocket", ai_prompt="Moon, rocket", topic_terms=["moon"])
+    d.assign([mk(2)], VisualSource.auto)
+    n = len(be.calls)
+    d.assign([mk(3)], VisualSource.auto)
+    assert len(be.calls) == n + 1  # a fresh image, not the previous project's picture
