@@ -55,3 +55,12 @@ def test_photo_queries_are_topic_based_and_off_topic_hits_rejected():
     assert not MediaDiscovery.on_topic(sc, "UEI Boards", "Openverse")
     assert MediaDiscovery.on_topic(sc, "Full Moon over the sea", "someone")
     assert MediaDiscovery.on_topic(mk(), "anything")
+
+
+def test_prompts_drop_abstract_words_and_vary_shot_per_scene():
+    t = "Witnessing the Moon Demo: Scale Unlocked"
+    a = image_prompt(t, "The next step is already underway.", [], index=7)
+    assert "underway" not in a.lower() and "already" not in a.lower() and "it's" not in a.lower()
+    assert a.lower().startswith("moon")
+    prompts = {image_prompt(t, "The mission involves precise navigation.", [], index=i) for i in range(4)}
+    assert len(prompts) == 4

@@ -52,18 +52,28 @@ def topic_terms(title: str) -> list[str]:
     return out[:4]
 
 
-def image_prompt(title: str, beat: str, ents: list[str] | None = None) -> str:
+# Words that carry no picture (or pull the model to an unrelated one: "underway" gives a sailing ship, "navigation" a map).
+ABSTRACT = {"seeing", "real-time", "realtime", "deployment", "advanced", "feat", "proves", "capacity", "involves", "precise",
+            "component", "engineered", "extreme", "conditions", "scale", "operation", "breathtaking", "shifts", "perspective",
+            "humanity", "next", "already", "underway", "isn't", "it's", "isnt", "demo", "science", "navigation", "mission",
+            "step", "future", "achieve", "reveals", "incredible", "key", "means", "shows", "proof", "complex", "simple",
+            "important", "amazing", "powerful", "beyond", "unlocked", "making", "making"}
+SHOTS = ["wide landscape view", "close-up detail", "low angle", "aerial view", "macro texture", "silhouette against the sky",
+         "symmetrical composition", "long shadows at dusk"]
+
+
+def image_prompt(title: str, beat: str, ents: list[str] | None = None, index: int = 0) -> str:
     """Subject-based prompt for image generation: the video's topic plus what this beat is about.
     Stage directions from the script ("Dynamic footage of ...") are never used, they produce generic pictures."""
-    subject = " ".join([w for w in re.findall(r"[A-Za-z0-9'-]+", title) if w.lower() not in STOP | DIRECTION_WORDS
+    subject = " ".join([w for w in re.findall(r"[A-Za-z0-9'-]+", title) if w.lower() not in STOP | DIRECTION_WORDS | ABSTRACT
                        and w.lower() not in {"demo", "journey", "beyond", "witnessing", "exploring", "discovering", "guide"}][:4])
-    own = (ents or [])[:2] + extract_keywords(beat, 4)
+    own = [e for e in (ents or [])[:2]] + [k for k in extract_keywords(beat, 8) if k not in ABSTRACT and "'" not in k][:2]
     parts: list[str] = []
     for w in [subject, *own]:
         w = w.strip() if isinstance(w, str) else " ".join(w)
         if w and w.lower() not in {p.lower() for p in parts} and w.lower() not in DIRECTION_WORDS:
             parts.append(w)
-    return ", ".join(parts[:5])
+    return ", ".join([*parts[:4], SHOTS[index % len(SHOTS)]])
 
 
 def extract_keywords(text: str, top_n: int = 5) -> list[str]:

@@ -97,7 +97,7 @@ def plan_scenes(script: Script, style: StyleProfile, series_title: str = "Weekly
             kicker=f"{series_title.upper()} \u00b7 {i + 1} OF {n_photo}",
             keywords=keys, entities=ents, search_query=query,
             visual_description=hint or f"photo that shows: {query}",
-            ai_prompt=kw.image_prompt(script.title, b, ents), topic_terms=topic,
+            ai_prompt=kw.image_prompt(script.title, b, ents, index=i), topic_terms=topic,
             emphasis_words=[w for w in (ents[:1] or keys[:1])],
             stat_value=stat[0] if stat else "", stat_label=stat[1] if stat else "",
             sfx="whoosh")
