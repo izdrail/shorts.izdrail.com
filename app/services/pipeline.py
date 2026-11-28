@@ -134,6 +134,7 @@ class Pipeline:
         if ctx:
             ctx.progress("media", 0.55, "finding visuals")
         allow_offline = req.offline or req.visual_source == VisualSource.offline
+        self.discovery.on_note = (lambda m: ctx.log(m)) if ctx else None
         attention = self.discovery.assign(
             plan.scenes, VisualSource.local if req.offline else req.visual_source, allow_offline,
             progress=lambda i, n: ctx and ctx.progress("media", 0.55 + 0.25 * i / max(1, n)))

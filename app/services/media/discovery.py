@@ -109,6 +109,7 @@ class MediaDiscovery:
         self.s, self.lib = settings, library
         self.providers = providers
         self.generator = None  # ImageGenerator, set by Pipeline
+        self.on_note: Callable[[str], None] | None = None  # render-log sink (Pipeline sets it to the job log)
         self._download = downloader or self._http_download
         self.dl_dir = settings.cache_dir / "media"
         self.dl_dir.mkdir(parents=True, exist_ok=True)
@@ -189,11 +190,14 @@ class MediaDiscovery:
                 if any(b in f"{row['title']} {row['creator']}".lower() for b in _blocklist()):
                     continue
                 if not self.on_topic(scene, row["title"] or "", row["creator"] or ""):
+                    self._note(f"{scene.id} library skip off-topic: {(row['title'] or '')[:50]!r}")
                     continue
                 if re.search(r"(?<![a-z])(nc|nd)(?![a-z])", (row["license"] or "").lower()):
                     continue  # cached NC/ND assets are never reused for new videos
                 if sc >= 0.25 and not any(hamming(row["dhash"], h) < 6 for h in used_hashes if row["dhash"]):
                     return self._choice(row, sc)
+        if visual in (VisualSource.auto, VisualSource.stock) and self.providers is None:
+            self._note(f"{scene.id} no photo providers configured")
         if visual == VisualSource.local:
             return self._offline(scene) if allow_offline else None
         # 2. open providers
@@ -205,26 +209,45 @@ class MediaDiscovery:
                 tried.add(q)
                 kt = self.key_terms(scene)
                 cands = sorted(self.providers.search(q), key=lambda c: -self._score(query, c, kt))
+                by_src: dict[str, int] = {}
+                for c in cands:
+                    by_src[c.source] = by_src.get(c.source, 0) + 1
+                self._note(f"{scene.id} photo search {q!r}: {len(cands)} hits {by_src or ''}")
+                shown = 0
                 for c in cands:
                     c.score = self._score(query, c, kt)
-                    if c.score < RELEVANCE_MIN or not self.on_topic(scene, c.title, c.creator):
+                    why = "low score" if c.score < RELEVANCE_MIN else "" if self.on_topic(scene, c.title, c.creator) else "off-topic"
+                    if why:
+                        if shown < 5:
+                            shown += 1
+                            self._note(f"{scene.id}   reject ({why}, {c.score:.2f}) {c.title[:50]!r} [{c.source}]")
                         continue
                     row = self._fetch(c, query)
                     if row is None:
                         continue
                     if row["id"] in used_ids or any(hamming(row["dhash"], h) < 6 for h in used_hashes if row["dhash"]):
                         continue
+                    self._note(f"{scene.id}   ACCEPT photo {c.title[:50]!r} [{c.source}] score {c.score:.2f}")
                     return self._choice(row, c.score)
         # 3. AI image (his rule: video, then a generated image, never a gradient)
         if self.generator is not None and visual in (VisualSource.auto, VisualSource.ai) and self._gen_ok():
             try:
                 seed_var = int(re.sub(r"\D", "", scene.id) or 0)  # each scene gets its own seed, so neighbours never share a picture
-                row = self.generator.generate(scene.ai_prompt or scene.search_query or scene.headline,
-                                              scene_text=scene.narration, variation=seed_var)
+                prompt = scene.ai_prompt or scene.search_query or scene.headline
+                self._note(f"{scene.id}   -> AI image, prompt {prompt!r}, variation {seed_var}")
+                row = self.generator.generate(prompt, scene_text=scene.narration, variation=seed_var)
                 return self._choice(row, 0.3)
             except Exception as exc:  # noqa: BLE001
                 log.info("image generation failed for %s: %s", scene.id, exc)
         return self._offline(scene) if allow_offline else None
+
+    def _note(self, msg: str) -> None:
+        log.info(msg)
+        if self.on_note:
+            try:
+                self.on_note(msg)
+            except Exception:  # noqa: BLE001 - logging must never break a render
+                pass
 
     def _gen_ok(self) -> bool:
         return any(s["available"] for s in self.generator.status())

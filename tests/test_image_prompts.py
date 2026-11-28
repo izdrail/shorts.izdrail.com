@@ -80,3 +80,15 @@ def test_short_beats_get_minimum_hold_without_moving_other_boundaries():
     s2 = p.scenes[2]
     assert p.scenes[3].start - s2.start >= _hold(s2) - 0.01
     assert p.scenes[3].start == round(10.4 - 0.3, 3)
+
+
+def test_media_choice_is_logged_per_scene(settings):
+    db = Database(settings.db_path); lib = MediaLibrary(db, settings.library_dir)
+    d = MediaDiscovery(settings, lib, providers=None)
+    d.generator = ImageGenerator(settings, lib, backends=[Backend()])
+    notes = []
+    d.on_note = notes.append
+    sc = Scene(id="s02", index=2, start=0, end=5, layout="photo_headline", narration="x", headline="h",
+               search_query="moon", ai_prompt="Moon, wide landscape view")
+    d.assign([sc], VisualSource.auto)
+    assert any("no photo providers" in n for n in notes) and any("AI image" in n and "Moon" in n for n in notes)
