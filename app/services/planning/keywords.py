@@ -39,6 +39,12 @@ DIRECTION_WORDS = {"footage", "shots", "shot", "closeup", "close-up", "time-laps
                    "scene", "video", "showing", "shows", "of", "or"}
 
 
+# Hook and business-jargon words: never search for them, and reject photos whose title carries them (slides, ads, stock-business art).
+JUNK_TERMS = {"unlocking", "unlock", "unlocked", "boundless", "possibilities", "potential", "success", "successful", "business",
+              "analytics", "consulting", "solutions", "strategy", "growth", "innovation", "digital", "marketing", "synergy",
+              "transformation", "empowering", "leveraging", "insights", "roadmap", "webinar", "presentation", "infographic",
+              "powerpoint", "template", "slide", "slides", "driven", "great", "leap", "next", "tech", "technology", "future",
+              "secrets", "secret", "ultimate", "incredible", "amazing", "powerful", "revolutionary"}
 GENERIC_TITLE = {"demo", "journey", "beyond", "witnessing", "exploring", "discovering", "guide", "weekly", "brief", "how", "why"}
 
 
@@ -58,7 +64,7 @@ def topic_terms(title: str) -> list[str]:
     out: list[str] = []
     for w in re.findall(r"[A-Za-z0-9'-]+", title):
         lw = w.lower()
-        if len(lw) >= 3 and lw not in STOP | DIRECTION_WORDS | GENERIC_TITLE and lw not in out:
+        if len(lw) >= 3 and lw not in STOP | DIRECTION_WORDS | GENERIC_TITLE | JUNK_TERMS and concrete(lw) and lw not in out:
             out.append(lw)
     return out[:4]
 
@@ -77,7 +83,7 @@ ABSTRACT_SUFFIX = ("tion", "ous", "ful", "ive", "able", "ible", "ing", "ed", "ly
 def concrete(word: str) -> bool:
     """Heuristic: adjectives, verbs and adverbs draw no picture ("meticulous", "testing", "rigorous", "ensures")."""
     w = word.lower()
-    return (w not in ABSTRACT and "'" not in w and len(w) >= 4 and not w.endswith(ABSTRACT_SUFFIX)
+    return (w not in ABSTRACT and w not in JUNK_TERMS and "'" not in w and len(w) >= 4 and not w.endswith(ABSTRACT_SUFFIX)
             and not (w.endswith("s") and w[:-1] in ABSTRACT))
 
 

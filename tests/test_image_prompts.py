@@ -137,3 +137,33 @@ def test_photo_search_tries_topic_query_first_and_scores_against_it(settings):
                topic_terms=["moon", "earth"])
     ch = d.choose(sc, set(), [], VisualSource.auto, False)
     assert seen[0] == "moon dust" and ch is not None and ch.source == "Wikimedia Commons"
+
+
+def test_hook_and_jargon_words_never_become_topic_or_match_photos():
+    from app.services.planning.keywords import topic_terms, photo_queries
+    tt = topic_terms("Unlocking the Moon: The Next Great Leap in Space Tech")
+    assert tt[0] == "moon" and not {"unlocking", "great", "leap", "next", "tech"} & set(tt)
+    assert all("unlock" not in q for q in photo_queries(tt, [], ["unlocking", "project"]))
+    sc = Scene(id="s02", index=2, start=0, end=5, layout="photo_headline", narration="x", headline="h", topic_terms=tt)
+    assert not MediaDiscovery.on_topic(sc, "Unlocking Boundless Possibilities Moon", "Dev Information Technology")
+    assert not MediaDiscovery.on_topic(sc, "Data Driven Success: Unlocking Business Potential With Analytics Consulting", "x")
+    assert MediaDiscovery.on_topic(sc, "Moon surface, Apollo 15", "NASA")
+
+
+def test_weak_score_photo_falls_back_to_ai(settings):
+    from app.services.media.discovery import Candidate
+    db = Database(settings.db_path); lib = MediaLibrary(db, settings.library_dir)
+
+    class P:
+        def search(self, q, limit=8):
+            return [Candidate(url="u", download_url="u", title="Mooncake festival moon lantern parade crowd at night", creator="x", license="cc0",
+                              attribution="", source="Openverse", width=700, height=500)]
+    d = MediaDiscovery(settings, lib, providers=None)
+    d.providers = P()
+    d._fetch = lambda c, q: (_ for _ in ()).throw(AssertionError("weak hit must not be fetched"))
+    d.generator = ImageGenerator(settings, lib, backends=[Backend()])
+    sc = Scene(id="s02", index=2, start=0, end=5, layout="photo_headline", narration="x", headline="h",
+               search_query="an unrelated long query about something else entirely", topic_terms=["moon"], keywords=["dust"],
+               ai_prompt="Moon, dust")
+    ch = d.choose(sc, set(), [], VisualSource.auto, False)
+    assert ch is not None and ch.source == "ai-generated"

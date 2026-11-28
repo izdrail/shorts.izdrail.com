@@ -20,6 +20,7 @@ from app.services.media.safety import UnsafeInput, safe_name, validate_url
 log = logging.getLogger(__name__)
 MAX_BYTES = 25 * 1024 * 1024
 RELEVANCE_MIN = 0.2
+TOPIC_MIN = 0.4  # stricter floor when the scene has topic terms: weak matches fall back to an AI image
 OPEN_LICENSES = ("cc0", "pdm", "public domain", "cc by", "cc-by", "by-sa", "by", "pd", "attribution")
 
 
@@ -144,6 +145,9 @@ class MediaDiscovery:
     def on_topic(scene: Scene, title: str, creator: str = "") -> bool:
         """A photo must name the video's topic (title words) or this beat's entities; otherwise it is off-topic and we
         fall through to an AI image. Plans without topic terms (older projects) skip the check."""
+        from app.services.planning.keywords import JUNK_TERMS
+        if set(tokens(f"{title} {creator}")) & (JUNK_TERMS - set(scene.topic_terms or [])):
+            return False  # business slides, ads and hook-word art, even if a topic word also appears
         want = {t for t in (scene.topic_terms or [])} | {t for e in scene.entities for t in tokens(e)}
         if not scene.topic_terms:
             return True
@@ -208,7 +212,9 @@ class MediaDiscovery:
             from app.services.planning.keywords import DIRECTION_WORDS, photo_queries
             topic_qs = photo_queries(scene.topic_terms, scene.entities, scene.keywords) if scene.topic_terms else []
             fallback = " ".join([t for t in tokens(query) if t not in DIRECTION_WORDS][:2])
-            for q in (*topic_qs[:2], query, fallback):
+            # With topic terms the script's stage direction and its first two words ("high definition", "close shot") are not
+            # searched at all: they only bring junk. Plans without topic terms keep the old behaviour.
+            for q in ((*topic_qs[:2],) if topic_qs else (query, fallback)):
                 if not q or q in tried:
                     continue
                 tried.add(q)
@@ -221,7 +227,8 @@ class MediaDiscovery:
                 shown = 0
                 for c in cands:
                     c.score = self._score(q, c, kt)
-                    why = "low score" if c.score < RELEVANCE_MIN else "" if self.on_topic(scene, c.title, c.creator) else "off-topic"
+                    floor = TOPIC_MIN if scene.topic_terms else RELEVANCE_MIN
+                    why = "low score" if c.score < floor else "" if self.on_topic(scene, c.title, c.creator) else "off-topic"
                     if why:
                         if shown < 5:
                             shown += 1
