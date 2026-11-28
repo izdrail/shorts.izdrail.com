@@ -177,6 +177,17 @@ class MediaDiscovery:
         return any(w == h or (len(w) >= 5 and len(h) >= 5 and w[:5] == h[:5]) for w in want for h in have)
 
     @staticmethod
+    def topic_boost(scene: Scene, c: Candidate) -> float:
+        """Long descriptive titles dilute the text similarity, so on-topic hits get credit for naming the topic and for coming
+        from an authoritative space source. Only applied after on_topic passed, so every junk/name/sport guard still holds."""
+        have = set(tokens(_without_names(c.title)))
+        b = 0.12 if any(t in have for t in (scene.topic_terms or [])) else 0.0
+        text = f"{c.title} {c.creator}".lower()
+        if re.search(r"\b(nasa|esa|jpl|apollo|lro|hubble|smithsonian|goddard|lunar reconnaissance)\b", text):
+            b += 0.12
+        return b
+
+    @staticmethod
     def _score(query: str, c: Candidate, key_terms: set[str] | None = None) -> float:
         text = f"{c.title} {c.creator}".lower()
         if any(b in text for b in _blocklist()):
@@ -249,6 +260,8 @@ class MediaDiscovery:
                 shown = 0
                 for c in cands:
                     c.score = self._score(q, c, kt)
+                    if scene.topic_terms and self.on_topic(scene, c.title, c.creator):
+                        c.score += self.topic_boost(scene, c)
                     floor = TOPIC_MIN if scene.topic_terms else RELEVANCE_MIN
                     why = "low score" if c.score < floor else "" if self.on_topic(scene, c.title, c.creator) else "off-topic"
                     if why:

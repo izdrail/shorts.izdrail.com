@@ -134,6 +134,9 @@ _DANGLING = {"a", "an", "the", "to", "of", "in", "on", "at", "for", "with", "thr
              "that", "which", "who", "is", "are", "was", "were", "be", "can", "will", "as", "than", "about", "over",
              "our", "your", "their", "its", "his", "her", "my", "this", "these", "those", "and", "or", "but"}
 
+SAFE_HEADLINE_WORDS = 14
+_BARE_VERBS = {"proves", "shows", "makes", "uses", "gives", "helps", "lets", "means", "needs", "takes", "brings", "keeps",
+               "has", "have", "had", "does", "do", "did", "get", "gets", "show", "prove", "make", "use", "confirm", "confirms"}
 _CLAUSE_START = {"to", "that", "which", "who", "with", "by", "for", "from", "into", "through", "using", "because", "so", "while"}
 
 
@@ -142,15 +145,22 @@ def headline_from(text: str, max_words: int = 10) -> str:
     first = re.split(r"(?<=[.!?])\s", s)[0].rstrip(".!?")
     if len(first.split()) > max_words:
         cut = re.split(r",\s+|\s+(?:and|but|so|while|because)\s+", first)[0]
-        # otherwise end at a clause boundary (before a preposition or relative) so the card never stops mid-phrase
         ws0 = first.split()
-        bounds = [i for i, w in enumerate(ws0) if 3 <= i <= max_words and w.lower() in _CLAUSE_START]
-        if 3 <= len(cut.split()) <= max_words:
+
+        def good(n: int) -> bool:  # a card headline needs 4+ words and must not stop on a bare verb or function word
+            last = ws0[n - 1].lower().strip(",;:")
+            return n >= 4 and last not in _DANGLING and last not in _BARE_VERBS and not last.endswith("ing")
+
+        bounds = [i for i, w in enumerate(ws0) if 4 <= i <= max_words and w.lower() in _CLAUSE_START and good(i)]
+        nc = len(cut.split())
+        if 4 <= nc <= max_words and good(nc):
             first = cut
         elif bounds:
             first = " ".join(ws0[:bounds[-1]])
+        elif len(ws0) <= SAFE_HEADLINE_WORDS:
+            first = " ".join(ws0)  # short enough to show whole: better than a stub
         else:
-            ws = first.split()[:max_words]
+            ws = ws0[:max_words]
             while len(ws) > 3 and (ws[-1].lower().strip(",;:") in _DANGLING or ws[-1].lower().endswith("ing")):
                 ws.pop()
             first = " ".join(ws)

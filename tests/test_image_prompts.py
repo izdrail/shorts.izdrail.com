@@ -187,3 +187,22 @@ def test_headline_ends_on_a_clause():
         h = headline_from(t)
         assert h.split()[-1].lower() not in {"stunning", "our", "a", "unlocking", "to"}, h
         assert len(h.split()) >= 3
+
+
+def test_headline_never_stubs():
+    from app.services.planning.keywords import headline_from
+    h = headline_from("This demo proves that the whole approach to lunar mapping is ready for everyone to use today.")
+    assert len(h.split()) >= 4 and h.split()[-1].lower() not in {"proves", "that"}, h
+    assert len(headline_from("This demo proves that the approach works well.").split()) >= 4
+
+
+def test_topic_and_authority_boost_lifts_real_nasa_hits_but_not_junk():
+    from app.services.media.discovery import Candidate
+    sc = Scene(id="s02", index=2, start=0, end=5, layout="photo_headline", narration="x", headline="h",
+               search_query="moon", topic_terms=["moon"], keywords=[])
+    def cand(t, cr="x"):
+        return Candidate(url="u", download_url="u", title=t, creator=cr, license="cc0", attribution="", source="Openverse", width=2000, height=1500)
+    good = cand("A Man on the Moon AS11-40-5903", "NASA")
+    assert MediaDiscovery.topic_boost(sc, good) >= 0.24
+    assert MediaDiscovery.topic_boost(sc, cand("Trevor Moon makes the leaping catch")) == 0.0
+    assert MediaDiscovery.topic_boost(sc, cand("Moon", "NASA")) > 0
