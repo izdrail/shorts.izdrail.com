@@ -101,7 +101,7 @@ def image_prompt(title: str, beat: str, ents: list[str] | None = None, index: in
         w = w.strip() if isinstance(w, str) else " ".join(w)
         if w and w.lower() not in {p.lower() for p in parts} and w.lower() not in DIRECTION_WORDS:
             parts.append(w)
-    return ", ".join([*parts[:4], SHOTS[index % len(SHOTS)]])
+    return ", ".join([*parts[:4], SHOTS[index % len(SHOTS)], "single image"])  # guidance-0 models ignore negatives, so say it positively
 
 
 def extract_keywords(text: str, top_n: int = 5) -> list[str]:

@@ -19,7 +19,7 @@ MODEL_LICENSE = {
     "stabilityai/sd-turbo": "Stability AI Community License (free for research and for organisations/individuals under USD 1M annual revenue; "
                             "https://huggingface.co/stabilityai/sd-turbo/blob/main/LICENSE.md)",
 }
-NEGATIVE = "text, watermark, logo, caption, deformed, blurry, low quality"
+NEGATIVE = "text, watermark, logo, caption, deformed, blurry, low quality, collage, grid, multiple panels, split screen, tiled, mosaic"
 
 
 class ImageGenError(RuntimeError):

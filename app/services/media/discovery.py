@@ -20,6 +20,7 @@ from app.services.media.safety import UnsafeInput, safe_name, validate_url
 log = logging.getLogger(__name__)
 MAX_BYTES = 25 * 1024 * 1024
 RELEVANCE_MIN = 0.2
+CLEAR_MATCH = 0.6  # library score at which a bare topic-word title is trusted
 TOPIC_MIN = 0.4  # stricter floor when the scene has topic terms: weak matches fall back to an AI image
 OPEN_LICENSES = ("cc0", "pdm", "public domain", "cc by", "cc-by", "by-sa", "by", "pd", "attribution")
 
@@ -188,7 +189,7 @@ class MediaDiscovery:
         return any(w == h or (len(w) >= 5 and len(h) >= 5 and w[:5] == h[:5]) for w in want for h in have)
 
     @staticmethod
-    def quarantine_reason(scene: Scene, title: str, creator: str = "") -> str:
+    def quarantine_reason(scene: Scene, title: str, creator: str = "", score: float = 0.0) -> str:
         """Extra guards for reusing a stored asset (it passed an older, weaker check when it was saved): non-astronomy
         context words, and a second on-topic signal (authority or astronomy term) besides the bare topic word."""
         if not scene.topic_terms:
@@ -199,8 +200,8 @@ class MediaDiscovery:
             return "non-astronomy context"
         if words & (OTHER_BODIES | DIAGRAM_WORDS) - set(scene.topic_terms):
             return "other planet or diagram"  # e.g. a Jupiter ring diagram stored for another video
-        if re.search(_AUTHORITY, text) or words & ASTRO_TERMS:
-            return ""
+        if re.search(_AUTHORITY, text) or words & ASTRO_TERMS or score >= CLEAR_MATCH:
+            return ""  # a clearly lunar title+creator (high base score) needs no second signal; the rules above stay absolute
         return "no second on-topic signal"
 
     @staticmethod
@@ -263,7 +264,7 @@ class MediaDiscovery:
                 if not self.on_topic(scene, row["title"] or "", row["creator"] or ""):
                     self._note(f"{scene.id} library skip off-topic: {(row['title'] or '')[:50]!r}")
                     continue
-                why = self.quarantine_reason(scene, row["title"] or "", row["creator"] or "")
+                why = self.quarantine_reason(scene, row["title"] or "", row["creator"] or "", sc)
                 if why:  # stored assets are never deleted, only skipped for scenes they do not fit
                     self._note(f"{scene.id} library quarantine ({why}): {(row['title'] or '')[:50]!r}")
                     continue

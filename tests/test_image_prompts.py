@@ -249,3 +249,22 @@ def test_library_reuse_reapplies_context_guards():
     assert q(sc, "Moon crater Tycho from lunar orbit") == ""
     assert q(Scene(id="s1", index=1, start=0, end=1, layout="photo_headline", narration="x", headline="h",
                    search_query="x", topic_terms=[], keywords=[]), "Moon And Lake") == ""   # old plans unchanged
+
+
+def test_clear_match_passes_second_signal_but_not_context_rules():
+    sc = Scene(id="s05", index=5, start=0, end=5, layout="photo_headline", narration="x", headline="h",
+               search_query="moon", topic_terms=["moon"], keywords=[])
+    q = MediaDiscovery.quarantine_reason
+    assert q(sc, "The Moon tonight", "x", 0.73) == ""
+    assert q(sc, "moon", "x", 0.86) == ""
+    assert q(sc, "moon", "x", 0.45)                       # below the clear-match bar still needs a second signal
+    assert q(sc, "Moon And Lake", "x", 0.9)
+    assert q(sc, "Moon Monk's robes", "DigitalDefection", 0.9)
+    assert q(sc, "Saturn rings diagram", "NASA", 0.9)
+    assert q(sc, "Jupiter and its Moon diagram", "x", 0.9)
+
+
+def test_ai_prompt_and_negative_discourage_collages():
+    from app.services.media.imagegen import NEGATIVE
+    assert "collage" in NEGATIVE and "grid" in NEGATIVE
+    assert "single image" in image_prompt("The Moon", "Dust on the surface", [], 2)
