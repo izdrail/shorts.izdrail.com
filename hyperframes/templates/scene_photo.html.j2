@@ -4,8 +4,8 @@
     #root .photo { position:absolute; left:0; top:0; width:{{ c.width }}px; height:{{ photo_h }}px; overflow:hidden; }
     #root .photo img { position:absolute; left:50%; top:50%; width:{{ img_w }}px; height:{{ img_h }}px; margin-left:-{{ img_w // 2 }}px; margin-top:-{{ img_h // 2 }}px; }
     #root .fade { position:absolute; left:0; top:{{ photo_h - fade_h }}px; width:{{ c.width }}px; height:{{ fade_h }}px; background:linear-gradient(180deg,rgba(72,13,26,0) 0%,{{ p.panel }} 100%); }
-    #root .top-shade { position:absolute; left:0; top:0; width:{{ c.width }}px; height:260px; background:linear-gradient(180deg,rgba(20,3,8,.55) 0%,rgba(20,3,8,0) 100%); }
-    #root .header { position:absolute; left:0; top:{{ L.header_y_px }}px; width:{{ c.width }}px; text-align:center; font-size:24px; }
+    #root .top-shade { position:absolute; left:0; top:0; width:{{ c.width }}px; height:380px; background:linear-gradient(180deg,rgba(20,3,8,.82) 0%,rgba(20,3,8,.6) 35%,rgba(20,3,8,0) 100%); }
+    #root .header { position:absolute; left:0; top:{{ L.header_y_px }}px; width:{{ c.width }}px; text-align:center; font-size:24px; text-shadow:0 1px 8px rgba(20,3,8,.9); }
     #root .credit-line { position:absolute; left:{{ L.left_margin_px }}px; top:{{ L.credit_y_px }}px; }
     #root .rule { left:{{ L.left_margin_px }}px; top:{{ L.rule_y_px }}px; }
     #root .kicker-line { position:absolute; left:{{ L.left_margin_px }}px; top:{{ L.kicker_y_px }}px; }
