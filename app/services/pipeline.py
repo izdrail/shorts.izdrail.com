@@ -184,7 +184,8 @@ class Pipeline:
         plan = self.load_plan(pid)
         sc = next(s for s in plan.scenes if s.id == scene_id)
         n = sum(1 for e in self.db.history(pid) if e.get("event") == "image_generated" and e.get("detail", "").startswith(scene_id))
-        row = self.imagegen.generate(prompt.strip() or sc.search_query or sc.headline, scene_text=sc.narration, variation=n)
+        row = self.imagegen.generate(prompt.strip() or sc.ai_prompt or sc.search_query or sc.headline, scene_text=sc.narration,
+                                     variation=n + int("".join(c for c in sc.id if c.isdigit()) or 0) * 100)
         sc.media = self.discovery._choice(row, 1.0)
         self.save_plan(pid, plan)
         self.db.log_event(pid, "image_generated", f"{scene_id}={row['id']}")

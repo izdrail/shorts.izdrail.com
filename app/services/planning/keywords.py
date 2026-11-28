@@ -34,6 +34,25 @@ def extract_entities(text: str) -> list[str]:
     return out
 
 
+DIRECTION_WORDS = {"footage", "shots", "shot", "closeup", "close-up", "time-lapse", "timelapse", "overlay", "graphics", "visualization",
+                   "visualisation", "montage", "animation", "b-roll", "broll", "cutaway", "screens", "simulation", "dynamic", "clip",
+                   "scene", "video", "showing", "shows", "of", "or"}
+
+
+def image_prompt(title: str, beat: str, ents: list[str] | None = None) -> str:
+    """Subject-based prompt for image generation: the video's topic plus what this beat is about.
+    Stage directions from the script ("Dynamic footage of ...") are never used, they produce generic pictures."""
+    subject = " ".join([w for w in re.findall(r"[A-Za-z0-9'-]+", title) if w.lower() not in STOP | DIRECTION_WORDS
+                       and w.lower() not in {"demo", "journey", "beyond", "witnessing", "exploring", "discovering", "guide"}][:4])
+    own = (ents or [])[:2] + extract_keywords(beat, 4)
+    parts: list[str] = []
+    for w in [subject, *own]:
+        w = w.strip() if isinstance(w, str) else " ".join(w)
+        if w and w.lower() not in {p.lower() for p in parts} and w.lower() not in DIRECTION_WORDS:
+            parts.append(w)
+    return ", ".join(parts[:5])
+
+
 def extract_keywords(text: str, top_n: int = 5) -> list[str]:
     words = [w.lower() for w in re.findall(r"[A-Za-z][A-Za-z'-]{2,}", text)]
     words = [w for w in words if w not in STOP and w not in MONTHS]

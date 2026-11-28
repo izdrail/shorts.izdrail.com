@@ -206,7 +206,9 @@ class MediaDiscovery:
         # 3. AI image (his rule: video, then a generated image, never a gradient)
         if self.generator is not None and visual in (VisualSource.auto, VisualSource.ai) and self._gen_ok():
             try:
-                row = self.generator.generate(scene.search_query or scene.headline, scene_text=scene.narration)
+                seed_var = int(re.sub(r"\D", "", scene.id) or 0)  # each scene gets its own seed, so neighbours never share a picture
+                row = self.generator.generate(scene.ai_prompt or scene.search_query or scene.headline,
+                                              scene_text=scene.narration, variation=seed_var)
                 return self._choice(row, 0.3)
             except Exception as exc:  # noqa: BLE001
                 log.info("image generation failed for %s: %s", scene.id, exc)
