@@ -85,6 +85,7 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--captions", action="store_true")
     g.add_argument("--no-render", action="store_true")
     sub.add_parser("cleanup")
+    sub.add_parser("hash-password", help="print an ADMIN_PASSWORD_HASH for the login gate")
     sv = sub.add_parser("serve")
     sv.add_argument("--host", default="127.0.0.1")
     sv.add_argument("--port", type=int, default=8000)
@@ -100,6 +101,15 @@ def main(argv: list[str] | None = None) -> int:
         req = GenerationRequest(topic=a.topic, script_text=text, duration_s=a.duration, voice=a.voice,
                                 tts_engine=a.engine, series_title=a.series, captions=a.captions)
         return generate(req, a.topic, render=not a.no_render)
+    if a.cmd == "hash-password":
+        import getpass
+        from app.auth import hash_password
+        pw = getpass.getpass("New admin password: ")
+        if len(pw) < 12 or pw != getpass.getpass("Repeat: "):
+            print("Passwords differ or are shorter than 12 characters.", file=sys.stderr)
+            return 1
+        print(hash_password(pw))
+        return 0
     if a.cmd == "cleanup":
         from app.config import get_settings
         from app.services.cleanup import cleanup_temp

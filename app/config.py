@@ -8,7 +8,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    ollama_api_url: str = "https://ai.izdrail.com/api/generate"
+    ollama_api_url: str = ""  # set OLLAMA_API_URL, e.g. https://ai.izdrail.com/api/generate
     ollama_model: str = "gemma4:e2b"
     openai_base_url: str = ""
     openai_api_key: str = ""
@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     image_api_url: str = ""  # e.g. https://videos.izdrail.com/api/image
     image_api_key: str = ""
     image_model: str = "stabilityai/sd-turbo"
-    yt_audio_api_url: str = "https://thibaultjanbeyer.github.io/YouTube-Free-Audio-Library-API/api.json"
+    yt_audio_api_url: str = ""  # set YT_AUDIO_API_URL to enable the YouTube Audio Library search
     piper_voice: str = "en_GB-alan-medium"
     videos_repo_path: str = ""
     hyperframes_version: str = "0.9.100"
@@ -31,6 +31,12 @@ class Settings(BaseSettings):
     max_concurrent_jobs: int = 1
     temp_retention_days: int = 3
     style_profile: str = "styles/reference-style.json"
+    # Login gate (all required in production; there is no default password)
+    admin_user: str = ""
+    admin_password_hash: str = ""  # pbkdf2_sha256:... from `python -m app.cli hash-password`
+    secret_key: str = ""  # signs the session cookie, at least 32 random characters
+    cookie_secure: bool = True  # set COOKIE_SECURE=false only for plain-http local use
+    session_hours: int = 12
 
     @property
     def root(self) -> Path:

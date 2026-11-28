@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in - Shorts Studio</title>
+<link rel="stylesheet" href="/static/studio.css"><link rel="stylesheet" href="/theme.css"></head>
+<body>
+<main style="max-width:380px;margin:12vh auto">
+<h1>Shorts Studio</h1>
+{% if error %}<div class="flash">{{ error }}</div>{% endif %}
+<form method="post" action="/login">
+<input type="hidden" name="next" value="{{ next }}">
+<label>User name<br><input name="username" autocomplete="username" autofocus required></label><br><br>
+<label>Password<br><input name="password" type="password" autocomplete="current-password" required></label><br><br>
+<button type="submit">Sign in</button>
+</form>
+</main></body></html>

@@ -8,7 +8,8 @@ def test_ui_smoke(tmp_path, monkeypatch):
     from app.config import reset_settings
     reset_settings()
     from app.main import create_app
-    c = TestClient(create_app())
+    from tests.conftest import login
+    c = login(TestClient(create_app()))
     for u in ("/", "/library", "/settings", "/health"):
         assert c.get(u).status_code == 200, u
     assert c.get("/files/nope/../../etc/passwd").status_code in (400, 404)

@@ -34,3 +34,5 @@ input[type=color]{width:44px;height:32px;padding:2px;cursor:pointer}
 audio{height:32px;max-width:260px}.preview-ui{border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:10px;background:var(--bg)}
 @media(max-width:640px){main{padding:0 12px}.scene{flex-direction:column}.thumb{width:100%;max-width:220px}header{padding:10px 14px;gap:10px}}
 @media(prefers-reduced-motion:no-preference){.bar div{transition:width .4s}}
+
+button.link{background:none;border:0;color:inherit;cursor:pointer;font:inherit;padding:0 0 0 .8rem;text-decoration:underline}

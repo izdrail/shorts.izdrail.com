@@ -10,7 +10,8 @@
 <a href="/music" class="{{ 'on' if cur.startswith('/music') }}">Music</a>
 <a href="/library" class="{{ 'on' if cur.startswith('/library') }}">Images</a>
 <a href="/appearance" class="{{ 'on' if cur.startswith('/appearance') }}">Colours</a>
-<a href="/settings" class="{{ 'on' if cur.startswith('/settings') }}">Settings</a></nav></header>
+<a href="/settings" class="{{ 'on' if cur.startswith('/settings') }}">Settings</a>
+<form method="post" action="/logout" style="display:inline"><button type="submit" class="link">Sign out</button></form></nav></header>
 <main>{% block body %}{% endblock %}</main>
 <script src="/static/studio.js"></script>
 </body></html>

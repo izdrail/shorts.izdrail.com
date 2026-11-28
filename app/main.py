@@ -32,6 +32,8 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
     tpl = Jinja2Templates(directory=str(BASE / "templates"))
     import time as _t
     tpl.env.filters["timestamp"] = lambda v: _t.strftime("%Y-%m-%d %H:%M", _t.localtime(v))
+    from app.auth import install as install_auth
+    install_auth(api, ctx.settings, tpl)  # refuses to start without ADMIN_USER / ADMIN_PASSWORD_HASH / SECRET_KEY
     ctx.jobs.recover()
 
     from fastapi.exceptions import RequestValidationError

@@ -37,6 +37,8 @@ class YouTubeAudioIndex:
         self._tracks: list[dict] | None = None
 
     def _http(self) -> dict:
+        if not self.s.yt_audio_api_url:
+            raise MusicError("YT_AUDIO_API_URL is not set")
         validate_url(self.s.yt_audio_api_url)
         r = requests.get(self.s.yt_audio_api_url, timeout=30)
         r.raise_for_status()

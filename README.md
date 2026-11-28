@@ -42,3 +42,11 @@ An approved or supplied script is never rewritten. Downloaded media keeps source
 - **Colours** (`/appearance`): studio UI colours and default video palette (presets royal, midnight, forest, mono, plus
   per-key hex). Per-project overrides are on the create form. Contrast under 4.5:1 is flagged in the report.
 - Run the app with `uvicorn app.main:app` (lazy app) or `--factory app.main:create_app`.
+
+## Deploying behind a login
+
+The app is not public: every route needs a session except `/login`, `/health`, `/theme.css` and `/static/*`
+(generated videos under `/files/...` included). Configuration is read from environment values only; `.env.example`
+lists every variable. Required: `ADMIN_USER`, `ADMIN_PASSWORD_HASH` (create with `python -m app.cli hash-password`),
+`SECRET_KEY` (32+ random characters). The app refuses to start without them. Set `COOKIE_SECURE=false` only for plain
+http on a local machine. Changing the password hash or the secret key signs everyone out.

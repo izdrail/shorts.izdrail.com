@@ -26,7 +26,8 @@ def client(tmp_path, monkeypatch):
     from app.config import reset_settings
     reset_settings()
     from app.main import create_app
-    return TestClient(create_app())
+    from tests.conftest import login
+    return login(TestClient(create_app()))
 
 
 # ----- voices -----
