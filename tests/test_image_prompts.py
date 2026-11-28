@@ -112,7 +112,7 @@ def test_photo_queries_use_topic_nouns_and_headline_never_ends_on_ing():
     qs = photo_queries(["moon", "earth"], [], ["meticulous", "dust", "collecting"])
     assert qs[0] == "moon dust" and all("meticulous" not in q for q in qs)
     h = headline_from("Understanding these samples is the critical first step in achieving our ultimate goal: reaching the stars.")
-    assert not h.lower().endswith(("achieving", " in")) and len(h.split()) <= 10, h
+    assert not h.lower().endswith(("achieving", " in")) and len(h.split()) <= 16, h
     p = image_prompt("Witness the Moon Demo!", "The process involves rigorous testing to determine the mineral makeup", [], 4)
     assert "rigorous" not in p and "testing" not in p
     assert concrete("dust") and not concrete("crucial") and not concrete("testing")
@@ -206,3 +206,14 @@ def test_topic_and_authority_boost_lifts_real_nasa_hits_but_not_junk():
     assert MediaDiscovery.topic_boost(sc, good) >= 0.24
     assert MediaDiscovery.topic_boost(sc, cand("Trevor Moon makes the leaping catch")) == 0.0
     assert MediaDiscovery.topic_boost(sc, cand("Moon", "NASA")) > 0
+
+
+def test_headline_never_ends_on_adjective_or_participle():
+    from app.services.planning.keywords import headline_from
+    for t in ("This demonstration showcases cutting-edge propulsion systems designed for deep space missions beyond Earth orbit.",
+              "The technology includes advanced navigation software crucial for landing safely on the lunar surface."):
+        h = headline_from(t)
+        assert h.split()[-1].lower() not in {"designed", "crucial"}, h
+        assert len(h.split()) >= 4
+    assert headline_from("The technology includes advanced navigation software crucial for landing.") == \
+        "The technology includes advanced navigation software crucial for landing"

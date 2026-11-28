@@ -134,7 +134,14 @@ _DANGLING = {"a", "an", "the", "to", "of", "in", "on", "at", "for", "with", "thr
              "that", "which", "who", "is", "are", "was", "were", "be", "can", "will", "as", "than", "about", "over",
              "our", "your", "their", "its", "his", "her", "my", "this", "these", "those", "and", "or", "but"}
 
-SAFE_HEADLINE_WORDS = 14
+SAFE_HEADLINE_WORDS = 16
+_DANGLING_ADJ = {"crucial", "essential", "vital", "key", "necessary", "critical", "ready", "able", "important", "needed", "required",
+                 "designed", "built", "made", "used", "meant", "intended", "suited", "capable", "perfect", "ideal", "unique", "new"}
+
+
+def _weak_end(w: str) -> bool:
+    w = w.lower().strip(",;:")
+    return w in _DANGLING or w in _BARE_VERBS or w in _DANGLING_ADJ or w.endswith(("ing", "ed"))
 _BARE_VERBS = {"proves", "shows", "makes", "uses", "gives", "helps", "lets", "means", "needs", "takes", "brings", "keeps",
                "has", "have", "had", "does", "do", "did", "get", "gets", "show", "prove", "make", "use", "confirm", "confirms"}
 _CLAUSE_START = {"to", "that", "which", "who", "with", "by", "for", "from", "into", "through", "using", "because", "so", "while"}
@@ -148,8 +155,7 @@ def headline_from(text: str, max_words: int = 10) -> str:
         ws0 = first.split()
 
         def good(n: int) -> bool:  # a card headline needs 4+ words and must not stop on a bare verb or function word
-            last = ws0[n - 1].lower().strip(",;:")
-            return n >= 4 and last not in _DANGLING and last not in _BARE_VERBS and not last.endswith("ing")
+            return n >= 4 and not _weak_end(ws0[n - 1])
 
         bounds = [i for i, w in enumerate(ws0) if 4 <= i <= max_words and w.lower() in _CLAUSE_START and good(i)]
         nc = len(cut.split())
@@ -161,7 +167,7 @@ def headline_from(text: str, max_words: int = 10) -> str:
             first = " ".join(ws0)  # short enough to show whole: better than a stub
         else:
             ws = ws0[:max_words]
-            while len(ws) > 3 and (ws[-1].lower().strip(",;:") in _DANGLING or ws[-1].lower().endswith("ing")):
+            while len(ws) > 3 and _weak_end(ws[-1]):
                 ws.pop()
             first = " ".join(ws)
     first = first.strip(" ,")
