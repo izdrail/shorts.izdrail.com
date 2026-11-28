@@ -23,13 +23,13 @@
   </div>
   <script>
     const tl = gsap.timeline({ paused: true });
-    tl.fromTo("#{{ sid }}-scene", { opacity: 0 }, { opacity: 1, duration: 0.35, ease: "power2.out" }, 0);
-    tl.fromTo("#{{ sid }}-f1", { opacity: 0, scale: 0.985 }, { opacity: 1, scale: 1, duration: 0.9, ease: "power2.out" }, 0.05);
-    tl.fromTo("#{{ sid }}-f2", { opacity: 0, scale: 0.985 }, { opacity: 1, scale: 1, duration: 0.9, ease: "power2.out" }, 0.2);
-    tl.fromTo("#{{ sid }} .star", { opacity: 0, scale: 0.4, transformOrigin: "50% 50%" }, { opacity: 1, scale: 1, duration: 0.6, ease: "back.out(2)" }, 0.25);
-    tl.fromTo("#{{ sid }}-over", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, 0.45);
-    tl.fromTo("#{{ sid }}-l1", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.7, ease: "power3.out" }, {{ t1 }});
-    tl.fromTo("#{{ sid }}-l2", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.7, ease: "power3.out" }, {{ t2 }});
+    tl.fromTo("#{{ sid }}-scene", { opacity: 1 }, { opacity: 1, duration: 0.35 }, 0);
+    tl.fromTo("#{{ sid }}-f1", { opacity: 1, scale: 0.985 }, { opacity: 1, scale: 1, duration: 0.9, ease: "power2.out" }, 0.05);
+    tl.fromTo("#{{ sid }}-f2", { opacity: 1, scale: 0.985 }, { opacity: 1, scale: 1, duration: 0.9, ease: "power2.out" }, 0.2);
+    tl.fromTo("#{{ sid }} .star", { opacity: 1, scale: 0.4, transformOrigin: "50% 50%" }, { opacity: 1, scale: 1, duration: 0.6, ease: "back.out(2)" }, 0.25);
+    tl.fromTo("#{{ sid }}-over", { opacity: 1, scale: 0.96 }, { opacity: 1, scale: 1, duration: 0.5, ease: "power3.out" }, 0.45);
+    tl.fromTo("#{{ sid }}-l1", { opacity: 1, scale: 0.97 }, { opacity: 1, scale: 1, duration: 0.7, ease: "power3.out" }, {{ t1 }});
+    tl.fromTo("#{{ sid }}-l2", { opacity: 1, scale: 0.97 }, { opacity: 1, scale: 1, duration: 0.7, ease: "power3.out" }, {{ t2 }});
     tl.fromTo("#{{ sid }}-sub", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.6, ease: "power3.out" }, {{ t2 + 0.9 }});
     tl.fromTo("#{{ sid }}-date", { opacity: 0 }, { opacity: 1, duration: 0.6, ease: "power2.out" }, {{ t2 + 1.5 }});
     window.__timelines["{{ sid }}"] = tl;

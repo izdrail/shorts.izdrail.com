@@ -166,7 +166,7 @@ class HyperframesBuilder:
         music_on = False
         if music:
             cache_dir.mkdir(parents=True, exist_ok=True)
-            bed = music_file if music_file else make_music(cache_dir / "music_bed.wav", max(plan.duration, 10))
+            bed = music_file if music_file else make_music(cache_dir / f"music_bed_{int(max(plan.duration, 10)) + 1}.wav", max(plan.duration, 10))
             duck_music(bed, voice_dst, hf / "assets/audio/music.wav", plan.duration,
                        float(self.style.audio.get("duck_db", -12)) * -1)
             music_on = True

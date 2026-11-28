@@ -37,7 +37,7 @@ def duck_music(music: Path, voice: Path, out: Path, duration: float, music_lufs_
     flt = (f"[0:a]volume={gain_db}dB,atrim=0:{duration:.3f},asetpts=PTS-STARTPTS,{fmt}[m];"
            f"[1:a]{fmt},apad[v];"
            f"[m][v]sidechaincompress=threshold=0.02:ratio=10:attack=15:release=450:makeup=1[o]")
-    r = run(["ffmpeg", "-v", "error", "-y", "-i", str(music), "-i", str(voice), "-filter_complex", flt,
+    r = run(["ffmpeg", "-v", "error", "-y", "-stream_loop", "-1", "-i", str(music), "-i", str(voice), "-filter_complex", flt,
              "-map", "[o]", "-t", f"{duration:.3f}", "-ar", "44100", str(out)], 120)
     if r.returncode != 0:
         raise TTSError(f"ducking failed: {r.stderr[-300:]}")

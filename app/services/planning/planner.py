@@ -107,6 +107,30 @@ def plan_scenes(script: Script, style: StyleProfile, series_title: str = "Weekly
     return ScenePlan(duration=round(t, 3), style=style.name, scenes=scenes)
 
 
+def _hold(s) -> float:
+    """Shortest time a headline can stay up and still be read (0.5 s + 0.3 s a word, plus a little margin)."""
+    return 0.5 + 0.3 * len(s.headline.split())
+
+
+def _min_hold(plan: ScenePlan, max_pull: float = 1.0) -> None:
+    """A beat that is spoken quickly leaves its card on screen too briefly. Start it earlier, taking time only from the
+    previous scene's spare time (never below that scene's own minimum), so no scene boundary after it moves."""
+    sc = plan.scenes
+    for i in range(len(sc) - 2, 0, -1):
+        s, prev = sc[i], sc[i - 1]
+        if s.layout.value not in ("photo_headline", "stat"):
+            continue
+        need = _hold(s) - (sc[i + 1].start - s.start)
+        if need <= 0:
+            continue
+        spare = (s.start - prev.start) - (_hold(prev) if prev.layout.value in ("photo_headline", "stat") else 1.0)
+        pull = min(need, max_pull, max(0.0, spare))
+        if pull > 0:
+            s.start = round(s.start - pull, 3)
+            prev.end = s.start
+            s.end = sc[i + 1].start
+
+
 def retime(plan: ScenePlan, beat_audio: list[tuple[float, float]], tail: float = 1.7) -> ScenePlan:
     """Re-time scenes from real narration. beat_audio[i] = (speech_start, speech_end) of scene i.
     Scene i begins PREROLL before its speech (title begins at 0); it ends where the next begins;
@@ -120,5 +144,6 @@ def retime(plan: ScenePlan, beat_audio: list[tuple[float, float]], tail: float =
         s.end = round(plan.scenes[i + 1].start, 3) if i + 1 < n else round(beat_audio[i][1] + tail, 3)
         if s.end <= s.start:
             s.end = round(s.start + 0.5, 3)
+    _min_hold(plan)
     plan.duration = plan.scenes[-1].end
     return ScenePlan.model_validate(plan.model_dump())

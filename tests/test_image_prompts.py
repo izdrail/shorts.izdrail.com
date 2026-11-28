@@ -64,3 +64,19 @@ def test_prompts_drop_abstract_words_and_vary_shot_per_scene():
     assert a.lower().startswith("moon")
     prompts = {image_prompt(t, "The mission involves precise navigation.", [], index=i) for i in range(4)}
     assert len(prompts) == 4
+
+
+def test_short_beats_get_minimum_hold_without_moving_other_boundaries():
+    from app.services.planning.planner import retime, _hold
+    from app.schemas.models import ScenePlan
+    mk = lambda i, lay, h: Scene(id=f"s{i:02d}", index=i, start=0, end=1, layout=lay, narration="x", headline=h)
+    plan = ScenePlan.model_construct(duration=10, style="x", scenes=[
+        mk(0, "title", "Weekly Brief"),
+        mk(1, "photo_headline", "A long first beat with many words in it"),
+        mk(2, "photo_headline", "The next step is already underway"),
+        mk(3, "outro", "Weekly Brief")])
+    spans = [(0.0, 0.5), (1.0, 8.0), (9.0, 10.0), (10.4, 11.5)]
+    p = retime(plan, spans)
+    s2 = p.scenes[2]
+    assert p.scenes[3].start - s2.start >= _hold(s2) - 0.01
+    assert p.scenes[3].start == round(10.4 - 0.3, 3)
