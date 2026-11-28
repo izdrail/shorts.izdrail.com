@@ -167,3 +167,23 @@ def test_weak_score_photo_falls_back_to_ai(settings):
                ai_prompt="Moon, dust")
     ch = d.choose(sc, set(), [], VisualSource.auto, False)
     assert ch is not None and ch.source == "ai-generated"
+
+
+def test_surname_and_sport_titles_are_off_topic():
+    sc = Scene(id="s04", index=4, start=0, end=5, layout="photo_headline", narration="x", headline="h",
+               search_query="moon", topic_terms=["moon"], keywords=[])
+    on = MediaDiscovery.on_topic
+    assert not on(sc, "Trevor Moon makes the leaping catch", "Paul L Dineen")
+    assert not on(sc, "Moon hits a home run, baseball game", "x")
+    assert on(sc, "Full Moon over the lake", "x")
+    assert on(sc, "The Moon's North Pole", "NASA Goddard")
+    assert on(sc, "Moon crater Tycho from orbit", "x")
+
+
+def test_headline_ends_on_a_clause():
+    from app.services.planning.keywords import headline_from
+    for t in ("This demonstration uses advanced optics to project a stunning view of the lunar surface to everyone.",
+              "Understanding the Moon is key to unlocking our understanding of the early solar system."):
+        h = headline_from(t)
+        assert h.split()[-1].lower() not in {"stunning", "our", "a", "unlocking", "to"}, h
+        assert len(h.split()) >= 3

@@ -131,7 +131,10 @@ def extract_stat(text: str) -> tuple[str, str] | None:
 
 
 _DANGLING = {"a", "an", "the", "to", "of", "in", "on", "at", "for", "with", "through", "by", "from", "into",
-             "that", "which", "who", "is", "are", "was", "were", "be", "can", "will", "as", "than", "about", "over"}
+             "that", "which", "who", "is", "are", "was", "were", "be", "can", "will", "as", "than", "about", "over",
+             "our", "your", "their", "its", "his", "her", "my", "this", "these", "those", "and", "or", "but"}
+
+_CLAUSE_START = {"to", "that", "which", "who", "with", "by", "for", "from", "into", "through", "using", "because", "so", "while"}
 
 
 def headline_from(text: str, max_words: int = 10) -> str:
@@ -139,8 +142,13 @@ def headline_from(text: str, max_words: int = 10) -> str:
     first = re.split(r"(?<=[.!?])\s", s)[0].rstrip(".!?")
     if len(first.split()) > max_words:
         cut = re.split(r",\s+|\s+(?:and|but|so|while|because)\s+", first)[0]
+        # otherwise end at a clause boundary (before a preposition or relative) so the card never stops mid-phrase
+        ws0 = first.split()
+        bounds = [i for i, w in enumerate(ws0) if 3 <= i <= max_words and w.lower() in _CLAUSE_START]
         if 3 <= len(cut.split()) <= max_words:
             first = cut
+        elif bounds:
+            first = " ".join(ws0[:bounds[-1]])
         else:
             ws = first.split()[:max_words]
             while len(ws) > 3 and (ws[-1].lower().strip(",;:") in _DANGLING or ws[-1].lower().endswith("ing")):

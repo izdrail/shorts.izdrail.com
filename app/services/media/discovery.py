@@ -104,6 +104,26 @@ def offline_card(path: Path, text: str, size=(1080, 1114)) -> Path:
     return path
 
 
+NON_ASTRO = {"baseball", "softball", "basketball", "football", "soccer", "hockey", "tennis", "golf", "cricket", "rugby", "volleyball",
+             "pitcher", "catcher", "outfielder", "batter", "inning", "innings", "catch", "leaping", "touchdown", "referee", "athlete",
+             "player", "players", "team", "league", "stadium", "wedding", "bride", "groom", "concert", "band", "singer", "actor",
+             "actress", "movie", "film", "album", "boxing", "wrestling", "marathon", "jersey", "dugout", "ballpark"}
+_NAME_PREFIX = {"full", "new", "blue", "harvest", "half", "super", "crescent", "waxing", "waning", "gibbous", "the", "of", "to", "on", "in"}
+
+
+def _without_names(title: str) -> str:
+    """Drop capitalised words that follow another capitalised word mid-title: a surname such as 'Trevor Moon' is a person,
+    not the satellite. 'Full Moon', 'New Moon' and the like are kept."""
+    ws = re.findall(r"[A-Za-z0-9']+", title)
+    out = []
+    for i, w in enumerate(ws):
+        prev = ws[i - 1] if i else ""
+        if i and w[:1].isupper() and prev[:1].isupper() and prev.lower() not in _NAME_PREFIX and not w.isupper():
+            continue
+        out.append(w)
+    return " ".join(out)
+
+
 class MediaDiscovery:
     def __init__(self, settings: Settings, library: MediaLibrary, providers: ProviderSet | None = None,
                  downloader: Callable[[str, Path], None] | None = None):
@@ -151,7 +171,9 @@ class MediaDiscovery:
         want = {t for t in (scene.topic_terms or [])} | {t for e in scene.entities for t in tokens(e)}
         if not scene.topic_terms:
             return True
-        have = set(tokens(f"{title} {creator}"))
+        if set(tokens(title)) & NON_ASTRO:
+            return False  # sports, people and events that merely share a word with the topic ("Moon makes the leaping catch")
+        have = set(tokens(_without_names(title))) | set(tokens(creator))
         return any(w == h or (len(w) >= 5 and len(h) >= 5 and w[:5] == h[:5]) for w in want for h in have)
 
     @staticmethod
