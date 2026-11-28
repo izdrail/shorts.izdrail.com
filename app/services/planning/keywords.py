@@ -79,11 +79,21 @@ def extract_stat(text: str) -> tuple[str, str] | None:
     return None
 
 
+_DANGLING = {"a", "an", "the", "to", "of", "in", "on", "at", "for", "with", "through", "by", "from", "into",
+             "that", "which", "who", "is", "are", "was", "were", "be", "can", "will", "as", "than", "about", "over"}
+
+
 def headline_from(text: str, max_words: int = 10) -> str:
     s = re.sub(r"^(and|but|so|then|meanwhile)[, ]+", "", text.strip(), flags=re.I)
     first = re.split(r"(?<=[.!?])\s", s)[0].rstrip(".!?")
     if len(first.split()) > max_words:
         cut = re.split(r",\s+|\s+(?:and|but|so|while|because)\s+", first)[0]
-        first = cut if 3 <= len(cut.split()) <= max_words else " ".join(first.split()[:max_words])
+        if 3 <= len(cut.split()) <= max_words:
+            first = cut
+        else:
+            ws = first.split()[:max_words]
+            while len(ws) > 3 and ws[-1].lower().strip(",;:") in _DANGLING:
+                ws.pop()
+            first = " ".join(ws)
     first = first.strip(" ,")
     return first[:1].upper() + first[1:]

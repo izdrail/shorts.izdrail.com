@@ -38,3 +38,10 @@ def test_neighbouring_scenes_get_different_images_even_with_same_prompt(settings
     seeds = [c[1] for c in be.calls]
     assert len(set(seeds)) == 3 and {c[0].split(",")[0] for c in be.calls} == {"Moon"}
     assert len({s.media.asset_id for s in scenes}) == 3
+
+
+def test_headline_never_ends_on_a_dangling_word():
+    from app.services.planning.keywords import headline_from
+    h = headline_from("The demonstration proves that complex physics can be understood through hands-on learning.")
+    assert h.split()[-1].lower() not in {"through", "to", "of", "the", "a"}
+    assert len(h.split()) <= 10
