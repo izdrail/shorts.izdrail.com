@@ -76,7 +76,7 @@ class CartoonBackend:
                 safety_checker=None, requires_safety_checker=False, local_files_only=True).to(dev)
             if self.lora:
                 pipe.scheduler = LCMScheduler.from_config(pipe.scheduler.config)
-                pipe.load_lora_weights(self.lora, local_files_only=True)
+                pipe.load_lora_weights(self.lora, weight_name="pytorch_lora_weights.safetensors", local_files_only=True)
                 pipe.fuse_lora()
             self._pipe = pipe
         g = torch.Generator().manual_seed(seed)
