@@ -164,3 +164,16 @@ def test_queue_shows_time_left_for_running_jobs(client):
     assert "<th>Left</th>" in page and "about 2 min" in page
     db.update_job(jid, progress=0.02)
     assert "about" not in client.get("/queue").text.split("<tbody>")[1]          # too early to guess
+
+
+def test_music_rebases_old_path_and_missing_raises(settings):
+    from app.services.audio.library import MusicLibrary, MusicError
+    import pytest
+    lib = MusicLibrary(settings)
+    tid = "abcdefghijk"
+    (lib.dir / (tid + ".mp3")).write_bytes(b"audio")
+    lib._meta(tid).write_text(json.dumps({"path": "/old/data/library/music/" + tid + ".mp3"}))
+    assert lib.get(tid)["path"] == str(lib.dir / (tid + ".mp3"))
+    (lib.dir / (tid + ".mp3")).unlink()
+    with pytest.raises(MusicError, match="missing"):
+        lib.get(tid)

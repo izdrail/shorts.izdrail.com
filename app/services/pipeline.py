@@ -16,7 +16,7 @@ from app.services.captions.align import Transcriber, align_to_text, to_srt
 from app.services.hyperframes.builder import HyperframesBuilder
 from app.services.hyperframes.runner import HyperframesRunner
 from app.services.media.discovery import MediaDiscovery, ProviderSet
-from app.services.audio.library import MusicLibrary
+from app.services.audio.library import MusicError, MusicLibrary
 from app.services.media.imagegen import ImageGenError, ImageGenerator
 from app.services.media.library import MediaLibrary
 from app.services.theme import resolve_video_palette, video_warnings
@@ -215,7 +215,13 @@ class Pipeline:
         palette = resolve_video_palette(style.palette, req.theme_preset, req.palette)
         music_file = None
         if req.music and req.music_track:
-            music_file = Path(self.music.get(req.music_track)["path"])
+            try:
+                music_file = Path(self.music.get(req.music_track)["path"])
+            except (MusicError, OSError, ValueError, KeyError) as exc:
+                warning = f"selected music unavailable ({exc}); using generated ambient bed"
+                self.db.log_event(pid, "warning", warning)
+                if ctx:
+                    ctx.progress("compose", 0.80, warning)
         hf = b.build(self.pdir(pid), plan, script, voice_wav=Path(plan.voice_path), cache_dir=self.s.cache_dir,
                      music=req.music, sfx=req.sfx, captions=req.captions, series=req.series_title, lang=req.language,
                      palette=palette, music_file=music_file)
@@ -278,7 +284,10 @@ class Pipeline:
     def _music_credit(self, req: GenerationRequest) -> dict | None:
         if not (req.music and req.music_track):
             return None
-        m = self.music.get(req.music_track)
+        try:
+            m = self.music.get(req.music_track)
+        except (MusicError, OSError, ValueError, KeyError):
+            return {"title": "Generated ambient bed", "source": "generated", "note": "Selected music unavailable; generated fallback used"}
         return {"title": m["title"], "source": m["source"], "licence_status": m["licence_status"],
                 "attribution_required": m["attribution_required"], "note": m["licence_note"], "attribution": m.get("attribution", "")}
 

@@ -159,7 +159,15 @@ class MusicLibrary:
         p = self._meta(tid)
         if not p.exists():
             raise MusicError("track not in library")
-        return json.loads(p.read_text())
+        m = json.loads(p.read_text())
+        path = Path(m["path"])
+        if not path.is_file():
+            candidate = self.dir / path.name
+            if not candidate.is_file():
+                raise MusicError("music file is missing from the library")
+            m["path"] = str(candidate)
+            p.write_text(json.dumps(m, indent=2))
+        return m
 
     def list(self) -> list[dict]:
         return sorted((json.loads(p.read_text()) for p in self.dir.glob("*.json")), key=lambda m: -m.get("added", 0))
