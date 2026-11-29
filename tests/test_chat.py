@@ -658,3 +658,21 @@ def test_script_and_plan_json_survive_concurrent_reads_during_rewrites(env):
         t.join()
     assert not errors, errors[:3]
     assert not [p.name for p in ctx.pipeline.pdir(pid).glob("*.tmp")]
+
+
+def test_topic_create_gets_a_keyword_title_and_builds(env):
+    """A short idea (not a pasted script) becomes a keyword-titled project and a finished video."""
+    ctx, c, _, _, chat = env
+
+    class LLM:
+        def complete(self, p, json_mode=False):
+            return "Three Hearts, One Octopus"
+
+    chat.llm = LLM()
+    r = c.post("/api/chat", json={"text": "make a short about why octopuses have three hearts"})
+    assert r.status_code == 200, r.text
+    pid = r.json()["project_id"]
+    title = ctx.db.get_project(pid)["title"]
+    assert title and "make a short about" not in title.lower()
+    kinds = [a["kind"] for a in ctx.db.actions(pid)]
+    assert kinds == ["generate"]  # the build job is queued without blocking the answer

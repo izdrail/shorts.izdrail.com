@@ -55,6 +55,7 @@
        ['Edit script', function () { box.value = window.__script || ''; box.dispatchEvent(new Event('input')); box.focus(); }]
       ].forEach(function (b) { var x = el('button', '', b[0]); x.type = 'button'; x.onclick = b[1]; a.appendChild(x); });
       if (r.download_url) { var d = el('a', '', 'Download'); d.href = r.download_url; d.download = ''; a.appendChild(d); }
+      var ns = el('a', '', 'New short'); ns.href = '/'; a.appendChild(ns);
       side.appendChild(a);
     }
     c.appendChild(side); return c;

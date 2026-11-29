@@ -60,7 +60,7 @@ class ChatService:
                             "Paste the script itself and I will do the rest.")
         pick = self.voices.pick(text)
         dur = min(90.0, max(10.0, round(len(text.split()) * 60 / WPM))) if script_mode else 30.0
-        title = self._fast_title(text) if script_mode else ""  # never the LLM here: creation must answer at once
+        title = self._fast_title(text)  # never the LLM here: creation must answer at once
         req = GenerationRequest(script_text=text if script_mode else "", topic=title if script_mode else text,
                                 duration_s=dur, series_title="", language=pick.language, voice=pick.voice, tts_engine=pick.engine,
                                 visual_source=VisualSource.ai, music=True, captions=False)
