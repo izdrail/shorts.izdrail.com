@@ -9,6 +9,7 @@ KINDS = {
     "captions", "music", "style", "image_style", "change_intro", "edit_script", "status", "stop", "retry", "help",
     "queue", "list_projects", "open_project", "download", "duplicate", "list_voices", "preview_voice",
     "music_list", "music_search", "music_pick", "settings_show", "settings_set", "delete_project",
+    "rename", "scene_say",
 }
 ORD = {"first": 1, "1st": 1, "second": 2, "2nd": 2, "third": 3, "3rd": 3, "fourth": 4, "4th": 4, "fifth": 5, "5th": 5,
        "sixth": 6, "6th": 6, "seventh": 7, "7th": 7, "eighth": 8, "8th": 8, "ninth": 9, "9th": 9, "tenth": 10, "10th": 10,
@@ -118,7 +119,16 @@ def parse_rules(text: str) -> Intent | None:
         if key == "photo" and not re.search(r"\bstock\b", t):
             key = "photorealistic"
         return Intent("image_style", {"style": key})
+    mr = (re.search(r"\brename\b(?:\s+(?:this|the|my|it|short|video|project))*\s*(?:to|as|:)\s*(.+)$", raw, re.I)
+          or re.search(r"\b(?:change|new)\s+the\s+title\s*(?:to|:)\s*(.+)$", raw, re.I)
+          or re.search(r"\bcall\s+it\s+(.+)$", raw, re.I))
+    if mr:
+        return Intent("rename", {"title": mr.group(1).strip().strip("\"'")})
     n = _num_scene(t)
+    if n is not None and re.search(r"\b(say|says|said|read|reads|text|wording|narration)\b", t):
+        m = re.search(r"\b(?:to\s+(?:say|read|be)|say|read)\s*[:\-]?\s*[\"']?(.+?)[\"']?\s*$", raw, re.I)
+        if m:
+            return Intent("scene_say", {"scene": n, "text": m.group(1).strip()})
     if n is not None and re.search(r"\b(replace|change|swap|redo|regenerate|new|different|another|remake)\b", t):
         m = re.search(r"\b(?:with|to show|showing|of)\s+(.+)$", raw, re.I)
         return Intent("replace_image", {"scene": n, "prompt": m.group(1).strip(" .") if m else ""})
@@ -181,6 +191,7 @@ Allowed kinds: {kinds}.
 Arguments: replace_image {{"scene": int, "prompt": str}}; change_voice {{"request": str}}; preview_voice {{"request": str}};
 set_duration {{"seconds": int}}; captions/music {{"on": bool}}; style {{"note": str}} (image prompt words);
 change_intro {{"text": str, "instruction": str}}; open_project {{"title": str}}; music_pick {{"title": str}};
+rename {{"title": str}}; scene_say {{"scene": int, "text": str}} (rewrite ONE scene's spoken line);
 music_search {{"query": str}}; settings_set {{"key": str, "value": str}}.
 If the message is not an edit or management request, answer {{"kind": "help"}}.
 Message: {msg}

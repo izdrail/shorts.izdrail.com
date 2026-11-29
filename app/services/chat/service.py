@@ -21,11 +21,13 @@ STAGES = ["script", "plan", "voice", "captions", "media", "compose", "check", "q
 INVALIDATING = {"edit_script", "shorter", "longer", "set_duration", "change_intro", "regenerate_all"}
 WPM = 124
 HELP = ("Create: paste a script, or tell me what video to make.\n"
-        "Edit: \"make it shorter\", \"make it 45 seconds\", \"change the introduction\", or paste a new script.\n"
+        "Edit: \"make it shorter\", \"make it 45 seconds\", \"scene 3 should say …\", \"change the introduction\", "
+        "or paste a new script.\n"
         "Look: \"more cinematic\", \"make the images cartoon\", \"replace the third image\".\n"
         "Sound: \"change the voice to a woman\", \"list voices\", \"preview voice ryan\", \"add subtitles\", "
         "\"use music Funkorama\", \"find music jazz\", \"remove the music\".\n"
-        "Manage: \"what's in the queue\", \"list my shorts\", \"open <name>\", \"duplicate this short\", \"download\".\n"
+        "Manage: \"what's in the queue\", \"list my shorts\", \"open <name>\", \"rename this short to …\", "
+        "\"duplicate this short\", \"download\", \"delete this short\".\n"
         "Settings: \"show settings\", \"set default voice to en_GB-cori-medium\", \"set image model to sd-turbo\".\n"
         "Say \"stop\" to cancel the running job and \"retry\" after a failure.")
 
@@ -178,6 +180,25 @@ class ChatService:
                 raise ChatError(f"This video has {total} scenes, so there is no scene {n}.")
             self._queue(pid, "replace_image", {"scene": n, "prompt": a.get("prompt", "")}, f"Replace image {n}",
                         f"Making a new image for scene {n} only. The other scenes and the narration are reused.")
+        elif k == "rename":
+            title = re.sub(r"\s+", " ", str(a.get("title") or "").strip().strip("\"'")).strip()
+            if not title:
+                raise ChatError("Rename it to what?")
+            self.db.update_project(pid, title=title[:100])
+            self.db.add_message(pid, "assistant", f'Renamed to "{title[:100]}".')
+        elif k == "scene_say":
+            n = int(a.get("scene") or 0)
+            text = str(a.get("text") or "").strip()
+            script = self.pl.load_script(pid)
+            total = len(script.narration) if script else 0
+            if total and n == -1:
+                n = total
+            if not script or not 1 <= n <= total:
+                raise ChatError(f"This video has {total} scenes, so there is no scene {n}.")
+            if not text:
+                raise ChatError(f"What should scene {n} say?")
+            self._queue(pid, "scene_say", {"scene": n, "text": text}, f"Rewrite scene {n}",
+                        f"Rewriting scene {n} only. Its line, image and narration are redone; every other scene is reused.")
         elif k == "queue":
             self.db.add_message(pid, "assistant", self._queue_text())
         elif k == "list_projects":
@@ -610,6 +631,16 @@ class ChatService:
             script = pl.load_script(pid)
             text = args.get("text") or self._llm_intro(script, args.get("instruction", ""))
             self._rebuild_script(pid, ctx, scripting.replace_hook(script, text))
+        elif kind == "scene_say":
+            script = pl.load_script(pid)
+            n = int(args["scene"])
+            if n == 1:
+                script.hook = args["text"]
+            elif n <= 1 + len(script.sections):
+                script.sections[n - 2].text = args["text"]
+            else:
+                script.cta = args["text"]
+            self._rebuild_script(pid, ctx, script)
         elif kind == "edit_script":
             old = pl.load_script(pid)
             new = script_from_text(args["text"], title=old.title if old else "")

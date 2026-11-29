@@ -577,3 +577,43 @@ def test_regenerate_all_asks_confirmation_before_replacing_images(env):
     assert not ctx.db.actions(pid) and len(be.calls) == made  # nothing queued before the yes
     say(env, pid, "yes")
     assert len(be.calls) > made
+
+
+@pytest.mark.parametrize("text,kind,args", [
+    ("rename this short to Space Facts", "rename", {"title": "Space Facts"}),
+    ("change the title to Hello World", "rename", {"title": "Hello World"}),
+    ("call it My New Short", "rename", {"title": "My New Short"}),
+    ("scene 3 should say hello world", "scene_say", {"scene": 3, "text": "hello world"}),
+    ("change the second scene to say goodnight", "scene_say", {"scene": 2, "text": "goodnight"}),
+    ("replace the image in scene 2", "replace_image", {"scene": 2}),
+])
+def test_rule_intents_rename_and_scene_say(text, kind, args):
+    it = parse_rules(text)
+    assert it is not None and it.kind == kind, (text, it)
+    for k, v in args.items():
+        assert it.args.get(k) == v
+
+
+def test_rename_from_chat(env):
+    ctx, c, *_ = env
+    pid = start(env)
+    st = say(env, pid, "rename this short to Space Facts")
+    assert ctx.db.get_project(pid)["title"] == "Space Facts"
+    assert 'Renamed to "Space Facts"' in st["messages"][-1]["text"]
+
+
+def test_scene_say_rewrites_one_scene_and_reuses_the_rest(env):
+    ctx, c, tts, be, _ = env
+    pid = start(env)
+    plan = ctx.pipeline.load_plan(pid)
+    keep = {s.id: (s.media.asset_id if s.media else None) for s in plan.scenes}
+    say(env, pid, "scene 2 should say something entirely different now")
+    script = ctx.pipeline.load_script(pid)
+    assert script.sections[0].text == "something entirely different now"
+    assert script.hook == plan.scenes[0].narration  # untouched
+    assert script.sections[1].text == plan.scenes[2].narration  # the next scene's words are untouched
+    plan2 = ctx.pipeline.load_plan(pid)
+    old_assets = {a for a in keep.values() if a}
+    fresh = [s for s in plan2.scenes if s.media and s.media.asset_id and s.media.asset_id not in old_assets]
+    assert 1 <= len(fresh) <= 2  # only the rewritten scene (and its merge partner) needed a new image
+
