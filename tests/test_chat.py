@@ -1,0 +1,420 @@
+"""Chat workflow. The pipeline is real (script, plan, TTS cache, image library, HyperFrames project build, MP4 checks);
+only the engines at the edge are replaced: a tone-generating TTS engine, a flat-colour image backend, and a runner that
+encodes a placeholder MP4 with ffmpeg instead of the HyperFrames CLI. Nothing here claims a real HyperFrames render."""
+import io
+import json
+import math
+import subprocess
+import threading
+import time
+import wave
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from app.config import reset_settings
+from app.schemas.models import ScenePlan
+from app.services.chat import scripting
+from app.services.chat.intents import looks_like_script, parse_llm, parse_rules
+from app.services.chat.voices import VoiceSelector, detect_language, gender_of
+from app.services.hyperframes.runner import CheckResult
+from tests.conftest import login
+
+SCRIPT = ("Every year millions of people travel to see the northern lights. The lights are caused by solar particles hitting the air. "
+          "They appear most often near the poles. Winter nights give the clearest view. Clouds can hide them completely. "
+          "Cameras often see more colour than your eyes do. Tour guides track the forecast every evening. "
+          "Pack warm clothes and plan for a long wait. Follow for more science in sixty seconds.")
+
+
+class ToneEngine:
+    def __init__(self): self.calls = []
+    def available(self): return True
+    def synth(self, text, voice, language, speed, out):
+        self.calls.append((text, voice))
+        n = 24000 * max(1, len(text.split())) // 3
+        with wave.open(str(out), "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(24000)
+            w.writeframes(b"".join(int(6000 * math.sin(i / 9)).to_bytes(2, "little", signed=True) for i in range(n)))
+
+
+class ColourBackend:
+    name = "fake"
+    def __init__(self): self.calls, self.fail_on, self.gate, self.broken_from = [], set(), None, None
+    def available(self): return True
+    def generate(self, prompt, w, h, seed):
+        if self.gate is not None:
+            self.gate.wait(10)
+        self.calls.append(prompt)
+        if len(self.calls) in self.fail_on or (self.broken_from and len(self.calls) >= self.broken_from):
+            raise RuntimeError("backend exploded")
+        b = io.BytesIO(); Image.new("RGB", (w, h), (len(self.calls) * 20 % 255, 90, 160)).save(b, "PNG"); return b.getvalue()
+
+
+class FfmpegRunner:
+    """Stands in for the HyperFrames CLI. Encodes a real 1080x1920 MP4 of the planned duration so the output checks run."""
+    def check(self, hf, timeout=0): return CheckResult(True, [], [], {})
+    def snapshot(self, hf, times, out_dir, timeout=0): return []
+    def render(self, hf, out, quality="standard", fps=30, timeout=0):
+        plan = ScenePlan.model_validate_json((Path(hf).parent / "scene_plan.json").read_text())
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=c=black:s=1080x1920:r={fps}:d={plan.duration}",
+                        "-f", "lavfi", "-i", f"sine=frequency=300:duration={plan.duration}", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                        "-c:a", "aac", "-shortest", "-f", "mp4", str(out)], check=True)
+        return out
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    reset_settings()
+    from app.main import create_app
+    from app.context import build_app
+    ctx = build_app()
+    tts, be = ToneEngine(), ColourBackend()
+    ctx.pipeline.tts.engines["piper"] = tts
+    ctx.pipeline.imagegen.backends = [be]
+    ctx.pipeline.runner = FfmpegRunner()
+    ctx.pipeline.transcriber = type("NoWhisper", (), {"transcribe": lambda self, wav: []})()   # proportional word timing, no model load
+    api = create_app(ctx)
+    client = login(TestClient(api))
+    yield ctx, client, tts, be, api.state.chat
+    if be.gate is not None:
+        be.gate.set()
+    ctx.jobs.pool.shutdown(wait=True, cancel_futures=True)
+
+
+def idle(ctx, pid, timeout=90):
+    end = time.time() + timeout
+    while time.time() < end:
+        if not ctx.jobs.active_jobs(pid) and not ctx.db.actions(pid):
+            return
+        time.sleep(0.05)
+    raise AssertionError("jobs did not settle: " + json.dumps(ctx.db.list_jobs(pid, 3), default=str)[:800])
+
+
+def start(env, text=SCRIPT):
+    ctx, c, *_ = env
+    r = c.post("/api/chat", json={"text": text})
+    assert r.status_code == 200, r.text
+    pid = r.json()["project_id"]
+    idle(ctx, pid)
+    return pid
+
+
+def say(env, pid, text):
+    ctx, c, *_ = env
+    r = c.post(f"/api/chat/{pid}/messages", json={"text": text})
+    assert r.status_code == 200, r.text
+    idle(ctx, pid)
+    return c.get(f"/api/chat/{pid}").json()
+
+
+# ------------------------------------------------------------------ intents
+@pytest.mark.parametrize("text,kind,args", [
+    ("make it shorter", "shorter", {}),
+    ("Make it 45 seconds", "set_duration", {"seconds": 45}),
+    ("make it 1 minute", "set_duration", {"seconds": 60}),
+    ("change the voice", "change_voice", {}),
+    ("use a female voice", "change_voice", {}),
+    ("replace the third image", "replace_image", {"scene": 3}),
+    ("replace image 2 with a sunset over the sea", "replace_image", {"scene": 2, "prompt": "a sunset over the sea"}),
+    ("change the last scene picture", "replace_image", {"scene": -1}),
+    ("more cinematic", "style", {"word": "cinematic"}),
+    ("make it darker", "style", {"word": "darker"}),
+    ("add subtitles", "captions", {"on": True}),
+    ("remove the subtitles", "captions", {"on": False}),
+    ("no music please", "music", {"on": False}),
+    ("regenerate everything", "regenerate_all", {}),
+    ("change the introduction", "change_intro", {}),
+    ("stop", "stop", {}),
+    ("retry", "retry", {}),
+    ("how is it going?", "status", {}),
+])
+def test_rule_intents(text, kind, args):
+    it = parse_rules(text)
+    assert it is not None and it.kind == kind, (text, it)
+    for k, v in args.items():
+        assert it.args.get(k) == v
+
+
+def test_unknown_message_falls_to_llm_which_is_validated():
+    class LLM:
+        def __init__(self, out): self.out = out
+        def complete(self, p, json_mode=False): return self.out
+    assert parse_rules("could you give it a bit of a punchier feel") is None
+    assert parse_llm("x", LLM('{"kind": "style", "note": "punchy"}')).kind == "style"
+    assert parse_llm("x", LLM('{"kind": "delete_everything"}')) is None      # outside the whitelist
+    assert parse_llm("x", LLM("not json")) is None
+    assert parse_llm("x", None) is None
+
+
+def test_script_vs_idea():
+    assert looks_like_script(SCRIPT) and not looks_like_script("a video about the moon")
+
+
+# ------------------------------------------------------------------ voices
+class T:
+    def __init__(self, piper=True):
+        from app.services.voice.piper_catalog import PIPER_VOICES
+        self.v = PIPER_VOICES
+        self.engines = {"piper": type("E", (), {"available": lambda s: piper})(), "gtts": type("E", (), {"available": lambda s: False})()}
+    def voices(self, e): return self.v
+
+
+def test_voice_choice_explains_and_respects_request():
+    s = VoiceSelector(T())
+    p = s.pick("The government announced a new report on market prices today, officials said.")
+    assert p.engine == "piper" and p.voice.startswith("en_") and p.reason
+    pick, _ = s.from_request("use a female voice", "en_GB-alan-medium", "en")
+    assert gender_of(pick.voice) == "female"
+    pick, _ = s.from_request("try Ryan", "en_GB-alan-medium", "en")
+    assert "ryan" in pick.voice
+    pick, _ = s.from_request("more american", "en_GB-alan-medium", "en")
+    assert pick.voice.startswith("en_US")
+    assert s.from_request("hmm", "en_GB-alan-medium", "en")[0] is None
+    none, why = VoiceSelector(T(piper=False)).from_request("a woman", "x", "en")
+    assert none is None and why
+
+
+def test_language_detection():
+    assert detect_language("Aceasta este o poveste despre un om care a plecat din sat și nu s-a mai întors niciodată acasă") == "ro"
+    assert detect_language(SCRIPT) == "en"
+
+
+# ------------------------------------------------------------------ script edits
+def test_shorten_drops_tail_beats_verbatim_and_keeps_hook_and_cta():
+    from app.services.script.generator import script_from_text
+    s = script_from_text(SCRIPT)
+    out, dropped = scripting.shorten(s, 0.6)
+    assert out.hook == s.hook and out.cta == s.cta
+    assert [b.text for b in out.sections] == [b.text for b in s.sections][:len(out.sections)]   # nothing reworded
+    assert dropped and scripting.words(out) < scripting.words(s)
+
+
+# ------------------------------------------------------------------ end to end (real pipeline, edge engines faked)
+def test_script_to_video_in_one_message(env):
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    st = c.get(f"/api/chat/{pid}").json()
+    assert st["result"]["status"] == "done" and st["result"]["resolution"] == "1080x1920"
+    assert Path(ctx.db.get_project(pid)["output"]).exists()
+    assert st["result"]["scenes"] == len(st["scenes"]) and all(s["image_url"] for s in st["scenes"] if s["needs_image"])
+    assert any(m["kind"] == "plan" and "Voice:" in m["text"] for m in st["messages"])     # voice is chosen and explained
+    assert any(m["kind"] == "result" for m in st["messages"])
+    assert c.get(st["result"]["video_url"]).status_code == 200
+    assert ctx.pipeline.load_script(pid).approved                       # a pasted script is never rewritten
+    assert " ".join(ctx.pipeline.load_script(pid).narration) == " ".join(SCRIPT.split())
+
+
+def test_voice_change_reuses_images_and_only_resynthesises(env):
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    imgs, spoke = len(be.calls), len(tts.calls)
+    before = {s.id: s.media.asset_id for s in ctx.pipeline.load_plan(pid).scenes if s.media}
+    st = say(env, pid, "use a male voice that is more american")
+    assert len(be.calls) == imgs                                             # no image was regenerated
+    assert len(tts.calls) > spoke and all(v.startswith("en_US") for _, v in tts.calls[spoke:])
+    assert {s.id: s.media.asset_id for s in ctx.pipeline.load_plan(pid).scenes if s.media} == before
+    assert ctx.pipeline.request(pid).voice.startswith("en_US")
+
+
+def test_replace_third_image_touches_only_that_scene(env):
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    n, spoke = len(be.calls), len(tts.calls)
+    before = [s.media.asset_id if s.media else None for s in ctx.pipeline.load_plan(pid).scenes]
+    say(env, pid, "replace the third image")
+    after = [s.media.asset_id if s.media else None for s in ctx.pipeline.load_plan(pid).scenes]
+    assert len(be.calls) == n + 1 and len(tts.calls) == spoke
+    assert [i for i, (a, b) in enumerate(zip(before, after)) if a != b] == [2]
+
+
+def test_subtitles_toggle_only_rerenders(env):
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    n, spoke = len(be.calls), len(tts.calls)
+    st = say(env, pid, "add subtitles")
+    assert ctx.pipeline.request(pid).captions is True and st["result"]["captions"] is True
+    assert (len(be.calls), len(tts.calls)) == (n, spoke)
+
+
+def test_style_direction_regenerates_every_image_with_the_style(env):
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    n, scenes = len(be.calls), sum(1 for s in ctx.pipeline.load_plan(pid).scenes if s.media)
+    say(env, pid, "more cinematic")
+    assert len(be.calls) == n + scenes and all("cinematic" in p for p in be.calls[n:])
+
+
+def test_shorter_reuses_everything_that_stays(env):
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    old = ctx.pipeline.load_plan(pid)
+    n, spoke = len(be.calls), len(tts.calls)
+    say(env, pid, "make it shorter")
+    new = ctx.pipeline.load_plan(pid)
+    assert len(new.scenes) < len(old.scenes) and new.duration < old.duration
+    assert len(be.calls) <= n + 1 and len(tts.calls) <= spoke + 2       # at most the one scene whose beats were regrouped is redone
+    keep = {x.narration: x.media.asset_id if x.media else None for x in old.scenes}
+    assert all(keep.get(x.narration) == (x.media.asset_id if x.media else None) for x in new.scenes if x.narration in keep)
+
+
+def test_longer_without_llm_is_refused_not_faked(env):
+    ctx, c, tts, be, chat = env
+    chat.llm = None
+    pid = start(env)
+    st = say(env, pid, "make it 80 seconds")
+    assert any("language model" in m["text"] for m in st["messages"] if m["role"] == "assistant")
+    assert ctx.pipeline.load_plan(pid).duration < 60 and not ctx.db.actions(pid)
+
+
+def test_longer_with_llm_adds_beats(env):
+    ctx, c, tts, be, chat = env
+    class LLM:
+        def complete(self, p, json_mode=False): return "Auroras also happen on other planets. Jupiter has them too."
+    chat.llm = LLM()
+    pid = start(env)
+    n = len(ctx.pipeline.load_plan(pid).scenes)
+    say(env, pid, "make it longer")
+    assert len(ctx.pipeline.load_plan(pid).scenes) > n
+
+
+def test_change_intro_uses_given_text_verbatim(env):
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    n = len(be.calls)
+    say(env, pid, 'change the introduction to "Nobody warns you how cold it gets."')
+    assert ctx.pipeline.load_script(pid).hook == "Nobody warns you how cold it gets."
+    assert len(be.calls) <= n + 1                                          # only the new first scene may need an image
+
+
+def test_regenerate_everything_keeps_script_and_makes_new_images(env):
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    n, before = len(be.calls), [s.media.asset_id if s.media else None for s in ctx.pipeline.load_plan(pid).scenes]
+    say(env, pid, "regenerate everything")
+    after = [s.media.asset_id if s.media else None for s in ctx.pipeline.load_plan(pid).scenes]
+    assert len(be.calls) > n and all(a != b for a, b in zip(before, after) if a)
+    assert " ".join(ctx.pipeline.load_script(pid).narration) == " ".join(SCRIPT.split())
+
+
+def test_new_script_in_existing_project_keeps_unchanged_scenes(env):
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    n = len(be.calls)
+    new = SCRIPT.replace("Cameras often see more colour than your eyes do.", "Phones now capture the aurora in seconds.")
+    say(env, pid, new)
+    assert len(be.calls) == n + 1                                          # one changed sentence, one new image
+    assert "Phones now capture" in " ".join(ctx.pipeline.load_script(pid).narration)
+
+
+def test_failed_step_keeps_finished_images_and_retry_resumes(env):
+    ctx, c, tts, be, chat = env
+    be.broken_from = 3                                                     # from the third image on, the backend is down
+    r = c.post("/api/chat", json={"text": SCRIPT}); pid = r.json()["project_id"]
+    idle(ctx, pid)
+    st = c.get(f"/api/chat/{pid}").json()
+    assert st["job"]["status"] == "failed" and any(m["kind"] == "error" for m in st["messages"])
+    done = [s for s in st["scenes"] if s["image_url"]]
+    assert len(done) == 2                                                   # images 1 and 2 survived
+    made = len(be.calls)
+    be.broken_from = None
+    st = say(env, pid, "retry")
+    assert st["result"]["status"] == "done"
+    assert len(be.calls) - made == len([s for s in st["scenes"] if s["needs_image"]]) - 2      # only the missing ones
+
+
+def test_edit_while_generating_cancels_then_applies_once(env):
+    ctx, c, tts, be, chat = env
+    be.gate = threading.Event()
+    pid = c.post("/api/chat", json={"text": SCRIPT}).json()["project_id"]
+    time.sleep(0.3)
+    assert ctx.jobs.active_jobs(pid)
+    c.post(f"/api/chat/{pid}/messages", json={"text": "make it shorter"})
+    c.post(f"/api/chat/{pid}/messages", json={"text": "make it shorter"})  # the duplicate is not queued twice
+    assert len([a for a in ctx.db.actions(pid) if a["kind"] == "duration"]) == 1
+    be.gate.set()
+    idle(ctx, pid)
+    st = c.get(f"/api/chat/{pid}").json()
+    assert st["result"]["status"] == "done" and len(st["scenes"]) < 9
+    assert len([j for j in ctx.db.list_jobs(pid) if j["status"] == "running"]) == 0
+
+
+def test_non_invalidating_edit_waits_for_the_running_job(env):
+    ctx, c, tts, be, chat = env
+    be.gate = threading.Event()
+    pid = c.post("/api/chat", json={"text": SCRIPT}).json()["project_id"]
+    time.sleep(0.3)
+    c.post(f"/api/chat/{pid}/messages", json={"text": "add subtitles"})
+    assert len(ctx.jobs.active_jobs(pid)) == 1                              # never two jobs on one project
+    be.gate.set()
+    idle(ctx, pid)
+    assert ctx.pipeline.request(pid).captions is True
+
+
+def test_stop_cancels_and_keeps_assets(env):
+    ctx, c, tts, be, chat = env
+    be.gate = threading.Event()
+    pid = c.post("/api/chat", json={"text": SCRIPT}).json()["project_id"]
+    time.sleep(0.3)
+    c.post(f"/api/chat/{pid}/messages", json={"text": "stop"})
+    be.gate.set()
+    idle(ctx, pid)
+    st = c.get(f"/api/chat/{pid}").json()
+    assert st["job"]["status"] == "cancelled"
+
+
+def test_progress_is_real_job_state(env):
+    ctx, c, tts, be, chat = env
+    be.gate = threading.Event()
+    pid = c.post("/api/chat", json={"text": SCRIPT}).json()["project_id"]
+    time.sleep(0.4)
+    st = c.get(f"/api/chat/{pid}").json()
+    j = ctx.db.list_jobs(pid, 1)[0]
+    assert st["job"]["id"] == j["id"] and st["job"]["stage"] == j["stage"] and 0 < st["job"]["progress"] < 1
+    assert any(s["state"] == "running" for s in st["job"]["stages"])
+    be.gate.set(); idle(ctx, pid)
+
+
+def test_generation_survives_leaving_the_page(env):
+    """No client is polling at all: the job still runs to the end on the server."""
+    ctx, c, tts, be, chat = env
+    pid = c.post("/api/chat", json={"text": SCRIPT}).json()["project_id"]
+    idle(ctx, pid)
+    assert ctx.db.get_project(pid)["status"] == "done"
+
+
+def test_idea_without_llm_is_refused_honestly(env):
+    ctx, c, tts, be, chat = env
+    chat.llm = None
+    r = c.post("/api/chat", json={"text": "a video about the moon"})
+    assert r.status_code == 422 and "language model" in r.json()["detail"] or "writing model" in r.json()["detail"]
+    assert ctx.db.list_projects() == []
+
+
+def test_unknown_message_says_so_and_lists_commands(env):
+    ctx, c, tts, be, chat = env
+    chat.llm = None
+    pid = start(env)
+    st = say(env, pid, "could you give it a bit of a punchier feel")
+    last = [m for m in st["messages"] if m["role"] == "assistant"][-1]["text"]
+    assert "not sure" in last and "make it shorter" in last
+
+
+def test_pages_and_projects_list(env):
+    ctx, c, *_ = env
+    assert "Let's create your next Short." in c.get("/").text and "Paste your video script here" in c.get("/").text
+    pid = start(env)
+    assert c.get(f"/chat/{pid}").status_code == 200 and c.get("/classic").status_code == 200
+    p = c.get("/api/chat/projects").json()["projects"]
+    assert p[0]["id"] == pid and p[0]["status"] == "done"
+    assert c.get("/api/chat/nope").status_code == 404
+    assert c.post("/api/chat/nope/messages", json={"text": "hi"}).status_code == 404
+
+
+def test_login_required(env):
+    ctx, c, *_ = env
+    from app.main import create_app
+    anon = TestClient(create_app(ctx), follow_redirects=False)
+    assert anon.get("/").status_code in (302, 303, 401) and anon.post("/api/chat", json={"text": "x"}).status_code in (302, 303, 401)

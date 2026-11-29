@@ -170,10 +170,10 @@ def test_delete_refuses_folder_outside_projects_dir(env):
 def test_project_stop_button_and_cards(env):
     ctx, c, gate, _ = env
     pid, _d = mk_project(ctx)
-    assert f"/projects/{pid}/stop" not in c.get("/").text and f"/projects/{pid}/delete" in c.get("/").text
+    assert f"/projects/{pid}/stop" not in c.get("/classic").text and f"/projects/{pid}/delete" in c.get("/classic").text
     run = ctx.jobs.submit(pid, "slow", {})
     wait_status(ctx, run, "running")
-    assert f"/projects/{pid}/stop" in c.get("/").text
+    assert f"/projects/{pid}/stop" in c.get("/classic").text
     c.post(f"/projects/{pid}/stop")
     wait_status(ctx, run, "cancelled")
 

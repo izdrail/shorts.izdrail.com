@@ -25,6 +25,14 @@ CREATE INDEX IF NOT EXISTS assets_url ON assets(source_url);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS history(
   id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT, event TEXT, detail TEXT, ts REAL);
+CREATE TABLE IF NOT EXISTS messages(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT, role TEXT, kind TEXT DEFAULT 'text', text TEXT DEFAULT '',
+  data TEXT, ts REAL);
+CREATE INDEX IF NOT EXISTS messages_project ON messages(project_id, id);
+CREATE TABLE IF NOT EXISTS chat_actions(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT, kind TEXT, args TEXT, state TEXT DEFAULT 'queued',
+  job_id TEXT, summary TEXT DEFAULT '', created_at REAL, updated_at REAL);
+CREATE INDEX IF NOT EXISTS chat_actions_project ON chat_actions(project_id, state);
 """
 
 
@@ -132,6 +140,8 @@ class Database:
         with self.conn() as c:
             c.execute("DELETE FROM jobs WHERE project_id=?", (pid,))
             c.execute("DELETE FROM history WHERE project_id=?", (pid,))
+            c.execute("DELETE FROM messages WHERE project_id=?", (pid,))
+            c.execute("DELETE FROM chat_actions WHERE project_id=?", (pid,))
             c.execute("DELETE FROM projects WHERE id=?", (pid,))
 
     # settings
@@ -151,3 +161,48 @@ class Database:
     def history(self, project_id: str) -> list[dict]:
         with self.conn() as c:
             return [dict(r) for r in c.execute("SELECT * FROM history WHERE project_id=? ORDER BY id DESC", (project_id,))]
+
+    # chat: conversation per project, and the queue of edit actions
+    def add_message(self, project_id: str, role: str, text: str, kind: str = "text", data: dict | None = None) -> int:
+        with self.conn() as c:
+            cur = c.execute("INSERT INTO messages(project_id,role,kind,text,data,ts) VALUES(?,?,?,?,?,?)",
+                            (project_id, role, kind, text, json.dumps(data or {}), time.time()))
+            return int(cur.lastrowid)
+
+    def messages(self, project_id: str, after: int = 0) -> list[dict]:
+        with self.conn() as c:
+            rows = [dict(r) for r in c.execute("SELECT * FROM messages WHERE project_id=? AND id>? ORDER BY id", (project_id, after))]
+        for r in rows:
+            r["data"] = json.loads(r["data"] or "{}")
+        return rows
+
+    def add_action(self, project_id: str, kind: str, args: dict, summary: str = "") -> int:
+        now = time.time()
+        with self.conn() as c:
+            cur = c.execute("INSERT INTO chat_actions(project_id,kind,args,state,summary,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",
+                            (project_id, kind, json.dumps(args, sort_keys=True), "queued", summary, now, now))
+            return int(cur.lastrowid)
+
+    def update_action(self, aid: int, **f: Any) -> None:
+        f["updated_at"] = time.time()
+        sets = ",".join(f"{k}=?" for k in f)
+        with self.conn() as c:
+            c.execute(f"UPDATE chat_actions SET {sets} WHERE id=?", (*f.values(), aid))
+
+    def get_action(self, aid: int) -> dict | None:
+        with self.conn() as c:
+            r = c.execute("SELECT * FROM chat_actions WHERE id=?", (aid,)).fetchone()
+        if not r:
+            return None
+        d = dict(r)
+        d["args"] = json.loads(d["args"] or "{}")
+        return d
+
+    def actions(self, project_id: str, states: tuple[str, ...] = ("queued", "running")) -> list[dict]:
+        q = ",".join("?" for _ in states)
+        with self.conn() as c:
+            rows = [dict(r) for r in c.execute(f"SELECT * FROM chat_actions WHERE project_id=? AND state IN ({q}) ORDER BY id",
+                                               (project_id, *states))]
+        for r in rows:
+            r["args"] = json.loads(r["args"] or "{}")
+        return rows

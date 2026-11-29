@@ -1,0 +1,122 @@
+// Chat UI. It only posts messages and renders the state the server reports; all orchestration is server side.
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var pid = document.body.dataset.pid || '', lastKey = '', timer = null, busy = false;
+  var stream = $('stream'), box = $('box'), send = $('send'), err = $('err');
+
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function api(url, body) {
+    return fetch(url, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.detail || ('Error ' + r.status)); return d; }); });
+  }
+  function showErr(m) { err.textContent = m || ''; err.hidden = !m; }
+
+  $('theme').onclick = function () {
+    var t = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+    document.documentElement.dataset.theme = t; localStorage.setItem('theme', t);
+  };
+  $('menu').onclick = function () { document.body.classList.toggle('menu'); };
+  $('new').onclick = function () { location.href = '/'; };
+  box.addEventListener('input', function () { box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight, window.innerHeight * 0.4) + 'px'; });
+  box.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && pid) { e.preventDefault(); $('composer').requestSubmit(); } });
+
+  $('composer').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var text = box.value.trim(); if (!text || busy) return;
+    busy = true; send.disabled = true; showErr('');
+    var p = pid ? api('/api/chat/' + pid + '/messages', { text: text }) : api('/api/chat', { text: text });
+    p.then(function (d) {
+      box.value = ''; box.style.height = 'auto';
+      if (!pid) { location.href = '/chat/' + d.project_id; return; }
+      render(d);
+    }).catch(function (x) { showErr(x.message); }).then(function () { busy = false; send.disabled = false; });
+  });
+
+  function say(text) { box.value = text; $('composer').requestSubmit(); }
+
+  function resultCard(r, last) {
+    var c = el('div', 'card result'); c.id = last ? 'result' : '';
+    if (last && r.video_url) { var v = el('video'); v.controls = true; v.preload = 'metadata'; v.playsInline = true; v.src = r.video_url; if (r.thumb_url) v.poster = r.thumb_url; c.appendChild(v); }
+    else if (r.thumb_url) { var im = el('img', 'im'); im.src = r.thumb_url; im.style.width = '100%'; c.appendChild(im); }
+    var side = el('div'); var dl = el('dl', 'facts');
+    [['Duration', r.duration != null ? r.duration + ' s' : '-'], ['Resolution', r.resolution || '-'], ['Voice', r.voice], ['Scenes', r.scenes],
+     ['Subtitles', r.captions ? 'on' : 'off'], ['Music', r.music ? 'on' : 'off'], ['Status', r.status]].forEach(function (kv) {
+      dl.appendChild(el('dt', '', kv[0])); dl.appendChild(el('dd', '', String(kv[1])));
+    });
+    side.appendChild(dl);
+    if (last) {
+      var a = el('div', 'acts');
+      [['Regenerate all', function () { say('regenerate everything'); }], ['Make it shorter', function () { say('make it shorter'); }],
+       ['Change voice', function () { box.value = 'change the voice to '; box.focus(); }],
+       ['Edit script', function () { box.value = window.__script || ''; box.dispatchEvent(new Event('input')); box.focus(); }]
+      ].forEach(function (b) { var x = el('button', '', b[0]); x.type = 'button'; x.onclick = b[1]; a.appendChild(x); });
+      if (r.download_url) { var d = el('a', '', 'Download'); d.href = r.download_url; d.download = ''; a.appendChild(d); }
+      side.appendChild(a);
+    }
+    c.appendChild(side); return c;
+  }
+
+  function progressCard(j, scenes) {
+    var c = el('div', 'card');
+    var running = j.status === 'running' || j.status === 'queued';
+    c.appendChild(el('div', '', j.status === 'failed' ? 'Failed at ' + j.stage : running ? 'Working: ' + j.stage + ' (' + Math.round(j.progress * 100) + '%)' + (j.attempt > 1 ? ' - attempt ' + j.attempt : '') : 'Finished'));
+    var bar = el('div', 'bar'), i = el('i'); i.style.width = Math.round(j.progress * 100) + '%'; bar.appendChild(i); c.appendChild(bar);
+    var ul = el('ul', 'steps'); j.stages.forEach(function (s) { ul.appendChild(el('li', s.state, s.name)); }); c.appendChild(ul);
+    var strip = el('div', 'strip');
+    scenes.filter(function (s) { return s.needs_image; }).forEach(function (s) {
+      var f = el('figure');
+      if (s.image_url) { var im = el('img', 'im'); im.loading = 'lazy'; im.src = s.image_url; im.alt = 'Scene ' + s.index; f.appendChild(im); }
+      else f.appendChild(el('div', 'im wait', 'waiting'));
+      f.appendChild(el('figcaption', '', 'Scene ' + s.index)); strip.appendChild(f);
+    });
+    if (strip.children.length) c.appendChild(strip);
+    if (j.log && j.log.length) c.appendChild(el('div', 'log', j.log.slice(-3).join('\n')));
+    return c;
+  }
+
+  function render(d) {
+    window.__script = d.script || '';
+    var p = d.project; $('title').textContent = p.title || 'Short';
+    var running = d.job && (d.job.status === 'running' || d.job.status === 'queued');
+    var st = running ? 'running' : (d.job && d.job.status === 'failed') ? 'failed' : p.status;
+    var pill = $('pill'); pill.hidden = false; pill.className = 'pill ' + st; pill.textContent = running ? 'generating' : st;
+    var m = $('mini'); if (d.result && d.result.thumb_url) { m.hidden = false; $('minimg').src = d.result.thumb_url; } else m.hidden = true;
+    var lastRes = -1; d.messages.forEach(function (x, i) { if (x.kind === 'result') lastRes = i; });
+    var key = JSON.stringify([d.messages.map(function (x) { return x.id; }), d.job, d.scenes.map(function (s) { return s.image_url; }), d.queued, running]);
+    if (key === lastKey) return; lastKey = key;
+    var atEnd = $('scroll').scrollHeight - $('scroll').scrollTop - $('scroll').clientHeight < 120;
+    var keepVideo = stream.querySelector('video'), t = keepVideo ? keepVideo.currentTime : 0, playing = keepVideo && !keepVideo.paused;
+    stream.textContent = '';
+    d.messages.forEach(function (x, i) {
+      if (x.kind === 'result') stream.appendChild(resultCard(x.data, i === lastRes && !running));
+      else stream.appendChild(el('div', 'msg ' + (x.kind === 'error' ? 'assistant error' : x.kind === 'note' ? 'note' : x.role), x.text));
+    });
+    if (d.job && (running || d.job.status === 'failed')) stream.appendChild(progressCard(d.job, d.scenes));
+    d.queued.filter(function (q) { return q.state === 'queued'; }).forEach(function (q) { stream.appendChild(el('div', 'msg note', 'Queued: ' + q.summary)); });
+    var nv = stream.querySelector('video'); if (nv && keepVideo && t) { nv.currentTime = t; if (playing) nv.play().catch(function () {}); }
+    if (atEnd) $('scroll').scrollTop = $('scroll').scrollHeight;
+  }
+
+  function loadList() {
+    api('/api/chat/projects').then(function (d) {
+      var nav = $('plist'); nav.textContent = '';
+      d.projects.forEach(function (p) {
+        var a = el('a', p.id === pid ? 'on' : ''); a.href = '/chat/' + p.id;
+        a.appendChild(el('span', 'dot ' + p.status)); a.appendChild(el('span', 't', p.title)); nav.appendChild(a);
+      });
+      if (!d.projects.length) nav.appendChild(el('p', 'muted', 'Your Shorts will appear here.'));
+    }).catch(function () {});
+  }
+
+  function poll() {
+    api('/api/chat/' + pid).then(function (d) {
+      render(d);
+      var running = d.job && (d.job.status === 'running' || d.job.status === 'queued') || d.queued.length;
+      timer = setTimeout(poll, running ? 1500 : 6000);
+    }).catch(function () { timer = setTimeout(poll, 5000); });
+  }
+
+  if (!pid) { document.body.classList.add('empty'); $('hero').hidden = false; $('title').textContent = 'New Short'; }
+  else { send.textContent = 'Send'; box.placeholder = 'Ask for a change: "make it shorter", "change the voice", "replace the third image"...'; poll(); }
+  loadList(); setInterval(loadList, 8000);
+})();

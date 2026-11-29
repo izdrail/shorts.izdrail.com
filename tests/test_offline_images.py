@@ -145,7 +145,7 @@ def test_duplicate_keeps_settings_and_script_text(client):
     titles = [p["title"] for p in Database(st.db_path).list_projects()]
     assert "Moon (copy)" in titles
     assert client.post("/projects/nope/duplicate").status_code == 404
-    home = client.get("/").text
+    home = client.get("/classic").text
     assert 'id="vfilter"' in home and 'data-status="' in home
 
 

@@ -99,6 +99,7 @@ class Pipeline:
         plan = self.load_plan(pid) if not fresh_script else None
         if plan is None:
             plan = plan_scenes(script, style, series_title=req.series_title)
+            self.save_plan(pid, plan)
             step("plan", 0.25, f"{len(plan.scenes)} scenes planned")
         plan = self.voice(pid, plan, req, ctx)
         plan = self.media(pid, plan, req, ctx)
@@ -130,6 +131,12 @@ class Pipeline:
         (d / "captions.srt").write_text(to_srt([w for s in plan.scenes for w in s.words]))
         return plan
 
+    def _media_checkpoint(self, pid: str, plan: ScenePlan, i: int, n: int, ctx: JobContext | None) -> None:
+        """Each finished image is saved at once: a retry or a chat that is polling sees it, and nothing is made twice."""
+        self.save_plan(pid, plan)
+        if ctx:
+            ctx.progress("media", 0.55 + 0.25 * i / max(1, n), f"image {i}/{n} ready")
+
     def media(self, pid: str, plan: ScenePlan, req: GenerationRequest, ctx: JobContext | None = None) -> ScenePlan:
         if ctx:
             ctx.progress("media", 0.55, "finding visuals")
@@ -137,7 +144,7 @@ class Pipeline:
         self.discovery.on_note = (lambda m: ctx.log(m)) if ctx else None
         attention = self.discovery.assign(
             plan.scenes, VisualSource.local if req.offline else req.visual_source, allow_offline,
-            progress=lambda i, n: ctx and ctx.progress("media", 0.55 + 0.25 * i / max(1, n)))
+            progress=lambda i, n: self._media_checkpoint(pid, plan, i, n, ctx))
         if attention:
             if ctx:
                 ctx.log(f"needs attention (no suitable visual found): {', '.join(attention)}")

@@ -1,0 +1,68 @@
+"""JSON API and pages for the chat workflow. All orchestration lives in ChatService."""
+from __future__ import annotations
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse
+from pydantic import BaseModel, Field
+
+from app.services.chat.service import ChatError, ChatService
+
+
+class Say(BaseModel):
+    text: str = Field("", max_length=20000)
+
+
+def install(api: FastAPI, ctx, tpl) -> ChatService:
+    chat = ChatService(ctx)
+    api.state.chat = chat
+
+    def known(pid: str) -> dict:
+        p = ctx.db.get_project(pid)
+        if not p:
+            raise HTTPException(404, "unknown project")
+        return p
+
+    @api.get("/", response_class=HTMLResponse)
+    @api.get("/chat", response_class=HTMLResponse)
+    def chat_home(request: Request):
+        return tpl.TemplateResponse(request, "chat.html", {"pid": ""})
+
+    @api.get("/chat/{pid}", response_class=HTMLResponse)
+    def chat_page(request: Request, pid: str):
+        known(pid)
+        return tpl.TemplateResponse(request, "chat.html", {"pid": pid})
+
+    @api.get("/api/chat/projects")
+    def chat_projects():
+        active = {j["project_id"] for j in ctx.jobs.active_jobs()}
+        out = []
+        for p in ctx.db.list_projects(60):
+            out.append({"id": p["id"], "title": p["title"] or "Untitled", "status": "running" if p["id"] in active else p["status"],
+                        "updated_at": p["updated_at"], "thumb": (Path(p["dir"]) / "thumbnail.jpg").exists()})
+        return {"projects": out}
+
+    @api.post("/api/chat")
+    def chat_new(body: Say):
+        try:
+            pid = chat.start(body.text)
+        except ChatError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        return {"project_id": pid}
+
+    @api.post("/api/chat/{pid}/messages")
+    def chat_say(pid: str, body: Say):
+        known(pid)
+        try:
+            chat.post(pid, body.text)
+        except ChatError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        return chat.state(pid)
+
+    @api.get("/api/chat/{pid}")
+    def chat_state(pid: str, after: int = 0):
+        known(pid)
+        chat.drain(pid)  # also resumes queued edits after a restart
+        return chat.state(pid, after)
+
+    return chat

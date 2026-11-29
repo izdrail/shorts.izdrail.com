@@ -69,7 +69,7 @@ def test_preview_needs_login(env):
 
 def test_pages_have_play_buttons(env):
     ctx, c, *_ = env
-    assert 'id="voice-play"' in c.get("/").text
+    assert 'id="voice-play"' in c.get("/classic").text
     assert 'id="voice-play"' in c.get("/voices").text
 
 

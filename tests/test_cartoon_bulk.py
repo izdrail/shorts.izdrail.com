@@ -29,6 +29,7 @@ def test_prompt_is_cartoon_and_not_photographic():
 
 
 def test_cartoon_style_skips_stock_photos(settings):
+    settings.image_style = "cartoon"  # the test must not depend on an IMAGE_STYLE set in the environment
     from app.services.media.discovery import Candidate
     db = Database(settings.db_path); lib = MediaLibrary(db, settings.library_dir)
 
@@ -140,7 +141,7 @@ def test_delete_all_projects_needs_confirmation(env):
 def test_buttons_present_and_login_required(env):
     ctx, c = env
     mk_project(ctx, "A", 1)
-    assert "/clear-projects" in c.get("/").text and "/library/clear" in c.get("/library").text
+    assert "/clear-projects" in c.get("/classic").text and "/library/clear" in c.get("/library").text
     raw = TestClient(c.app)
     for m, p in (("get", "/clear-projects"), ("post", "/clear-projects"), ("get", "/library/clear"), ("post", "/library/clear")):
         assert getattr(raw, m)(p, follow_redirects=False).status_code in (303, 401), p

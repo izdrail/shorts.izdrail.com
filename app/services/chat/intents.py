@@ -1,0 +1,147 @@
+"""Turn a chat message into one structured intent. Rules first (fast, deterministic, testable); the LLM only
+classifies what the rules could not, and its answer is validated against the same whitelist."""
+from __future__ import annotations
+import re
+from dataclasses import dataclass, field
+
+KINDS = {
+    "regenerate_all", "regenerate_images", "replace_image", "change_voice", "set_duration", "shorter", "longer",
+    "captions", "music", "style", "change_intro", "edit_script", "status", "stop", "retry", "help",
+}
+ORD = {"first": 1, "1st": 1, "second": 2, "2nd": 2, "third": 3, "3rd": 3, "fourth": 4, "4th": 4, "fifth": 5, "5th": 5,
+       "sixth": 6, "6th": 6, "seventh": 7, "7th": 7, "eighth": 8, "8th": 8, "ninth": 9, "9th": 9, "tenth": 10, "10th": 10,
+       "last": -1, "final": -1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8}
+STYLES = {  # direction word -> prompt words appended to every image prompt
+    "cinematic": "cinematic still, dramatic lighting, shallow depth of field, film grain",
+    "dramatic": "dramatic lighting, high contrast, moody",
+    "dark": "dark moody low-key lighting, deep shadows",
+    "darker": "dark moody low-key lighting, deep shadows",
+    "bright": "bright airy natural light, high key",
+    "brighter": "bright airy natural light, high key",
+    "minimal": "minimalist composition, clean background, lots of negative space",
+    "minimalist": "minimalist composition, clean background, lots of negative space",
+    "vintage": "vintage film photograph, faded colours, grain",
+    "realistic": "photorealistic, natural light, sharp detail",
+    "photorealistic": "photorealistic, natural light, sharp detail",
+    "cartoon": "flat colour cartoon illustration, bold outlines",
+    "futuristic": "futuristic, neon accents, sleek",
+    "warm": "warm golden tones, soft light",
+    "cold": "cool blue tones, crisp light",
+}
+
+
+@dataclass
+class Intent:
+    kind: str
+    args: dict = field(default_factory=dict)
+    source: str = "rules"  # rules | llm
+
+
+def _num_scene(t: str) -> int | None:
+    m = re.search(r"\b(?:scene|image|picture|photo|visual|shot|slide)\s*(?:#|no\.?|number)?\s*(\d{1,2})\b", t)
+    if m:
+        return int(m.group(1))
+    m = re.search(r"\b(\d{1,2})(?:st|nd|rd|th)\s+(?:scene|image|picture|photo|visual|shot|one)\b", t)
+    if m:
+        return int(m.group(1))
+    for w, n in ORD.items():
+        if re.search(rf"\b{w}\s+(?:scene|image|picture|photo|visual|shot|one)\b", t):
+            return n
+    return None
+
+
+def _seconds(t: str) -> int | None:
+    m = re.search(r"\b(\d{1,3})\s*(?:-?\s*)(s|sec|secs|second|seconds)\b", t)
+    if m:
+        return int(m.group(1))
+    m = re.search(r"\b(\d{1,2}(?:\.\d)?)\s*(?:-?\s*)(m|min|mins|minute|minutes)\b", t)
+    if m:
+        return int(float(m.group(1)) * 60)
+    return None
+
+
+def _quoted(text: str) -> str:
+    m = re.search(r"[\"“«](.+?)[\"”»]", text, re.S) or re.search(r"(?:to|with|:)\s+[\"']?(.{12,})$", text, re.S)
+    return m.group(1).strip() if m else ""
+
+
+def parse_rules(text: str) -> Intent | None:
+    raw = text.strip()
+    t = " ".join(raw.lower().split())
+    if not t:
+        return None
+    if re.fullmatch(r"(stop|cancel|abort|halt)( (it|this|everything|the job|generation))?[.!]?", t):
+        return Intent("stop")
+    if re.fullmatch(r"(retry|try again|re-?try (that|it|the failed step)?|run it again)[.!]?", t):
+        return Intent("retry")
+    if re.search(r"\b(how('?s| is) it going|status|progress|are you done|is it ready|what('?s| is) happening)\b", t) and len(t) < 60:
+        return Intent("status")
+    if re.search(r"^(help|what can you do|\?)\b", t):
+        return Intent("help")
+    if re.search(r"\b(regenerate|redo|remake|recreate|start over|from scratch)\b.*\b(everything|all|whole|entire|video|short)\b", t) \
+            or re.fullmatch(r"(regenerate|redo|remake|start over)( it)?[.!]?", t):
+        return Intent("regenerate_all")
+    if re.search(r"\b(change|edit|rewrite|redo|replace|new)\b.*\b(intro|introduction|opening|hook|beginning)\b", t):
+        return Intent("change_intro", {"text": _quoted(raw), "instruction": raw})
+    n = _num_scene(t)
+    if n is not None and re.search(r"\b(replace|change|swap|redo|regenerate|new|different|another|remake)\b", t):
+        m = re.search(r"\b(?:with|to show|showing|of)\s+(.+)$", raw, re.I)
+        return Intent("replace_image", {"scene": n, "prompt": m.group(1).strip(" .") if m else ""})
+    if re.search(r"\b(regenerate|redo|remake|new)\b.*\b(images|pictures|visuals|photos)\b", t):
+        return Intent("regenerate_images")
+    if re.search(r"\b(voice|narrator|narration|speaker)\b", t) and re.search(
+            r"\b(change|switch|use|try|make|pick|want|prefer|another|different|more|less|deeper|slower|faster|female|male|woman|man|"
+            r"british|american|uk|us|warm|calm)\b", t):
+        return Intent("change_voice", {"request": raw})
+    if re.search(r"\b(subtitles?|captions?)\b", t):
+        off = re.search(r"\b(remove|no|without|disable|hide|turn off|drop|off)\b", t)
+        return Intent("captions", {"on": not off})
+    if re.search(r"\b(music|soundtrack|background track)\b", t):
+        off = re.search(r"\b(remove|no|without|disable|mute|turn off|drop|off)\b", t)
+        return Intent("music", {"on": not off})
+    secs = _seconds(t)
+    if secs and re.search(r"\b(make|set|should|be|about|around|under|exactly|to|aim|cut|trim|extend)\b", t):
+        return Intent("set_duration", {"seconds": secs})
+    if re.search(r"\b(shorter|shorten|trim|cut it down|cut down|tighter|more concise|too long)\b", t):
+        return Intent("shorter")
+    if re.search(r"\b(longer|lengthen|extend|expand|too short|add more)\b", t):
+        return Intent("longer")
+    for w, desc in STYLES.items():
+        if re.search(rf"\b{w}\b", t) and re.search(r"\b(more|less|make|look|style|feel|go|add|bit|slightly|much|should be|be)\b", t):
+            return Intent("style", {"word": w, "note": desc})
+    if re.search(r"\b(style|look|vibe|aesthetic|mood)\b", t) and len(t) > 12:
+        return Intent("style", {"word": "", "note": raw})
+    return None
+
+
+LLM_PROMPT = """You route chat messages for a video editor. Reply with ONE JSON object only.
+Allowed kinds: {kinds}.
+Arguments: replace_image {{"scene": int, "prompt": str}}; change_voice {{"request": str}}; set_duration {{"seconds": int}};
+captions/music {{"on": bool}}; style {{"note": str}} (image prompt words); change_intro {{"text": str, "instruction": str}}.
+If the message is not an edit request, answer {{"kind": "help"}}.
+Message: {msg}
+JSON:"""
+
+
+def parse_llm(text: str, llm) -> Intent | None:
+    """Classify with the LLM. Returns None when it is unavailable or answers outside the whitelist."""
+    if llm is None:
+        return None
+    from app.services.script.llm import parse_json_block
+    try:
+        d = parse_json_block(llm.complete(LLM_PROMPT.format(kinds=sorted(KINDS), msg=text.strip()[:600]), json_mode=True))
+    except Exception:  # noqa: BLE001 - LLM down or malformed: the caller says so honestly
+        return None
+    kind = d.get("kind")
+    if kind not in KINDS:
+        return None
+    args = {k: v for k, v in d.items() if k != "kind"}
+    args.setdefault("request", text)
+    return Intent(kind, args, "llm")
+
+
+def looks_like_script(text: str) -> bool:
+    """A pasted script (several sentences) versus a short description of the video to make."""
+    words = len(text.split())
+    sents = len(re.findall(r"[.!?](?:\s|$)", text))
+    return words >= 40 or (sents >= 3 and words >= 25)

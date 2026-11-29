@@ -78,7 +78,10 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
             out.append({"name": s, "state": st})
         return out
 
-    @api.get("/", response_class=HTMLResponse)
+    from app.api.chat import install as install_chat
+    install_chat(api, ctx, tpl)  # chat workflow at / (registered before the classic home so it wins)
+
+    @api.get("/classic", response_class=HTMLResponse)
     def home(request: Request):
         projects = ctx.db.list_projects()
         active = {j["project_id"] for j in ctx.jobs.active_jobs()}

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shorts Studio</title>
+<link rel="stylesheet" href="/static/chat.css">
+<script>(function(){var t=localStorage.getItem('theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');document.documentElement.dataset.theme=t;})();</script>
+</head>
+<body data-pid="{{ pid }}">
+<div class="app">
+  <aside id="side" aria-label="Projects">
+    <div class="side-top"><a class="brand" href="/">Shorts Studio</a>
+      <button id="new" class="ghost" type="button" title="New Short">+ New</button></div>
+    <nav id="plist" class="plist"></nav>
+    <div class="side-foot"><a href="/classic">Advanced</a><a href="/settings">Settings</a><a href="/queue">Queue</a>
+      <button id="theme" class="ghost" type="button" aria-label="Toggle dark or light theme">Theme</button>
+      <form method="post" action="/logout"><button class="ghost" type="submit">Sign out</button></form></div>
+  </aside>
+  <section class="main">
+    <header class="top">
+      <button id="menu" class="ghost only-mobile" type="button" aria-label="Projects">&#9776;</button>
+      <div class="ttl"><b id="title">New Short</b><span id="pill" class="pill" hidden></span></div>
+      <a id="mini" class="mini" href="#result" hidden><img alt="preview" id="minimg"></a>
+    </header>
+    <div id="scroll" class="scroll"><div id="stream" class="stream" aria-live="polite"></div>
+      <div id="hero" class="hero" hidden>
+        <h1>Let's create your next Short.</h1>
+        <p class="muted">Paste a script and I'll split it into scenes, pick a voice, make the images, narrate and render it.</p>
+      </div></div>
+    <form id="composer" class="composer" autocomplete="off">
+      <textarea id="box" rows="1" placeholder="Paste your video script here or tell me what video you want to create..." aria-label="Script or message"></textarea>
+      <button id="send" class="primary" type="submit">Generate Short</button>
+      <p id="err" class="err" role="alert" hidden></p>
+    </form>
+  </section>
+</div>
+<script src="/static/chat.js"></script>
+</body></html>

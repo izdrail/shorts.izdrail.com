@@ -63,6 +63,7 @@ class JobManager:
         self.pool = ThreadPoolExecutor(max_workers=max(1, max_workers), thread_name_prefix="job")
         self._futures: dict[str, object] = {}
         self._lock = threading.Lock()
+        self.on_finish: Callable[[dict], None] | None = None  # called with the job row once it is done, failed or cancelled
 
     def register(self, kind: str, handler: Handler) -> None:
         self.handlers[kind] = handler
@@ -76,7 +77,21 @@ class JobManager:
         with self._lock:
             self._futures[jid] = self.pool.submit(self._run, jid)
 
+    def _finished(self, jid: str) -> None:
+        j = self.db.get_job(jid)
+        if self.on_finish and j and j["status"] in ("done", "failed", "cancelled"):
+            try:
+                self.on_finish(j)
+            except Exception:  # noqa: BLE001 - a hook must never break the queue
+                log.exception("on_finish hook failed for %s", jid)
+
     def _run(self, jid: str) -> None:
+        try:
+            self._run_inner(jid)
+        finally:
+            self._finished(jid)
+
+    def _run_inner(self, jid: str) -> None:
         job = self.db.get_job(jid)
         if not job or job["status"] in ("cancelled", "done"):
             return
