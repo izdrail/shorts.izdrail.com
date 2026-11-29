@@ -21,11 +21,14 @@
     var text = box.value.trim(); if (!text || busy) return;
     busy = true; send.disabled = true; showErr('');
     var p = pid ? api('/api/chat/' + pid + '/messages', { text: text }) : api('/api/chat', { text: text });
+    if (!pid) send.textContent = 'Creating…';
     p.then(function (d) {
       box.value = ''; box.style.height = 'auto';
       if (!pid) { location.href = '/chat/' + d.project_id; return; }
       render(d);
-    }).catch(function (x) { showErr(x.message); }).then(function () { busy = false; send.disabled = false; });
+    }).catch(function (x) { showErr(x.message); }).then(function () {
+      busy = false; send.disabled = false; send.textContent = pid ? 'Send' : 'Generate Short';
+    });
   });
 
   function say(text) { box.value = text; $('composer').requestSubmit(); }
@@ -84,8 +87,17 @@
     var keepVideo = stream.querySelector('video'), t = keepVideo ? keepVideo.currentTime : 0, playing = keepVideo && !keepVideo.paused;
     stream.textContent = '';
     d.messages.forEach(function (x, i) {
-      if (x.kind === 'result') stream.appendChild(resultCard(x.data, i === lastRes && !running));
-      else stream.appendChild(el('div', 'msg ' + (x.kind === 'error' ? 'assistant error' : x.kind === 'note' ? 'note' : x.role), x.text));
+      if (x.kind === 'result') { stream.appendChild(resultCard(x.data, i === lastRes && !running)); return; }
+      var md = el('div', 'msg ' + (x.kind === 'error' ? 'assistant error' : x.kind === 'note' ? 'note' : x.role), x.text);
+      var dt = x.data || {};
+      if (dt.audio) { var au = el('audio'); au.controls = true; au.preload = 'none'; au.src = dt.audio; md.appendChild(au); }
+      if (dt.links) {
+        var lk = el('div', 'acts');
+        dt.links.forEach(function (l) { var a2 = el('a', '', l.label); a2.href = l.url; lk.appendChild(a2); });
+        md.appendChild(lk);
+      }
+      if (dt.navigate && location.pathname !== dt.navigate) { location.href = dt.navigate; return; }
+      stream.appendChild(md);
     });
     if (d.job && (running || d.job.status === 'failed')) stream.appendChild(progressCard(d.job, d.scenes));
     d.queued.filter(function (q) { return q.state === 'queued'; }).forEach(function (q) { stream.appendChild(el('div', 'msg note', 'Queued: ' + q.summary)); });

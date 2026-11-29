@@ -7,6 +7,8 @@ from dataclasses import dataclass, field
 KINDS = {
     "regenerate_all", "regenerate_images", "replace_image", "change_voice", "set_duration", "shorter", "longer",
     "captions", "music", "style", "image_style", "change_intro", "edit_script", "status", "stop", "retry", "help",
+    "queue", "list_projects", "open_project", "download", "duplicate", "list_voices", "preview_voice",
+    "music_list", "music_search", "music_pick", "settings_show", "settings_set",
 }
 ORD = {"first": 1, "1st": 1, "second": 2, "2nd": 2, "third": 3, "3rd": 3, "fourth": 4, "4th": 4, "fifth": 5, "5th": 5,
        "sixth": 6, "6th": 6, "seventh": 7, "7th": 7, "eighth": 8, "8th": 8, "ninth": 9, "9th": 9, "tenth": 10, "10th": 10,
@@ -78,6 +80,29 @@ def parse_rules(text: str) -> Intent | None:
         return Intent("status")
     if re.search(r"^(help|what can you do|\?)\b", t):
         return Intent("help")
+    if re.fullmatch(r"(what'?s |whats |show |check )?(the )?(queue|job queue)( like)?[.?]?", t) or \
+            (re.search(r"\b(queue|jobs)\b", t) and re.search(r"\b(running|queued|active|show|list|what|how many|left)\b", t)
+             and len(t) < 60):
+        return Intent("queue")
+    if re.search(r"\b(list|show|what are)\b.*\b(shorts|videos|projects)\b", t) or \
+            re.fullmatch(r"(my |all )?(shorts|videos|projects)[.?]?", t):
+        return Intent("list_projects")
+    mo = re.search(r"\bopen\s+(?:the\s+)?(.+?)[.!]?$", raw, re.I)
+    if mo and len(t) < 60 and not re.search(r"\b(scene|image|picture|photo)\b", t):
+        tgt = mo.group(1).strip().lower()
+        if re.search(r"\b(queue|jobs)\b", tgt):
+            return Intent("queue")
+        if re.search(r"\bsettings?\b", tgt):
+            return Intent("settings_show")
+        if re.search(r"\b(music|tracks?|songs?)\b", tgt):
+            return Intent("music_list")
+        if re.search(r"\bvoices?\b", tgt):
+            return Intent("list_voices")
+        return Intent("open_project", {"title": mo.group(1).strip()})
+    if re.search(r"\b(download|export)\b", t) and len(t) < 60:
+        return Intent("download")
+    if re.search(r"\b(duplicate|make a copy|clone)\b", t) and re.search(r"\b(this|it|short|video|project)\b", t):
+        return Intent("duplicate")
     if re.search(r"\b(regenerate|redo|remake|recreate|start over|from scratch)\b.*\b(everything|all|whole|entire|video|short)\b", t) \
             or re.fullmatch(r"(regenerate|redo|remake|start over)( it)?[.!]?", t):
         return Intent("regenerate_all")
@@ -98,6 +123,14 @@ def parse_rules(text: str) -> Intent | None:
         return Intent("replace_image", {"scene": n, "prompt": m.group(1).strip(" .") if m else ""})
     if re.search(r"\b(regenerate|redo|remake|new)\b.*\b(images|pictures|visuals|photos)\b", t):
         return Intent("regenerate_images")
+    if re.search(r"\b(preview|hear|sample|listen to)\b", t) and re.search(r"\b(voice|voices|narrator)\b", t):
+        return Intent("preview_voice", {"request": raw})
+    if re.search(r"\b(voices|narrators)\b", t) and re.search(r"\b(list|show|what|which|available|have|got)\b", t):
+        return Intent("list_voices")
+    if re.search(r"\bdefault (piper )?voice\b", t) and re.search(r"\b(set|use|change|make)\b", t):
+        mv = re.search(r"\b(?:to|=)\s*([A-Za-z]{2}_[A-Za-z]{2}[-\w]*)", raw)
+        if mv:
+            return Intent("settings_set", {"key": "default voice", "value": mv.group(1)})
     if re.search(r"\b(voice|narrator|narration|speaker)\b", t) and re.search(
             r"\b(change|switch|use|try|make|pick|want|prefer|another|different|more|less|deeper|slower|faster|female|male|woman|man|"
             r"british|american|uk|us|warm|calm)\b", t):
@@ -105,9 +138,26 @@ def parse_rules(text: str) -> Intent | None:
     if re.search(r"\b(subtitles?|captions?)\b", t):
         off = re.search(r"\b(remove|no|without|disable|hide|turn off|drop|off)\b", t)
         return Intent("captions", {"on": not off})
-    if re.search(r"\b(music|soundtrack|background track)\b", t):
+    if re.search(r"\b(music|soundtrack|background tracks?|songs?)\b", t):
         off = re.search(r"\b(remove|no|without|disable|mute|turn off|drop|off)\b", t)
-        return Intent("music", {"on": not off})
+        if off and not re.search(r"\b(find|search|list|show|use|play|pick)\b", t):
+            return Intent("music", {"on": False})
+        ms = re.search(r"\b(?:find|search(?: for)?|look for)\s+(?:music\s+|a\s+(?:track|song)\s+(?:for|of)\s+)?(.+)$", raw, re.I)
+        if ms:
+            return Intent("music_search", {"query": ms.group(1).strip(" .")})
+        mp = re.search(r"\b(?:use|play|pick|choose|set)\s+(?:the\s+)?(?:track|song|music)\s+(.+)$", raw, re.I)
+        if mp:
+            return Intent("music_pick", {"title": mp.group(1).strip(" .")})
+        if re.search(r"\b(list|show|what)\b", t):
+            return Intent("music_list")
+        return Intent("music", {"on": True})
+    ms2 = re.search(r"\b(?:set|change)\s+(?:the\s+)?([\w ]+?)\s+(?:to|=)\s+(.+?)\s*[.!]?$", raw, re.I)
+    if re.search(r"\bsettings\b", t):
+        if ms2:
+            return Intent("settings_set", {"key": ms2.group(1).strip().lower(), "value": ms2.group(2).strip()})
+        return Intent("settings_show")
+    if ms2 and re.match(r"(default |image |offline |script |llm |piper |transition|voice|model|narrator)", ms2.group(1).strip().lower()):
+        return Intent("settings_set", {"key": ms2.group(1).strip().lower(), "value": ms2.group(2).strip()})
     secs = _seconds(t)
     if secs and re.search(r"\b(make|set|should|be|about|around|under|exactly|to|aim|cut|trim|extend)\b", t):
         return Intent("set_duration", {"seconds": secs})
@@ -125,9 +175,11 @@ def parse_rules(text: str) -> Intent | None:
 
 LLM_PROMPT = """You route chat messages for a video editor. Reply with ONE JSON object only.
 Allowed kinds: {kinds}.
-Arguments: replace_image {{"scene": int, "prompt": str}}; change_voice {{"request": str}}; set_duration {{"seconds": int}};
-captions/music {{"on": bool}}; style {{"note": str}} (image prompt words); change_intro {{"text": str, "instruction": str}}.
-If the message is not an edit request, answer {{"kind": "help"}}.
+Arguments: replace_image {{"scene": int, "prompt": str}}; change_voice {{"request": str}}; preview_voice {{"request": str}};
+set_duration {{"seconds": int}}; captions/music {{"on": bool}}; style {{"note": str}} (image prompt words);
+change_intro {{"text": str, "instruction": str}}; open_project {{"title": str}}; music_pick {{"title": str}};
+music_search {{"query": str}}; settings_set {{"key": str, "value": str}}.
+If the message is not an edit or management request, answer {{"kind": "help"}}.
 Message: {msg}
 JSON:"""
 

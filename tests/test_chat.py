@@ -455,3 +455,70 @@ def test_series_brand_still_wins_when_set(settings):
     plan = plan_scenes(script_from_text(SCRIPT, title="Northern Lights"), st, series_title="Weekly Brief")
     assert plan.scenes[0].headline == "Weekly Brief" and plan.scenes[0].kicker == "Northern Lights"
     assert "WEEKLY BRIEF" in plan.scenes[1].kicker.upper()
+
+
+# ------------------------------------------------------------------ manage intents (queue, projects, voices, music, settings)
+@pytest.mark.parametrize("text,kind,args", [
+    ("what's in the queue", "queue", {}),
+    ("show the queue", "queue", {}),
+    ("open the queue", "queue", {}),
+    ("list my shorts", "list_projects", {}),
+    ("show my videos", "list_projects", {}),
+    ("open The Army Goat", "open_project", {"title": "Army Goat"}),
+    ("open the settings", "settings_show", {}),
+    ("download", "download", {}),
+    ("export the video", "download", {}),
+    ("duplicate this short", "duplicate", {}),
+    ("make a copy of this video", "duplicate", {}),
+    ("list voices", "list_voices", {}),
+    ("what voices can I use", "list_voices", {}),
+    ("preview voice ryan", "preview_voice", {}),
+    ("list music", "music_list", {}),
+    ("find music jazz", "music_search", {"query": "jazz"}),
+    ("use music Funkorama", "music_pick", {"title": "Funkorama"}),
+    ("show settings", "settings_show", {}),
+    ("set default transition to circle", "settings_set", {"key": "default transition", "value": "circle"}),
+    ("set default voice to en_GB-cori-medium", "settings_set", {"key": "default voice", "value": "en_GB-cori-medium"}),
+])
+def test_rule_intents_manage(text, kind, args):
+    it = parse_rules(text)
+    assert it is not None and it.kind == kind, (text, it)
+    for k, v in args.items():
+        assert it.args.get(k) == v
+
+
+def test_music_toggle_still_wins_over_list_words():
+    assert parse_rules("no music please").kind == "music" and parse_rules("no music please").args["on"] is False
+    assert parse_rules("remove the music").args["on"] is False
+    assert parse_rules("add music").args["on"] is True
+
+
+def test_chat_manage_flow(env):
+    ctx, c, *_ = env
+    pid = start(env)
+    st = say(env, pid, "what's in the queue")
+    assert "Nothing is running" in st["messages"][-1]["text"]
+    st = say(env, pid, "list my shorts")
+    assert "open <name>" in st["messages"][-1]["text"] and st["messages"][-1]["data"]["links"]
+    st = say(env, pid, "show settings")
+    assert "Default voice" in st["messages"][-1]["text"]
+    st = say(env, pid, "set default transition to circle")
+    assert ctx.settings.default_transition == "circle"
+    st = say(env, pid, "set default voice to en_GB-cori-medium")
+    assert ctx.settings.piper_voice == "en_GB-cori-medium"
+    st = say(env, pid, "list voices")
+    assert "Piper voices" in st["messages"][-1]["text"]
+    st = say(env, pid, "preview voice ryan")
+    assert "ryan" in st["messages"][-1]["data"]["audio"]
+    st = say(env, pid, "download")
+    urls = [l["url"] for l in st["messages"][-1]["data"]["links"]]
+    assert any("final.mp4" in u for u in urls) and any("export.zip" in u for u in urls)
+    st = say(env, pid, "open no such video")
+    assert "no Short matching" in st["messages"][-1]["text"]
+    st = say(env, pid, "list music")
+    assert "No tracks yet" in st["messages"][-1]["text"]
+    st = say(env, pid, "use music Funkorama")
+    assert "No track matching" in st["messages"][-1]["text"]
+    word = (st["project"]["title"] or "northern").split()[0].lower()
+    st = say(env, pid, f"open {word}")
+    assert st["messages"][-1]["data"].get("navigate", "").startswith("/chat/")

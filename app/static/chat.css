@@ -50,3 +50,4 @@ body.empty .composer{margin-top:0}body.empty .composer textarea{min-height:140px
  .only-mobile{display:inline-block}.result{grid-template-columns:1fr}.result video{max-width:260px;margin:0 auto}
  .composer{padding:8px 12px 12px}.primary{flex:1 1 100%}.scroll{padding:14px 12px 6px}
 }
+.msg audio{display:block;width:100%;margin-top:6px}

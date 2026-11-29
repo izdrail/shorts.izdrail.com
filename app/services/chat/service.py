@@ -19,9 +19,14 @@ from app.services.script.llm import LLMError
 STAGES = ["script", "plan", "voice", "captions", "media", "compose", "check", "qa", "render", "finalize"]
 INVALIDATING = {"edit_script", "shorter", "longer", "set_duration", "change_intro", "regenerate_all"}
 WPM = 124
-HELP = ("You can say things like: \"make it shorter\", \"make it 45 seconds\", \"change the voice to a woman\", "
-        "\"replace the third image\", \"more cinematic\", \"add subtitles\", \"remove the music\", \"change the introduction\", "
-        "\"regenerate everything\". Paste a new script to replace the current one. Say \"stop\" to cancel the running job.")
+HELP = ("Create: paste a script, or tell me what video to make.\n"
+        "Edit: \"make it shorter\", \"make it 45 seconds\", \"change the introduction\", or paste a new script.\n"
+        "Look: \"more cinematic\", \"make the images cartoon\", \"replace the third image\".\n"
+        "Sound: \"change the voice to a woman\", \"list voices\", \"preview voice ryan\", \"add subtitles\", "
+        "\"use music Funkorama\", \"find music jazz\", \"remove the music\".\n"
+        "Manage: \"what's in the queue\", \"list my shorts\", \"open <name>\", \"duplicate this short\", \"download\".\n"
+        "Settings: \"show settings\", \"set default voice to en_GB-cori-medium\", \"set image model to sd-turbo\".\n"
+        "Say \"stop\" to cancel the running job and \"retry\" after a failure.")
 
 
 class ChatError(Exception):
@@ -51,7 +56,7 @@ class ChatService:
                             "Paste the script itself and I will do the rest.")
         pick = self.voices.pick(text)
         dur = min(90.0, max(10.0, round(len(text.split()) * 60 / WPM))) if script_mode else 30.0
-        title = self._title(text) if script_mode else ""
+        title = self._fast_title(text) if script_mode else ""  # never the LLM here: creation must answer at once
         req = GenerationRequest(script_text=text if script_mode else "", topic=title if script_mode else text,
                                 duration_s=dur, series_title="", language=pick.language, voice=pick.voice, tts_engine=pick.engine,
                                 visual_source=VisualSource.ai, music=True, captions=False)
@@ -63,6 +68,28 @@ class ChatService:
                             "plan", {"voice": pick.voice, "engine": pick.engine, "language": pick.language})
         self._queue(pid, "generate", {}, "Generate the Short")
         return pid
+
+    def _fast_title(self, text: str) -> str:
+        """Deterministic title from the script's main nouns: used at creation so the answer is instant."""
+        from app.services.planning import keywords as kw
+        from app.services.script.generator import split_sentences
+        first = " ".join(split_sentences(text)[:2])
+        terms = kw.topic_terms(first)[:3]
+        return " ".join(t.capitalize() for t in terms) or " ".join(text.split()[:4])
+
+    def _refine_title(self, pid: str) -> None:
+        """A better title from the writing model, once the script exists. Runs inside the job, never on the request path."""
+        if self.llm is None:
+            return
+        script = self.pl.load_script(pid)
+        if not script or not script.narration:
+            return
+        try:
+            t = self._title(" ".join(script.narration))
+            if t:
+                self.db.update_project(pid, title=t)
+        except Exception:  # noqa: BLE001 - a nicer title is not worth failing the job
+            pass
 
     def _title(self, text: str) -> str:
         """A short title taken from the user's own script: the LLM names it when reachable, otherwise its main nouns."""
@@ -132,6 +159,36 @@ class ChatService:
                 raise ChatError(f"This video has {total} scenes, so there is no scene {n}.")
             self._queue(pid, "replace_image", {"scene": n, "prompt": a.get("prompt", "")}, f"Replace image {n}",
                         f"Making a new image for scene {n} only. The other scenes and the narration are reused.")
+        elif k == "queue":
+            self.db.add_message(pid, "assistant", self._queue_text())
+        elif k == "list_projects":
+            self._reply_projects(pid)
+        elif k == "open_project":
+            self._open(pid, a.get("title", ""))
+        elif k == "download":
+            self._download(pid)
+        elif k == "duplicate":
+            self._duplicate(pid)
+        elif k == "list_voices":
+            self._reply_voices(pid)
+        elif k == "preview_voice":
+            self._preview_voice(pid, a.get("request", ""))
+        elif k == "music_list":
+            self._reply_tracks(pid)
+        elif k == "music_search":
+            self._music_search(pid, a.get("query", ""))
+        elif k == "music_pick":
+            track = self._resolve_track(a.get("title", ""))
+            dl = not any(m["id"] == track["id"] for m in self.pl.music.list())
+            note = "" if track.get("licence_status") == "user-verified" else " It is unverified: check its licence in YouTube Studio before publishing."
+            self._queue(pid, "music_pick", {"track": track["id"], "title": track["title"], "download": dl},
+                        f"Music: {track['title'][:40]}",
+                        f"Setting the music to \"{track['title']}\" and re-rendering. Images and narration are reused.{note}")
+        elif k == "settings_show":
+            self.db.add_message(pid, "assistant", self._settings_text(), "text",
+                                {"links": [{"label": "Open Settings", "url": "/settings"}]})
+        elif k == "settings_set":
+            self._settings_set(pid, a.get("key", ""), a.get("value", ""))
         elif k == "change_voice":
             req = self.pl.request(pid)
             pick, why = self.voices.from_request(a.get("request", ""), req.voice, req.language)
@@ -196,6 +253,179 @@ class ChatService:
         self._queue(pid, "duration", {"seconds": target}, f"Make it about {target}s",
                     ("Dropping the closing beats (no sentence is rewritten)" if target < cur else "Writing extra beats")
                     + f" to land near {target}s. Scenes that stay keep their images and narration.")
+
+    # ------------------------------------------------------------------ manage: queue, projects, voices, music, settings
+    def _queue_text(self) -> str:
+        lines = []
+        for j in self.jobs.active_jobs():
+            p = self.db.get_project(j["project_id"]) or {}
+            lines.append(f"• {p.get('title') or j['project_id']}: {j['stage']} ({round((j['progress'] or 0) * 100)}%)")
+        for pr in self.db.list_projects(20):
+            qn = len(self.db.actions(pr["id"], ("queued",)))
+            if qn:
+                lines.append(f"• {pr['title'] or 'Untitled'}: {qn} queued change(s)")
+        return ("Working on:\n" + "\n".join(lines)) if lines else "Nothing is running or queued."
+
+    def _reply_projects(self, pid: str) -> None:
+        ps = self.db.list_projects(12)
+        if not ps:
+            self.db.add_message(pid, "assistant", "No Shorts yet. Paste a script and I'll make the first one.")
+            return
+        active = {j["project_id"] for j in self.jobs.active_jobs()}
+        lines = [f"• {p['title'] or 'Untitled'} ({'running' if p['id'] in active else p['status']})" for p in ps]
+        self.db.add_message(pid, "assistant",
+                            "Your Shorts, newest first:\n" + "\n".join(lines) + "\nSay \"open <name>\" to switch to one.",
+                            "text", {"links": [{"label": (p["title"] or "Untitled")[:30], "url": f"/chat/{p['id']}"} for p in ps[:6]]})
+
+    def _open(self, pid: str, title: str) -> None:
+        t = (title or "").strip().lower()
+        matches = [p for p in self.db.list_projects(60) if t and t in (p["title"] or "").lower()]
+        if not matches:
+            raise ChatError(f'I have no Short matching "{title}". Say "list my shorts" to see them.')
+        p = matches[0]
+        self.db.add_message(pid, "assistant", f"Opening {p['title'] or 'Untitled'}…", "text", {"navigate": f"/chat/{p['id']}"})
+
+    def _download(self, pid: str) -> None:
+        p = self.db.get_project(pid)
+        if not (Path(p["dir"]) / "final.mp4").exists():
+            raise ChatError("The video is not rendered yet. I'll tell you here when it is ready.")
+        self.db.add_message(pid, "assistant", "Here it is:", "text",
+                            {"links": [{"label": "Download MP4", "url": f"/files/{pid}/final.mp4"},
+                                       {"label": "Download everything (zip)", "url": f"/projects/{pid}/export.zip"}]})
+
+    def _duplicate(self, pid: str) -> None:
+        """Same copy as the classic Duplicate button: settings kept, current script verbatim, generated in the background."""
+        p = self.db.get_project(pid)
+        req = self.pl.request(pid)
+        script = self.pl.load_script(pid)
+        if script is not None and script.narration:
+            req = req.model_copy(update={"script_text": " ".join(script.narration)})
+        new = self.pl.create(req, f"{p['title']} (copy)")
+        self.jobs.submit(new, "prepare", {"project_id": new})
+        self.db.add_message(pid, "assistant",
+                            f"Made a copy, \"{p['title']} (copy)\". It is generating in the background with the same script, voice and settings.",
+                            "text", {"links": [{"label": "Open the copy", "url": f"/chat/{new}"}]})
+
+    def _reply_voices(self, pid: str) -> None:
+        vs = self.voices.candidates(self.pl.request(pid).language)
+        show, parts = vs[:12], []
+        if show:
+            parts.append(f"Piper voices for this language ({len(vs)}): " + ", ".join(show) + ("…" if len(vs) > len(show) else ""))
+        try:
+            clones = [c["name"] for c in self.pl.tts.clones.list()]
+        except Exception:  # noqa: BLE001 - clones are optional
+            clones = []
+        if clones:
+            parts.append("Cloned voices: " + ", ".join(clones[:8]))
+        parts.append("Say \"preview voice <name>\" to hear one, or \"change the voice to <name>\".")
+        self.db.add_message(pid, "assistant", "\n".join(parts), "text",
+                            {"links": [{"label": "All voices and previews", "url": "/voices"}]})
+
+    def _preview_voice(self, pid: str, request: str) -> None:
+        t = (request or "").lower()
+        vs = self.pl.tts.voices("piper")
+        hit = next((v for v in vs if v.split("-")[1].replace("_", " ") in t or v.split("-")[1] in t), None)
+        if hit is None:
+            hit = next((v for v in vs if v.lower() in t), None)
+        if hit is None:
+            raise ChatError("Which voice? Say \"list voices\" first, then \"preview voice ryan\".")
+        self.db.add_message(pid, "assistant", f"Here is {hit}:", "text",
+                            {"audio": f"/voices/preview?engine=piper&voice={hit}"})
+
+    def _reply_tracks(self, pid: str) -> None:
+        tracks = self.pl.music.list()
+        if not tracks:
+            self.db.add_message(pid, "assistant",
+                                "No tracks yet. Say \"find music <words>\" to search the YouTube Audio Library, or upload one on the Music page.",
+                                "text", {"links": [{"label": "Music page", "url": "/music"}]})
+            return
+        cur = self.pl.request(pid).music_track
+        lines = []
+        for m in tracks[:10]:
+            dur = m.get("duration_s") or 0
+            flag = "" if m.get("licence_status") == "user-verified" else " (unverified)"
+            star = " — current" if m["id"] == cur else ""
+            lines.append(f"• {m['title']} ({int(dur // 60)}:{int(dur % 60):02d}){flag}{star}")
+        self.db.add_message(pid, "assistant",
+                            "Your tracks:\n" + "\n".join(lines) + "\nSay \"use music <name>\" to set one for this Short.",
+                            "text", {"links": [{"label": "Music page", "url": "/music"}]})
+
+    def _music_search(self, pid: str, query: str) -> None:
+        query = (query or "").strip()
+        if not query:
+            raise ChatError('Search for what? Try "find music jazz".')
+        try:
+            hits = self.pl.music.index.search(query, 5)
+        except Exception as exc:  # noqa: BLE001 - index unreachable: say so honestly
+            raise ChatError(f"The YouTube Audio Library index is not reachable: {exc}") from exc
+        if not hits:
+            self.db.add_message(pid, "assistant", f'Nothing in the YouTube Audio Library index matches "{query}".')
+            return
+        lines = [f"• {h['title']}" for h in hits]
+        self.db.add_message(pid, "assistant",
+                            "Found in the YouTube Audio Library:\n" + "\n".join(lines) +
+                            "\nSay \"use music <name>\" and I'll download it and set it for this Short. "
+                            "New downloads start unverified: check the licence in YouTube Studio before publishing.")
+
+    def _resolve_track(self, title: str) -> dict:
+        t = (title or "").strip().lower()
+        if not t:
+            raise ChatError("Which track? Say \"list music\" to see yours or \"find music <words>\".")
+        for m in self.pl.music.list():
+            if t in m["title"].lower():
+                return m
+        try:
+            hits = self.pl.music.index.search(t, 1)
+        except Exception as exc:  # noqa: BLE001
+            raise ChatError(f'No track matching "{title}" in your library, and the YouTube Audio Library index is not reachable: {exc}') from exc
+        if not hits:
+            raise ChatError(f'No track matching "{title}". Say "list music" for yours or "find music {title}" to search again.')
+        return hits[0]
+
+    def _settings_text(self) -> str:
+        s = self.ctx.settings
+        lines = [f"• Default voice: {s.piper_voice}",
+                 f"• Image style: {s.image_style}",
+                 f"• Offline image model: {s.image_offline_model} ({'on' if s.image_offline_enabled else 'off'})",
+                 f"• Default transition: {s.default_transition}",
+                 f"• Script model: {s.ollama_model or '(not set)'} at {s.ollama_api_url or '(no endpoint)'}"]
+        return ("Current settings:\n" + "\n".join(lines) +
+                "\nChange one with \"set <name> to <value>\": default voice, image style, image model, transition, script model.")
+
+    def _settings_set(self, pid: str, key: str, value: str) -> None:
+        s = self.ctx.settings
+        k, v = re.sub(r"\s+", " ", (key or "").strip().lower()), (value or "").strip()
+        from app.services.hyperframes.builder import TRANSITIONS
+        from app.services.media.imagegen import OFFLINE_MODELS, STYLE_CHOICES
+        if k in ("default voice", "voice", "piper voice", "narrator"):
+            vs = self.pl.tts.voices("piper")
+            hit = next((x for x in vs if x == v or x.split("-")[1] == v or x.split("-")[1].replace("_", " ") == v.lower()), None)
+            if not hit:
+                raise ChatError("Unknown Piper voice. Say \"list voices\" to see them.")
+            attr, val = "piper_voice", hit
+        elif k in ("image model", "offline image model", "model", "offline model"):
+            val = {"sdxs": "sdxs-512-0.9", "turbo": "sd-turbo", "sd turbo": "sd-turbo"}.get(v.lower(), v)
+            if val not in OFFLINE_MODELS:
+                raise ChatError("Pick one of: " + ", ".join(OFFLINE_MODELS) + ".")
+            attr = "image_offline_model"
+        elif k in ("transition", "default transition"):
+            if v not in TRANSITIONS:
+                raise ChatError("Unknown transition. The full list is on the Settings page.")
+            attr, val = "default_transition", v
+        elif k in ("image style", "default image style"):
+            if v not in STYLE_CHOICES:
+                raise ChatError("Pick one of: " + ", ".join(STYLE_CHOICES) + ".")
+            attr, val = "image_style", v
+        elif k in ("llm model", "script model", "ollama model"):
+            attr, val = "ollama_model", v[:80]
+        else:
+            raise ChatError(f'I can change: default voice, image model, image style, transition, script model. Not "{key}".')
+        self.db.set_setting(attr, val)
+        object.__setattr__(s, attr, val)
+        if attr == "image_offline_model":
+            self.pl.imagegen.apply_settings()
+        self.db.add_message(pid, "assistant", f"Done. {attr.replace('_', ' ')} is now {val}. New Shorts use it from now on.",
+                            "text", {"links": [{"label": "Settings", "url": "/settings"}]})
 
     # ------------------------------------------------------------------ queue
     def _queue(self, pid: str, kind: str, args: dict, summary: str, ack: str = "") -> None:
@@ -301,6 +531,7 @@ class ChatService:
         pl = self.pl
         if kind == "generate":
             pl.prepare(pid, ctx)
+            self._refine_title(pid)
         elif kind == "regenerate_all":
             self._ensure_prepared(pid, ctx)
             self._images(pid, ctx)
@@ -311,6 +542,16 @@ class ChatService:
             prompt = args.get("prompt") or self._base_prompt(sc)
             ctx.progress("media", 0.4, f"new image for {sc.id}")
             pl.generate_visual(pid, sc.id, f"{prompt}, {req.style_note}" if req.style_note and not args.get("prompt") else prompt)
+        elif kind == "music_pick":
+            self._ensure_prepared(pid, ctx)
+            tid = args["track"]
+            if args.get("download"):
+                ctx.progress("compose", 0.7, f"downloading music: {args.get('title', tid)}")
+                pl.music.add_from_youtube(tid, args.get("title", ""))
+            track = pl.music.get(tid)
+            req = pl.request(pid).model_copy(update={"music": True, "music_track": track["id"]})
+            self._save_req(pid, req)
+            ctx.log(f"music: {track['title']}")
         elif kind == "change_voice":
             self._ensure_prepared(pid, ctx)
             req = pl.request(pid).model_copy(update={"voice": args["voice"], "tts_engine": args["engine"]})
