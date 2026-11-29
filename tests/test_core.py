@@ -35,8 +35,25 @@ def test_plan_timing_and_no_overlap(style):
     for sc in plan.scenes:
         assert sc.start >= prev - 1e-6 and sc.end > sc.start
         prev = sc.end
-    assert plan.scenes[0].layout.value == "title" and plan.scenes[-1].layout.value == "outro"
+    assert plan.scenes[0].layout.value == "title"
     assert est_seconds("one two three") > 0
+
+
+def test_no_default_cta_injected_for_approved_script(style):
+    # regression: an approved pasted script must be rendered verbatim - no injected spoken CTA line
+    s = script_from_text(TEXT, "Moon")
+    assert s.approved and not s.cta
+    plan = plan_scenes(s, style)
+    spoken = " ".join(sc.narration for sc in plan.scenes)
+    assert "That's all for now" not in spoken
+    assert all(sc.layout.value != "outro" for sc in plan.scenes)
+    assert set(split_sentences(TEXT)) <= {sc.narration for sc in plan.scenes} | {plan.scenes[0].narration}
+    # a pasted script whose own last line is a CTA keeps its outro
+    s2 = script_from_text(TEXT + " Subscribe for more.", "Moon")
+    assert s2.cta and plan_scenes(s2, style).scenes[-1].layout.value == "outro"
+    # generated (unapproved) scripts still get the default closing line
+    s3 = s.model_copy(update={"approved": False})
+    assert plan_scenes(s3, style).scenes[-1].layout.value == "outro"
 
 
 def test_captions(style):

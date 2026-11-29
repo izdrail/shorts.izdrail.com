@@ -114,9 +114,11 @@ def plan_scenes(script: Script, style: StyleProfile, series_title: str = "Weekly
             emphasis_words=[w for w in (ents[:1] or keys[:1])],
             stat_value=stat[0] if stat else "", stat_label=stat[1] if stat else "",
             sfx="whoosh")
-    cta = script.cta or "That's all for now."
-    add(LayoutType.outro, cta, headline=head, kicker=cta, transition="auto", sfx="whoosh",
-        animation=Animation(photo_drift=False))
+    # An approved (pasted) script is spoken verbatim: never invent a closing line for it.
+    cta = script.cta or ("" if script.approved else "That's all for now.")
+    if cta:
+        add(LayoutType.outro, cta, headline=head, kicker=cta, transition="auto", sfx="whoosh",
+            animation=Animation(photo_drift=False))
     return ScenePlan(duration=round(t, 3), style=style.name, scenes=scenes)
 
 
