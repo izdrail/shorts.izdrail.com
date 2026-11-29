@@ -1,7 +1,7 @@
 :root{--accent:var(--gold);--onacc:var(--ongold);--ok:#4ac28a;--warn:#e6b450}
-.app{--hh:61px}
+body.chatpage{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 button{font:inherit;color:inherit;cursor:pointer}
-.app{display:grid;grid-template-columns:260px 1fr;height:calc(100dvh - var(--hh))}
+.app{display:grid;grid-template-columns:260px minmax(0,1fr);flex:1;min-height:0;position:relative}
 aside#side{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
 .side-top{display:flex;align-items:center;justify-content:space-between;padding:14px 14px 8px}.brand{font-weight:650;color:var(--ink);text-decoration:none}
 .plist{flex:1;overflow:auto;padding:4px 8px;display:flex;flex-direction:column;gap:2px}
@@ -45,8 +45,8 @@ body.empty .composer{margin-top:0}body.empty .composer textarea{min-height:140px
 .err{flex-basis:100%;margin:0;color:var(--err);font-size:14px}
 .only-mobile{display:none}
 @media(max-width:760px){
- .app{grid-template-columns:1fr}
- aside#side{position:fixed;inset:var(--hh) 20% 0 0;z-index:20;transform:translateX(-102%);transition:transform .2s;box-shadow:0 0 40px #0008}body.menu aside#side{transform:none}
+ .app{grid-template-columns:minmax(0,1fr)}
+ aside#side{position:absolute;inset:0 20% 0 0;z-index:20;transform:translateX(-102%);transition:transform .2s;box-shadow:0 0 40px #0008}body.menu aside#side{transform:none}
  .only-mobile{display:inline-block}.result{grid-template-columns:1fr}.result video{max-width:260px;margin:0 auto}
  .composer{padding:8px 12px 12px}.primary{flex:1 1 100%}.scroll{padding:14px 12px 6px}
 }
