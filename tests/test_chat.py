@@ -721,3 +721,29 @@ def test_command_on_the_new_short_home_is_refused_with_directions(env):
     assert r.status_code == 422
     assert "pick one of yours" in r.json()["detail"].lower() or "inside a Short" in r.json()["detail"]
     assert len(ctx.db.list_projects()) == before  # no junk project created
+
+
+def test_short_pasted_script_stays_verbatim(env):
+    """Issue #3: a 3-sentence 24-word paste is a script, not a topic to rewrite."""
+    assert looks_like_script("The Moon slowly drifts away from Earth. Each year it moves about four "
+                             "centimetres further. One day its pull on our tides will weaken.")
+    assert not looks_like_script("make a short about the moon")          # a topic idea stays a topic
+    assert not looks_like_script("two sentences only. twelve words here?")  # under 3 sentences stays a topic
+    ctx, c, *_ = env
+    text = ("The Moon slowly drifts away from Earth. Each year it moves about four centimetres further. "
+            "One day its pull on our tides will weaken.")
+    r = c.post("/api/chat", json={"text": text})
+    assert r.status_code == 200, r.text
+    pid = r.json()["project_id"]
+    import json as _json
+    req = _json.loads(ctx.db.get_project(pid)["request"])
+    assert req["script_text"] == text  # verbatim, never LLM-rewritten
+    idle(ctx, pid)
+
+
+def test_multi_sentence_command_still_refused_on_home(env):
+    ctx, c, *_ = env
+    before = len(ctx.db.list_projects())
+    r = c.post("/api/chat", json={"text": "make it shorter. also make the images cartoon."})
+    assert r.status_code == 422
+    assert len(ctx.db.list_projects()) == before

@@ -219,4 +219,4 @@ def looks_like_script(text: str) -> bool:
     """A pasted script (several sentences) versus a short description of the video to make."""
     words = len(text.split())
     sents = len(re.findall(r"[.!?](?:\s|$)", text))
-    return words >= 40 or (sents >= 3 and words >= 25)
+    return words >= 40 or (sents >= 3 and words >= 12)

@@ -25,7 +25,8 @@ HELP = ("Create: paste a script, or tell me what video to make.\n"
         "or paste a new script.\n"
         "Look: \"more cinematic\", \"make the images cartoon\", \"replace the third image\".\n"
         "Sound: \"change the voice to a woman\", \"list voices\", \"preview voice ryan\", \"add subtitles\", "
-        "\"use music Funkorama\", \"find music jazz\", \"remove the music\".\n"
+        "\"use music Funkorama\", \"find music jazz\", \"remove the music\", \"turn off sound effects\".\n"
+        "Colours: \"make the colours midnight\" (royal, midnight, forest, mono, or default).\n"
         "Manage: \"what's in the queue\", \"list my shorts\", \"open <name>\", \"rename this short to …\", "
         "\"duplicate this short\", \"download\", \"delete this short\".\n"
         "Settings: \"show settings\", \"set default voice to en_GB-cori-medium\", \"set image model to sd-turbo\".\n"
@@ -54,10 +55,11 @@ class ChatService:
         text = text.strip()
         if not text:
             raise ChatError("Paste your script or tell me what video to make.")
-        script_mode = looks_like_script(text)
-        if not script_mode and parse_rules(text) is not None:
+        # short command-like texts never become projects; long pastes are scripts even if a line matches a rule
+        if parse_rules(text) is not None and len(text.split()) < 25:
             raise ChatError("That's something I do inside a Short — pick one of yours on the left and ask me there. "
                             "Or paste a script (or an idea) here to make a new one.")
+        script_mode = looks_like_script(text)
         if not script_mode and self.llm is None:
             raise ChatError("To write a script from a short idea I need the writing model, and it is not configured here. "
                             "Paste the script itself and I will do the rest.")
@@ -255,9 +257,17 @@ class ChatService:
                         f"{pick.reason.capitalize()}. Re-recording the narration and re-rendering; images are reused.")
         elif k in ("set_duration", "shorter", "longer"):
             self._duration(pid, k, a)
-        elif k in ("captions", "music"):
+        elif k == "colours":
+            preset = a.get("preset", "")
+            if preset not in ("", "royal", "midnight", "forest", "mono"):
+                raise ChatError('Pick a palette: royal, midnight, forest, mono, or "default colours".')
+            name = preset or "the style default"
+            self._queue(pid, "colours", {"preset": preset}, "Change video colours",
+                        f"Video colours: {name}. Re-rendering with the same images and narration.")
+        elif k in ("captions", "music", "sfx"):
             on = bool(a.get("on", True))
-            self._queue(pid, k, {"on": on}, f"{'Add' if on else 'Remove'} {'subtitles' if k == 'captions' else 'music'}",
+            label = {"captions": "subtitles", "music": "music", "sfx": "sound effects"}[k]
+            self._queue(pid, k, {"on": on}, f"{'Add' if on else 'Remove'} {label}",
                         "Only the video is re-rendered. Images and narration are reused.")
         elif k == "image_style":
             from app.services.media.imagegen import MODEL_STYLE_NOTE, STYLE_CHOICES
@@ -631,7 +641,10 @@ class ChatService:
             self._save_req(pid, req)
             plan = pl.voice(pid, pl.load_plan(pid), req, ctx)
             pl.save_plan(pid, plan)
-        elif kind in ("captions", "music"):
+        elif kind == "colours":
+            self._ensure_prepared(pid, ctx)
+            self._save_req(pid, pl.request(pid).model_copy(update={"theme_preset": args["preset"]}))
+        elif kind in ("captions", "music", "sfx"):
             self._ensure_prepared(pid, ctx)
             req = pl.request(pid)
             self._save_req(pid, req.model_copy(update={kind: bool(args["on"])}))
