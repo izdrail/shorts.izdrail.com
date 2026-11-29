@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 
 from app.services.voice.tts import Engine, TTSError, audio_duration, run
+from app.services.jsonio import write_text_atomic
 
 MIN_S, MAX_S = 5.0, 90.0
 EXTS = {".wav", ".mp3", ".m4a", ".ogg", ".flac", ".webm"}
@@ -57,7 +58,7 @@ class VoiceLibrary:
                 dur = MAX_S
             meta = {"name": name, "duration_s": round(dur, 2), "consent_confirmed": True, "note": note[:300],
                     "language": language, "created": time.time(), "engine": "xtts"}
-            (d / "meta.json").write_text(json.dumps(meta, indent=2))
+            write_text_atomic(d / "meta.json", json.dumps(meta, indent=2))
             return meta
         except Exception:
             for f in d.glob("*"):

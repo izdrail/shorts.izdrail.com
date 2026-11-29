@@ -3,13 +3,12 @@ from __future__ import annotations
 import json
 import re
 import shutil
-import os
-import tempfile
 from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
 from app.config import Settings
+from app.services.jsonio import read_json_tolerant, write_text_atomic
 from app.database.db import Database
 from app.jobs.manager import JobContext
 from app.schemas.models import (GenerationRequest, LayoutType, MediaChoice, Scene, ScenePlan, Script, StyleProfile,
@@ -37,18 +36,6 @@ def load_style(settings: Settings, name: str = "reference-style") -> StyleProfil
     if not p.exists():
         p = Path(__file__).resolve().parents[2] / "styles" / f"{name}.json"
     return StyleProfile.model_validate(json.loads(p.read_text()))
-
-
-def _atomic_text(path: Path, text: str) -> None:
-    """Readers see the old or new complete file while a job saves it."""
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix="." + path.name)
-    try:
-        with os.fdopen(fd, "w") as out:
-            out.write(text)
-        os.replace(tmp, path)
-    finally:
-        if os.path.exists(tmp):
-            os.unlink(tmp)
 
 
 class Pipeline:
@@ -84,18 +71,18 @@ class Pipeline:
 
     def load_script(self, pid: str) -> Script | None:
         p = self.pdir(pid) / "script.json"
-        return Script.model_validate_json(p.read_text()) if p.exists() else None
+        return Script.model_validate(read_json_tolerant(p)) if p.exists() else None
 
     def save_script(self, pid: str, script: Script) -> None:
-        _atomic_text(self.pdir(pid) / "script.json", script.model_dump_json(indent=2))
+        write_text_atomic(self.pdir(pid) / "script.json", script.model_dump_json(indent=2))
         self.db.update_project(pid, script=script.model_dump(mode="json"), title=script.title)
 
     def load_plan(self, pid: str) -> ScenePlan | None:
         p = self.pdir(pid) / "scene_plan.json"
-        return ScenePlan.model_validate_json(p.read_text()) if p.exists() else None
+        return ScenePlan.model_validate(read_json_tolerant(p)) if p.exists() else None
 
     def save_plan(self, pid: str, plan: ScenePlan) -> None:
-        _atomic_text(self.pdir(pid) / "scene_plan.json", plan.model_dump_json(indent=2))
+        write_text_atomic(self.pdir(pid) / "scene_plan.json", plan.model_dump_json(indent=2))
         self.db.update_project(pid, plan=plan.model_dump(mode="json"))
 
     # ---------- stage B/C/D/E: prepare ----------
@@ -271,7 +258,7 @@ class Pipeline:
         style = load_style(self.s, req.style_profile)
         step("check", 0.84, "hyperframes check")
         res = self.runner.check(hf)
-        (d / "check-summary.json").write_text(json.dumps({"ok": res.ok, "errors": res.errors, "warnings": res.warnings}, indent=2)[:100000])
+        write_text_atomic(d / "check-summary.json", json.dumps({"ok": res.ok, "errors": res.errors, "warnings": res.warnings}, indent=2)[:100000])
         if not res.ok:
             raise RuntimeError(f"hyperframes check failed: {json.dumps(res.errors[:3])[:600]}")
         step("qa", 0.88, f"check passed ({res.summary}); snapshots")
@@ -305,7 +292,7 @@ class Pipeline:
                               for s in plan.scenes if s.media and s.media.source == "ai-generated"],
                 "music": self._music_credit(req),
                 "palette_warnings": video_warnings(resolve_video_palette(style.palette, req.theme_preset, req.palette))}
-        (d / "metadata.json").write_text(json.dumps(meta, indent=2))
+        write_text_atomic(d / "metadata.json", json.dumps(meta, indent=2))
         (d / "report.md").write_text(self.report(pid, script, plan, res, v, pm, cmp_rows))
         out_copy = self.s.output_dir / f"{pid}.mp4"
         shutil.copy2(final, out_copy)

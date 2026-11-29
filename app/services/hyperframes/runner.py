@@ -6,6 +6,7 @@ import subprocess
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from app.services.jsonio import write_text_atomic
 
 
 class HyperframesError(RuntimeError):
@@ -79,7 +80,7 @@ class HyperframesRunner:
                     f"hyperframes check exited {r.returncode} with no output"]
             raw = {**raw, "stderr_tail": detail, "exit_code": r.returncode}
         ok = r.returncode == 0 and not errs
-        (hf / "check-report.json").write_text(json.dumps(raw, indent=2)[:200000])
+        write_text_atomic(hf / "check-report.json", json.dumps(raw, indent=2)[:200000])
         return CheckResult(ok, errs, warns, raw)
 
     def snapshot(self, hf: Path, times: list[float], out_dir: Path, timeout: int = 600) -> list[Path]:

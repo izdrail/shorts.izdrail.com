@@ -626,3 +626,35 @@ def test_chat_rename_survives_scene_rewrite(env):
     say(env, pid, "scene 3 should say This is the updated third line.")
     assert ctx.db.get_project(pid)["title"] == "Lasting Title"
     assert ctx.pipeline.load_script(pid).title == "Lasting Title"
+
+
+def test_script_and_plan_json_survive_concurrent_reads_during_rewrites(env):
+    """Regression: a chat POST used to 500 when its state read raced a job rewriting script.json."""
+    import threading, time
+    ctx, c, *_ = env
+    pid = start(env)
+    script = ctx.pipeline.load_script(pid)
+    plan = ctx.pipeline.load_plan(pid)
+    errors, stop = [], time.time() + 2.0
+
+    def writer():
+        while time.time() < stop:
+            ctx.pipeline.save_script(pid, script)
+            ctx.pipeline.save_plan(pid, plan)
+
+    def reader():
+        while time.time() < stop:
+            try:
+                assert ctx.pipeline.load_script(pid).title == script.title
+                assert ctx.pipeline.load_plan(pid).scenes
+                assert c.get(f"/api/chat/{pid}").status_code == 200
+            except Exception as exc:  # noqa: BLE001 - collected and reported below
+                errors.append(exc)
+
+    threads = [threading.Thread(target=writer)] + [threading.Thread(target=reader) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert not errors, errors[:3]
+    assert not [p.name for p in ctx.pipeline.pdir(pid).glob("*.tmp")]

@@ -13,6 +13,7 @@ from markupsafe import Markup, escape
 from PIL import Image
 
 from app.schemas.models import LayoutType, Scene, ScenePlan, Script, StyleProfile
+from app.services.jsonio import write_text_atomic
 from app.services.captions.align import caption_groups
 from app.services.hyperframes.audio import duck_music, make_music, make_whoosh
 from app.services.voice.tts import audio_duration
@@ -194,14 +195,14 @@ class HyperframesBuilder:
                "voice_dur": round(voice_dur, 3), "music": music_on, "music_volume": 0.6,
                "music_fade": 2.0, "sfx": sfx_clips})
         (hf / "index.html").write_text(index, "utf-8")
-        (hf / "hyperframes.json").write_text(json.dumps({
+        write_text_atomic(hf / "hyperframes.json", json.dumps({
             "$schema": "https://hyperframes.heygen.com/schema/hyperframes.json",
             "registry": "https://raw.githubusercontent.com/heygen-com/hyperframes/main/registry",
             "paths": {"blocks": "compositions", "components": "compositions/components", "assets": "assets"},
             "media": {"autoProxy": True}}, indent=2))
-        (hf / "meta.json").write_text(json.dumps({"id": project_dir.name, "name": script.title,
+        write_text_atomic(hf / "meta.json", json.dumps({"id": project_dir.name, "name": script.title,
                                                    "createdAt": datetime.now().isoformat()}, indent=2))
-        (hf / "package.json").write_text(json.dumps({
+        write_text_atomic(hf / "package.json", json.dumps({
             "name": project_dir.name, "private": True, "type": "module",
             "scripts": {"dev": f"npx --yes hyperframes@{self.hf_version} preview", "check": f"npx --yes hyperframes@{self.hf_version} check",
                         "render": f"npx --yes hyperframes@{self.hf_version} render"}}, indent=2))
