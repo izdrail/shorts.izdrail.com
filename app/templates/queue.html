@@ -11,7 +11,7 @@
  <td><span class="badge {{ j.status }}">{{ 'stopping' if j.stopping else j.status }}</span>{% if j.error %}<br><small class="err">{{ j.error[:80] }}</small>{% endif %}</td>
  <td>{{ j.stage }}</td>
  <td><div class="bar small"><div style="width:{{ (j.progress * 100) | int }}%"></div></div> <small>{{ (j.progress * 100) | int }}%</small></td>
- <td>{% if j.eta_s is not none %}about {{ (j.eta_s // 60) }} min {{ j.eta_s % 60 }} s{% else %}<span class="muted">-</span>{% endif %}</td>
+ <td>{% if j.eta_s is not none %}{% if j.eta_s < 60 %}under 1 min (estimate){% else %}about {{ (j.eta_s // 60) }} min {{ j.eta_s % 60 }} s{% endif %}{% else %}<span class="muted">-</span>{% endif %}</td>
  <td>{{ j.created_at | int | timestamp }}</td><td>{{ j.created_at | age }}</td>
  <td class="acts">
   {% if j.status in ('queued', 'running') and not j.stopping %}<form method="post" action="/jobs/{{ j.id }}/cancel"><input type="hidden" name="next" value="/queue"><button>Stop</button></form>{% endif %}
