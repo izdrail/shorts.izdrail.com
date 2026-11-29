@@ -9,7 +9,7 @@ KINDS = {
     "captions", "music", "style", "image_style", "change_intro", "edit_script", "status", "stop", "retry", "help",
     "queue", "list_projects", "open_project", "download", "duplicate", "list_voices", "preview_voice",
     "music_list", "music_search", "music_pick", "settings_show", "settings_set", "delete_project",
-    "rename", "scene_say", "sfx", "colours",
+    "rename", "scene_say", "sfx", "colours", "project_info",
 }
 ORD = {"first": 1, "1st": 1, "second": 2, "2nd": 2, "third": 3, "3rd": 3, "fourth": 4, "4th": 4, "fifth": 5, "5th": 5,
        "sixth": 6, "6th": 6, "seventh": 7, "7th": 7, "eighth": 8, "8th": 8, "ninth": 9, "9th": 9, "tenth": 10, "10th": 10,
@@ -171,6 +171,16 @@ def parse_rules(text: str) -> Intent | None:
         if re.search(r"\b(list|show|what)\b", t):
             return Intent("music_list")
         return Intent("music", {"on": True})
+    if re.search(r"\bhow many scenes\b|\bscene count\b", t):
+        return Intent("project_info", {"field": "scenes"})
+    if re.search(r"\bhow many (?:images|pictures|videos|clips)\b", t):
+        return Intent("project_info", {"field": "media"})
+    if re.search(r"\bwhat voice\b|\bwhich voice\b|\bvoice (?:is|am) (?:this|i)\b", t):
+        return Intent("project_info", {"field": "voice"})
+    if re.search(r"\bwhat (?:image )?engine\b|\bwhich (?:image )?engine\b|\bwhat image style\b|\bwhich image style\b", t):
+        return Intent("project_info", {"field": "engine"})
+    if re.search(r"\bwhat'?s left\b|\bhow much (?:longer|is left)\b|\bhow far along\b", t):
+        return Intent("project_info", {"field": "progress"})
     ms2 = re.search(r"\b(?:set|change)\s+(?:the\s+)?([\w ]+?)\s+(?:to|=)\s+(.+?)\s*[.!]?$", raw, re.I)
     if re.search(r"\bsettings\b", t):
         if ms2:
@@ -202,7 +212,7 @@ set_duration {{"seconds": int}}; captions/music {{"on": bool}}; style {{"note": 
 change_intro {{"text": str, "instruction": str}}; open_project {{"title": str}}; music_pick {{"title": str}};
 rename {{"title": str}}; scene_say {{"scene": int, "text": str}} (rewrite ONE scene's spoken line);
 sfx {{"on": bool}} (transition sound effects); colours {{"preset": "royal|midnight|forest|mono|"}} (video colour theme);
-music_search {{"query": str}}; settings_set {{"key": str, "value": str}}.
+music_search {{"query": str}}; settings_set {{"key": str, "value": str}};\nproject_info {{"field": "voice|scenes|engine|media|progress"}} (questions about THIS short).
 If the message is not an edit or management request, answer {{"kind": "help"}}.
 Message: {msg}
 JSON:"""

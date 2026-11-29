@@ -763,6 +763,34 @@ def test_rule_intents_sfx_and_colours(text, kind, args):
         assert it.args.get(k) == v
 
 
+@pytest.mark.parametrize("text,field", [
+    ("what voice is this?", "voice"),
+    ("which voice am I using", "voice"),
+    ("how many scenes are there?", "scenes"),
+    ("how many images so far?", "media"),
+    ("what engine makes the images?", "engine"),
+    ("what's left?", "progress"),
+    ("how much longer?", "progress"),
+])
+def test_rule_intents_project_info(text, field):
+    it = parse_rules(text)
+    assert it is not None and it.kind == "project_info", (text, it)
+    assert it.args.get("field") == field
+
+
+def test_project_info_answers_from_state(env):
+    ctx, c, *_ = env
+    pid = start(env)
+    st = say(env, pid, "what voice is this?")
+    assert ctx.pipeline.request(pid).voice in st["messages"][-1]["text"]
+    st = say(env, pid, "how many scenes?")
+    assert "scene" in st["messages"][-1]["text"]
+    st = say(env, pid, "what's left?")
+    assert st["messages"][-1]["text"]  # some honest progress answer
+    # questions must not change anything
+    assert ctx.db.actions(pid, ("queued",)) == []
+
+
 def test_sfx_and_colours_change_the_request_and_rerender(env):
     ctx, c, *_ = env
     pid = start(env)

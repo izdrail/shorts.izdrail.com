@@ -30,7 +30,8 @@ HELP = ("Create: paste a script, or tell me what video to make.\n"
         "Manage: \"what's in the queue\", \"list my shorts\", \"open <name>\", \"rename this short to …\", "
         "\"duplicate this short\", \"download\", \"delete this short\".\n"
         "Settings: \"show settings\", \"set default voice to en_GB-cori-medium\", \"set image model to sd-turbo\".\n"
-        "Say \"stop\" to cancel the running job and \"retry\" after a failure.")
+        "Say \"stop\" to cancel the running job and \"retry\" after a failure.\n"
+        "Ask: \"what voice is this?\", \"how many scenes?\", \"what's left?\".")
 
 
 class ChatError(Exception):
@@ -290,6 +291,8 @@ class ChatService:
                                 "I can only write one for you when the language model is reachable, and it is not right now.")
             self._queue(pid, "change_intro", {"text": text, "instruction": a.get("instruction", "")}, "Change the introduction",
                         "Only the first scene is redone. The rest is reused.")
+        elif k == "project_info":
+            self.db.add_message(pid, "assistant", self._project_info(pid, str(a.get("field") or "")))
         elif k == "edit_script":
             text = (a.get("text") or "").strip()
             if not text:
@@ -722,6 +725,30 @@ class ChatService:
                 "resolution": f"{plan.width}x{plan.height}" if plan else "", "voice": f"{req.voice} ({req.tts_engine})",
                 "scenes": len(plan.scenes) if plan else 0, "captions": req.captions, "music": req.music,
                 "status": p["status"]}
+
+    def _project_info(self, pid: str, field: str) -> str:
+        req = self.pl.request(pid)
+        plan = self.pl.load_plan(pid)
+        scenes = plan.scenes if plan else []
+        total = len(scenes)
+        imgs = sum(1 for s in scenes if s.media and s.media.asset_id and Path(s.media.path).exists())
+        if field == "voice":
+            return (f'This short is narrated by {req.voice}. Say "list voices" for the options, '
+                    'or "preview voice <name>" to hear one.')
+        if field == "scenes":
+            return f"This short has {total} scene{'s' if total != 1 else ''}."
+        if field == "engine":
+            style = req.image_style or getattr(self.pl.s, "image_style", "") or "the default style"
+            model = getattr(self.pl.s, "image_offline_model", "") or "the default model"
+            return f"Images use {style} with the {model} model."
+        if field == "media":
+            return f"{imgs} of {total} scenes have an image so far."
+        if field == "progress":
+            p = self.db.get_project(pid)
+            if p and p["status"] == "done":
+                return "It's done. The video is ready to watch or download."
+            return (self._status_text(pid) + f" Images: {imgs} of {total} scenes.").strip()
+        return HELP
 
     def _status_text(self, pid: str) -> str:
         jobs = self.jobs.active_jobs(pid)
