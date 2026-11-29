@@ -512,6 +512,20 @@ def test_list_voices_offers_tap_to_preview_chips(env):
     assert "Tap a voice" in m["text"]
 
 
+def test_list_music_offers_tap_to_use_chips(env):
+    ctx, c, *_ = env
+    pid = start(env)
+    ctx.pipeline.music.list = lambda: [
+        {"id": "t1", "title": "Ocean Floor", "duration_s": 95.0, "licence_status": "user-verified"},
+        {"id": "t2", "title": "Night Drive", "duration_s": 61.0, "licence_status": ""},
+    ]
+    st = say(env, pid, "list music")
+    m = st["messages"][-1]
+    fills = [l["fill"] for l in m["data"]["links"] if "fill" in l]
+    assert fills == ["use music Ocean Floor", "use music Night Drive"], m["data"]["links"]
+    assert any(l.get("url") == "/music" for l in m["data"]["links"])
+
+
 def test_music_toggle_still_wins_over_list_words():
     assert parse_rules("no music please").kind == "music" and parse_rules("no music please").args["on"] is False
     assert parse_rules("remove the music").args["on"] is False

@@ -432,9 +432,11 @@ class ChatService:
             flag = "" if m.get("licence_status") == "user-verified" else " (unverified)"
             star = " — current" if m["id"] == cur else ""
             lines.append(f"• {m['title']} ({int(dur // 60)}:{int(dur % 60):02d}){flag}{star}")
+        links = [{"label": m["title"][:40], "fill": f"use music {m['title']}"} for m in tracks[:10]]
+        links.append({"label": "Music page", "url": "/music"})
         self.db.add_message(pid, "assistant",
-                            "Your tracks:\n" + "\n".join(lines) + "\nSay \"use music <name>\" to set one for this Short.",
-                            "text", {"links": [{"label": "Music page", "url": "/music"}]})
+                            "Your tracks:\n" + "\n".join(lines) + "\nTap one to use it, or say \"use music <name>\".",
+                            "text", {"links": links})
 
     def _music_search(self, pid: str, query: str) -> None:
         query = (query or "").strip()

@@ -69,6 +69,9 @@
     if (j.status === 'failed') {
       var rb = el('button', 'chip', 'Retry'); rb.type = 'button'; rb.onclick = function () { say('retry'); }; head.appendChild(rb);
     }
+    if (running) {
+      var sb = el('button', 'chip', 'Stop'); sb.type = 'button'; sb.onclick = function () { say('stop'); }; head.appendChild(sb);
+    }
     var bar = el('div', 'bar'), i = el('i'); i.style.width = Math.round(j.progress * 100) + '%'; bar.appendChild(i); c.appendChild(bar);
     var ul = el('ul', 'steps'); j.stages.forEach(function (s) { ul.appendChild(el('li', s.state, s.name)); }); c.appendChild(ul);
     var strip = el('div', 'strip');
