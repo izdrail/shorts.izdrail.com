@@ -26,8 +26,10 @@
 <section class="card"><h2>Video library</h2>
 {% if projects %}<p><a class="btn danger" href="/clear-projects">Delete all projects…</a></p>{% endif %}
 {% if not projects %}<p class="muted">No videos yet.</p>{% endif %}
+{% if projects %}<p class="chips"><input id="vfilter" placeholder="filter by title" aria-label="filter videos">
+ {% for st in ['all','done','ready','running','failed'] %}<button type="button" class="vstat {{ 'on' if st == 'all' }}" data-st="{{ st }}">{{ st }}</button>{% endfor %}</p>{% endif %}
 <div class="vgrid">{% for p in projects %}
- <div class="vwrap">
+ <div class="vwrap" data-title="{{ p.title | lower }}" data-status="{{ p.status }}">
  <a class="vcard" href="/projects/{{ p.id }}">
   {% if p.has_thumb %}<img src="/files/{{ p.id }}/thumbnail.jpg" alt="">{% else %}<div class="ph"></div>{% endif %}
   <b>{{ p.title }}</b><span class="badge {{ p.status }}">{{ p.status }}</span>

@@ -59,3 +59,24 @@ document.addEventListener('submit', function (e) {
   if (f.dataset.busy) { e.preventDefault(); return; }
   f.dataset.busy = '1'; b.textContent = 'Generating... (about 5 to 25 s)'; b.disabled = true;
 });
+
+/* Video library: filter by title text and by status, in the page (no reload). */
+(function () {
+  var box = document.getElementById('vfilter'); if (!box) return;
+  var st = 'all', cards = document.querySelectorAll('.vwrap');
+  function apply() {
+    var q = box.value.trim().toLowerCase();
+    cards.forEach(function (c) {
+      var ok = (st === 'all' || c.dataset.status === st) && (!q || c.dataset.title.indexOf(q) >= 0);
+      c.style.display = ok ? '' : 'none';
+    });
+  }
+  box.addEventListener('input', apply);
+  document.querySelectorAll('.vstat').forEach(function (b) {
+    b.addEventListener('click', function () {
+      st = b.dataset.st;
+      document.querySelectorAll('.vstat').forEach(function (x) { x.classList.toggle('on', x === b); });
+      apply();
+    });
+  });
+})();

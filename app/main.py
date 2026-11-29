@@ -118,6 +118,18 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
         ctx.jobs.submit(pid, "full" if auto_render else "prepare", {"project_id": pid})
         return RedirectResponse(f"/projects/{pid}", 303)
 
+    @api.post("/projects/{pid}/duplicate")
+    def duplicate_project(pid: str):
+        """New project from an existing one: same settings, and the current script text is kept verbatim (never rewritten)."""
+        p = project_or_404(pid)
+        req = ctx.pipeline.request(pid)
+        script = ctx.pipeline.load_script(pid)
+        if script is not None and script.narration:
+            req = req.model_copy(update={"script_text": " ".join(script.narration)})
+        new = ctx.pipeline.create(req, f"{p['title']} (copy)")
+        ctx.jobs.submit(new, "prepare", {"project_id": new})
+        return RedirectResponse(f"/projects/{new}", 303)
+
     @api.get("/projects/{pid}", response_class=HTMLResponse)
     def project_page(request: Request, pid: str):
         p = project_or_404(pid)

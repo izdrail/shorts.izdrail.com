@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ p.title }}{% endblock %}
 {% block body %}
-<h1>{{ p.title }} <span class="badge {{ p.status }}">{{ p.status }}</span> <a class="btn danger" href="/projects/{{ p.id }}/delete">Delete project</a></h1>
+<h1>{{ p.title }} <span class="badge {{ p.status }}">{{ p.status }}</span> <form method="post" action="/projects/{{ p.id }}/duplicate" class="inline"><button title="new project with the same settings and script">Duplicate</button></form> <a class="btn danger" href="/projects/{{ p.id }}/delete">Delete project</a></h1>
 <section class="card"><h2>Progress</h2>
 <ol class="stages" id="stages" data-project="{{ p.id }}">{% for s in stages %}<li class="{{ s.state }}">{{ s.name }}</li>{% endfor %}</ol>
 {% if job %}<p id="jobline">Job <code>{{ job.id }}</code>: <b>{{ job.status }}</b> at <i>{{ job.stage }}</i> ({{ (job.progress * 100) | int }}%)

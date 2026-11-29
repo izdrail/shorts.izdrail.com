@@ -46,3 +46,4 @@ table.queue td{vertical-align:middle}table.queue .acts{white-space:nowrap}table.
 form.clear{margin-top:12px}
 
 .chips{display:flex;gap:8px;flex-wrap:wrap}a.btn.on{background:var(--gold);color:var(--ongold);border-color:var(--gold)}
+.chips button.on{background:var(--gold);color:var(--ongold);border-color:var(--gold)}

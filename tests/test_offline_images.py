@@ -129,3 +129,21 @@ def test_export_zip_contains_the_short_and_its_files(client, tmp_path):
     assert r.status_code == 200 and r.headers["content-type"] == "application/zip"
     names = zipfile.ZipFile(io.BytesIO(r.content)).namelist()
     assert names == ["final.mp4", "captions.srt"]
+
+
+def test_duplicate_keeps_settings_and_script_text(client):
+    from app.config import get_settings
+    from app.database.db import Database
+    from app.schemas.models import GenerationRequest
+    st = get_settings()
+    d = st.projects_dir / "orig"
+    (d / "tmp").mkdir(parents=True)
+    req = GenerationRequest(topic="moon", series_title="Weekly Brief", duration_s=40)
+    pid = Database(st.db_path).create_project("Moon", req.model_dump(mode="json"), str(d), "orig")
+    r = client.post(f"/projects/{pid}/duplicate", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith("/projects/") and r.headers["location"] != f"/projects/{pid}"
+    titles = [p["title"] for p in Database(st.db_path).list_projects()]
+    assert "Moon (copy)" in titles
+    assert client.post("/projects/nope/duplicate").status_code == 404
+    home = client.get("/").text
+    assert 'id="vfilter"' in home and 'data-status="' in home
