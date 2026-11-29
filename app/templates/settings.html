@@ -7,14 +7,14 @@
 <label>Default Piper voice<input name="piper_voice" value="{{ s.piper_voice }}"></label>
 <label>HyperFrames command<input name="hyperframes_cmd" value="{{ s.hyperframes_cmd }}"></label>
 <button class="primary">Save</button></form>
-<h3>Local AI (GPU)</h3><table><tr><th>Component</th><th>Status</th><th>Fix</th></tr>
-{% for g in gpu %}<tr><td>{{ g.name }}</td><td><span class="tag {{ 'ok' if g.ok else 'warn' }}">{{ 'ok' if g.ok else 'missing' }}</span> {{ g.detail }}</td><td class="muted">{{ '' if g.ok else g.fix }}</td></tr>{% endfor %}</table>
+<h3>Local AI (GPU)</h3><div class="tscroll"><table><tr><th>Component</th><th>Status</th><th>Fix</th></tr>
+{% for g in gpu %}<tr><td>{{ g.name }}</td><td><span class="tag {{ 'ok' if g.ok else 'warn' }}">{{ 'ok' if g.ok else 'missing' }}</span> {{ g.detail }}</td><td class="muted">{{ '' if g.ok else g.fix }}</td></tr>{% endfor %}</table></div>
 <p class="muted">Same check from a terminal: <code>python -m app.cli doctor --strict</code>. Image backends in order: {% for i in image_status %}{{ i.backend }} ({{ 'ready' if i.available else 'not ready' }}){{ ', ' if not loop.last }}{% endfor %}.</p>
 <h3 id="images">Images (offline, CPU)</h3>
 <p class="muted">Scene images are generated on this machine with SDXS or sd-turbo, offline, at low CPU priority so other services keep running. Models are installed once with <code>shorts-studio fetch-offline-images</code>; a render never downloads anything.</p>
-<table><tr><th>Model</th><th>Status</th><th>Size</th><th>Typical time</th></tr>
+<div class="tscroll"><table><tr><th>Model</th><th>Status</th><th>Size</th><th>Typical time</th></tr>
 {% for m in offline_models %}<tr><td>{{ m.name }}</td><td><span class="tag {{ 'ok' if m.installed else 'warn' }}">{{ 'installed' if m.installed else 'not installed' }}</span></td><td>{{ m.size_gb }} GB</td><td class="muted">{{ '5 s' if m.id == 'sdxs-512-0.9' else '23 s' }} per image (6 threads, measured)</td></tr>
-{% else %}<tr><td colspan="4" class="muted">offline-images is not installed in this environment.</td></tr>{% endfor %}</table>
+{% else %}<tr><td colspan="4" class="muted">offline-images is not installed in this environment.</td></tr>{% endfor %}</table></div>
 <form method="post" action="/settings/images" class="grid">
 <label class="chk"><input type="checkbox" name="image_offline_enabled" {{ 'checked' if off_cfg.image_offline_enabled }}> Use offline images first</label>
 <label>Model<select name="image_offline_model"><option value="sdxs-512-0.9" {{ 'selected' if off_cfg.image_offline_model == 'sdxs-512-0.9' }}>SDXS (fast, 1 step)</option><option value="sd-turbo" {{ 'selected' if off_cfg.image_offline_model == 'sd-turbo' }}>sd-turbo (slower, 1 to 4 steps)</option></select></label>
@@ -35,7 +35,7 @@
 <label>Default scene transition<select name="default_transition">{% for k, v in transitions.items() %}<option value="{{ k }}" {{ 'selected' if k == prompt_cfg.default_transition }}>{{ v }}</option>{% endfor %}</select></label>
 <button class="primary">Save prompt and transition</button></form>
 <form method="post" action="/settings/prompts/reset" class="inline"><button>Reset to defaults</button></form>
-<h3>Configuration</h3><table><tr><th>Key</th><th>Value</th></tr>
-{% for k, v in s.items() %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}</table>
+<h3>Configuration</h3><div class="tscroll"><table><tr><th>Key</th><th>Value</th></tr>
+{% for k, v in s.items() %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}</table></div>
 <p class="muted">API keys are read from environment variables only (PEXELS_API_KEY, PIXABAY_API_KEY, OPENAI_API_KEY). They are never stored or shown.</p></section>
 {% endblock %}
