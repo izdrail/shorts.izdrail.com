@@ -2,7 +2,12 @@
 {% block body %}
 <section class="card"><h2>Media library</h2>
 <p><a class="btn danger" href="/library/clear">Delete all images…</a></p>
-<form method="get" action="/library"><input name="q" value="{{ q }}" placeholder="search title or tags"><button>Search</button></form>
+<form method="get" action="/library" class="inline"><input name="q" value="{{ q }}" placeholder="search title or tags"><input type="hidden" name="src" value="{{ src }}"><button>Search</button></form>
+<p class="chips"><a class="btn {{ 'on' if not src }}" href="/library?q={{ q }}">All ({{ counts.all }})</a>
+<a class="btn {{ 'on' if src == 'ai' }}" href="/library?src=ai&q={{ q }}">AI-generated ({{ counts.ai }})</a>
+<a class="btn {{ 'on' if src == 'other' }}" href="/library?src=other&q={{ q }}">Stock and uploads ({{ counts.other }})</a></p>
+<form method="post" action="/library/generate" class="grid"><label>Generate an image offline<input name="prompt" placeholder="describe the picture" required></label>
+<label>Model<select name="model"><option value="">default model</option><option value="sdxs-512-0.9">SDXS (fast)</option><option value="sd-turbo">sd-turbo</option></select></label><button class="gen primary">Generate</button></form>
 <form method="post" action="/library/upload" enctype="multipart/form-data" class="grid">
 <label>Image<input type="file" name="file" accept="image/*"></label><label>Title<input name="title"></label><label>Tags<input name="tags"></label><button>Upload</button></form>
 <div class="vgrid">{% for a in assets %}<div class="vcard"><img src="/media/{{ a.id }}" alt=""><b>{{ (a.title or a.id)[:50] }}</b>

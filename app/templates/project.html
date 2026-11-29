@@ -13,7 +13,7 @@
 
 {% if final %}<section class="card"><h2>Preview</h2>
 <video controls playsinline preload="metadata" poster="/files/{{ p.id }}/thumbnail.jpg" height="560" src="/files/{{ p.id }}/final.mp4"></video>
-<p><a href="/files/{{ p.id }}/final.mp4">final.mp4</a> · <a href="/files/{{ p.id }}/captions.srt">captions.srt</a> ·
+<p><a class="btn" href="/projects/{{ p.id }}/export.zip">Download everything (.zip)</a> <a href="/files/{{ p.id }}/final.mp4">final.mp4</a> · <a href="/files/{{ p.id }}/captions.srt">captions.srt</a> ·
 <a href="/files/{{ p.id }}/metadata.json">metadata.json</a> · <a href="/files/{{ p.id }}/report.md">report</a></p>
 <p class="muted">Editable HyperFrames source: <code>{{ p.dir }}/hf</code>. Open it with <code>npx hyperframes preview</code> in that folder.</p></section>{% endif %}
 

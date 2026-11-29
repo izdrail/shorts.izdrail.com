@@ -92,3 +92,40 @@ def test_hyperframes_check_failure_keeps_error_detail(tmp_path, monkeypatch):
     res = r.check(tmp_path)
     assert not res.ok and res.errors and "node_version_unsupported" in res.errors[0] and "Node 20" in res.errors[0]
     assert json.loads((tmp_path / "check-report.json").read_text())["exit_code"] == 1
+
+
+def test_library_filter_generate_and_export_zip(client, tmp_path, monkeypatch):
+    from app.main import ImageGenError  # noqa: F401
+    import app.services.media.imagegen as ig
+    calls = []
+
+    def fake_run(self, cmd, env):
+        calls.append(cmd)
+        p = _png(tmp_path / f"o{len(calls)}.png")
+        return json.dumps({"path": str(p)})
+    monkeypatch.setattr(ig.OfflineImagesBackend, "available", lambda self: True)
+    monkeypatch.setattr(ig.OfflineImagesBackend, "generate",
+                        lambda self, prompt, w, h, seed: _png(tmp_path / "g.png").read_bytes())
+    r = client.post("/library/generate", data={"prompt": "a red boat", "model": "sd-turbo"}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/library?src=ai"
+    page = client.get("/library?src=ai").text
+    assert "AI-generated (1)" in page and "a red boat" in page
+    assert "a red boat" not in client.get("/library?src=other").text
+    assert client.post("/library/generate", data={"prompt": "  "}).status_code == 400
+    assert client.get("/projects/nope/export.zip").status_code == 404
+
+
+def test_export_zip_contains_the_short_and_its_files(client, tmp_path):
+    import zipfile
+    from app.config import get_settings
+    from app.database.db import Database
+    st = get_settings()
+    d = st.projects_dir / "pz"
+    d.mkdir(parents=True)
+    pid = Database(st.db_path).create_project("zip me", {"topic": "x"}, str(d))
+    assert client.get(f"/projects/{pid}/export.zip").status_code == 404        # not rendered yet
+    (d / "final.mp4").write_bytes(b"mp4"); (d / "captions.srt").write_text("1\n"); (d / "secret.txt").write_text("no")
+    r = client.get(f"/projects/{pid}/export.zip")
+    assert r.status_code == 200 and r.headers["content-type"] == "application/zip"
+    names = zipfile.ZipFile(io.BytesIO(r.content)).namelist()
+    assert names == ["final.mp4", "captions.srt"]

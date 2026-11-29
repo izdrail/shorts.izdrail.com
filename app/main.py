@@ -300,11 +300,46 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
         return FileResponse(row["path"])
 
     @api.get("/library", response_class=HTMLResponse)
-    def library(request: Request, q: str = ""):
+    def library(request: Request, q: str = "", src: str = ""):
         rows = ctx.pipeline.lib.all()
         if q:
             rows = [r for _s, r in ctx.pipeline.lib.search(q, 50)]
-        return tpl.TemplateResponse(request, "library.html", {"assets": rows, "q": q})
+        counts = {"all": len(rows), "ai": sum((r["source"] or "") == "ai-generated" for r in rows)}
+        counts["other"] = counts["all"] - counts["ai"]
+        if src == "ai":
+            rows = [r for r in rows if (r["source"] or "") == "ai-generated"]
+        elif src == "other":
+            rows = [r for r in rows if (r["source"] or "") != "ai-generated"]
+        return tpl.TemplateResponse(request, "library.html", {"assets": rows, "q": q, "src": src, "counts": counts})
+
+    @api.post("/library/generate")
+    def library_generate(prompt: str = Form(...), model: str = Form("")):
+        """Make one AI image straight into the library (offline-images first), e.g. to reuse it on several scenes."""
+        if not prompt.strip():
+            raise HTTPException(400, "describe the image first")
+        try:
+            ctx.pipeline.imagegen.generate(prompt.strip(), model=model)
+        except ImageGenError as exc:
+            raise HTTPException(503, str(exc)) from exc
+        return RedirectResponse("/library?src=ai", 303)
+
+    @api.get("/projects/{pid}/export.zip")
+    def project_export(pid: str):
+        """One download with the finished short and everything that goes with it."""
+        import io
+        import zipfile
+        p = project_or_404(pid)
+        d = Path(p["dir"])
+        names = ["final.mp4", "captions.srt", "metadata.json", "report.md", "thumbnail.jpg"]
+        have = [n for n in names if (d / n).is_file()]
+        if "final.mp4" not in have:
+            raise HTTPException(404, "render the short first")
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
+            for n in have:
+                z.write(d / n, n)
+        return Response(buf.getvalue(), media_type="application/zip",
+                        headers={"Content-Disposition": f'attachment; filename="short-{pid}.zip"'})
 
     def _image_counts() -> dict:
         from app.services.projects import used_asset_ids

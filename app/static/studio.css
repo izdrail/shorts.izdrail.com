@@ -44,3 +44,5 @@ button.danger,a.btn.danger{border-color:#9a3a3a;color:#ffb4b4}button.danger:hove
 table.queue td{vertical-align:middle}table.queue .acts{white-space:nowrap}table.queue .acts form{display:inline;margin:0 2px}
 .bar.small{height:6px;width:90px;display:inline-block;vertical-align:middle}.badge.running{background:#2d5a8a}.badge.queued{background:#555}.badge.cancelled,.badge.stopping{background:#8a5a1a}
 form.clear{margin-top:12px}
+
+.chips{display:flex;gap:8px;flex-wrap:wrap}a.btn.on{background:var(--gold);color:var(--ongold);border-color:var(--gold)}
