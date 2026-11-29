@@ -791,6 +791,30 @@ def test_project_info_answers_from_state(env):
     assert ctx.db.actions(pid, ("queued",)) == []
 
 
+def test_topic_with_spoken_duration_is_created_not_refused(env):
+    # regression: 'a 20 second short about X' is a create request, not a set-duration command
+    assert parse_rules("a 20 second short about why the sea is blue") is None
+    assert parse_rules("a 30 second short about octopuses") is None
+    ctx, c, *_ , chat = env[0], env[1], env[2], env[4]
+    class LLM:  # topic mode needs the writing model present; the offline generator still writes the script
+        def complete(self, p, json_mode=False): return ""
+    chat.llm = LLM()
+    r = c.post("/api/chat", json={"text": "a 20 second short about why the sea is blue"})
+    assert r.status_code == 200, r.text
+    pid = r.json()["project_id"]
+    idle(ctx, pid)
+    assert ctx.pipeline.request(pid).duration_s == 20.0
+    # without a spoken duration the default stays 30s
+    r = c.post("/api/chat", json={"text": "a short about why the sky is blue"})
+    assert r.status_code == 200, r.text
+    pid2 = r.json()["project_id"]
+    idle(ctx, pid2)
+    assert ctx.pipeline.request(pid2).duration_s == 30.0
+    # real duration commands still parse
+    it = parse_rules("make it about 45 seconds")
+    assert it and it.kind == "set_duration" and it.args["seconds"] == 45
+
+
 def test_project_info_engine_reports_actual_provenance(env):
     from app.schemas.models import LayoutType
     ctx, c, *_ = env

@@ -63,6 +63,11 @@ def _seconds(t: str) -> int | None:
     return None
 
 
+def spoken_seconds(text: str) -> int | None:
+    """An explicit duration spoken in any message, e.g. 'a 20 second short about tides'."""
+    return _seconds(text.lower())
+
+
 def _quoted(text: str) -> str:
     m = re.search(r"[\"“«](.+?)[\"”»]", text, re.S) or re.search(r"(?:to|with|:)\s+[\"']?(.{12,})$", text, re.S)
     return m.group(1).strip() if m else ""
@@ -189,7 +194,8 @@ def parse_rules(text: str) -> Intent | None:
     if ms2 and re.match(r"(default |image |offline |script |llm |piper |transition|voice|model|narrator)", ms2.group(1).strip().lower()):
         return Intent("settings_set", {"key": ms2.group(1).strip().lower(), "value": ms2.group(2).strip()})
     secs = _seconds(t)
-    if secs and re.search(r"\b(make|set|should|be|about|around|under|exactly|to|aim|cut|trim|extend)\b", t):
+    # imperative verbs only: "about/under 30 seconds" inside a create request ("a 30 second short about X") is a topic, not a command
+    if secs and re.search(r"\b(make|set|should|be|exactly|aim|cut|trim|extend)\b", t):
         return Intent("set_duration", {"seconds": secs})
     if re.search(r"\b(delete|remove|bin|trash)\b", t) and re.search(r"\b(this|it|short|video|project)\b", t):
         return Intent("delete_project")

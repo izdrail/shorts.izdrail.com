@@ -11,7 +11,7 @@ from app.context import App
 from app.jobs.manager import JobContext
 from app.schemas.models import GenerationRequest, LayoutType, ScenePlan, VisualSource
 from app.services.chat import scripting
-from app.services.chat.intents import Intent, STYLES, looks_like_script, parse_llm, parse_rules
+from app.services.chat.intents import Intent, STYLES, looks_like_script, parse_llm, parse_rules, spoken_seconds
 from app.services.chat.voices import VoicePick, VoiceSelector
 from app.services.planning.planner import plan_scenes
 from app.services.script.generator import script_from_text
@@ -65,7 +65,11 @@ class ChatService:
             raise ChatError("To write a script from a short idea I need the writing model, and it is not configured here. "
                             "Paste the script itself and I will do the rest.")
         pick = self.voices.pick(text)
-        dur = min(90.0, max(10.0, round(len(text.split()) * 60 / WPM))) if script_mode else 30.0
+        spoken = spoken_seconds(text)
+        if script_mode:
+            dur = min(90.0, max(10.0, round(len(text.split()) * 60 / WPM)))
+        else:
+            dur = float(min(90, max(10, spoken))) if spoken else 30.0
         title = self._fast_title(text)  # never the LLM here: creation must answer at once
         req = GenerationRequest(script_text=text if script_mode else "", topic=title if script_mode else text,
                                 duration_s=dur, series_title="", language=pick.language, voice=pick.voice, tts_engine=pick.engine,
