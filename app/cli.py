@@ -39,6 +39,10 @@ def doctor(strict: bool = False) -> int:
     for g in gpu_report():  # local-GPU defaults: images (diffusers) and voices (Coqui XTTS)
         rows.append((g["name"], g["detail"] + ("" if g["ok"] else f"  -> {g['fix']}"), True if g["ok"] else ("FAIL" if strict else "warn")))
     rows.append(("image backend", f"{s.image_backend} (local GPU first; IMAGE_API_URL {'set' if s.image_api_url else 'unset, optional'})", True))
+    from app.services.media.imagegen import offline_models_status
+    om = offline_models_status(s)
+    rows.append(("offline images", ", ".join(f"{m['id']}:{'ok' if m['installed'] else 'not installed'}" for m in om)
+                 or "offline-images package missing", True if any(m["installed"] for m in om) else "warn"))
     rows.append(("tts engine", f"{s.tts_engine} (cloned voice, else Coqui XTTS speaker, else piper)", True))
     rows.append(("ollama url", s.ollama_api_url, bool(s.ollama_api_url)))
     rows.append(("pexels key", "set" if s.pexels_api_key else "unset (optional)", True))
@@ -85,6 +89,7 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--captions", action="store_true")
     g.add_argument("--no-render", action="store_true")
     sub.add_parser("cleanup")
+    sub.add_parser("fetch-offline-images", help="install the offline-images models (SDXS, sd-turbo) once; the only step that uses the network")
     sub.add_parser("fetch-image-model", help="download the cartoon image model + LCM-LoRA once (checks free disk first)")
     bp = sub.add_parser("bench-images", help="time local image generation (seconds per image) with the configured cartoon model")
     bp.add_argument("-n", type=int, default=3)
@@ -104,6 +109,17 @@ def main(argv: list[str] | None = None) -> int:
         req = GenerationRequest(topic=a.topic, script_text=text, duration_s=a.duration, voice=a.voice,
                                 tts_engine=a.engine, series_title=a.series, captions=a.captions)
         return generate(req, a.topic, render=not a.no_render)
+    if a.cmd == "fetch-offline-images":
+        import os, subprocess
+        from app.config import get_settings
+        from app.services.media.imagegen import OFFLINE_MODELS, offline_home
+        st = get_settings()
+        env = dict(os.environ, OFFIMG_HOME=str(offline_home(st)))
+        py = st.image_offline_python or sys.executable
+        rc = 0
+        for m in OFFLINE_MODELS:
+            rc |= subprocess.call([py, "-m", "offline_images.cli", "models", "install", m], env=env)
+        return 1 if rc else 0
     if a.cmd == "fetch-image-model":
         from app.config import get_settings
         from app.services.media.imagegen import fetch_cartoon_model, ImageGenError

@@ -21,6 +21,13 @@ class Settings(BaseSettings):
     image_api_url: str = ""  # e.g. https://videos.izdrail.com/api/image
     image_api_key: str = ""
     image_model: str = "stabilityai/sd-turbo"
+    image_offline_enabled: bool = True  # offline-images (SDXS / sd-turbo, CPU, offline) is the first image source once a model is installed
+    image_offline_model: str = "sdxs-512-0.9"  # sdxs-512-0.9 (about 5 s per image) | sd-turbo (about 23 s per image)
+    image_offline_steps: int = 0  # 0 = the model's default (SDXS is fixed at 1)
+    image_offline_threads: int = 4  # CPU threads for generation; keep below the host's core count so other services keep running
+    image_offline_nice: int = 15  # process priority for generation (higher = politer)
+    image_offline_python: str = ""  # interpreter that has torch+diffusers+offline-images; empty = the same Python as the studio
+    offimg_home: str = ""  # offline-images home (models, DB). Empty = DATA_DIR/offline-images; mount a volume here
     image_style: str = "cartoon"  # cartoon | photo. cartoon = AI cartoon images for every scene (no stock photos)
     image_cartoon_model: str = "songkey/disney-pixar-cartoon-b"  # SD1.5-class cartoon checkpoint; "" = use IMAGE_MODEL for cartoons too
     image_cartoon_lora: str = "latent-consistency/lcm-lora-sdv1-5"  # LCM-LoRA: good images in 4 steps instead of 20+

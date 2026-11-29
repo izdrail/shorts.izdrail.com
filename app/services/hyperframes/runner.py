@@ -71,6 +71,13 @@ class HyperframesRunner:
             raw = {"unparsed": out[-2000:]}
         errs = _collect(raw, "error")
         warns = _collect(raw, "warning")
+        if r.returncode != 0 and not errs:
+            # the CLI failed before it produced per-file findings (e.g. unsupported Node): keep its own words, never an empty list
+            top = raw.get("error") or raw.get("message") or raw.get("code") or raw.get("unparsed") or ""
+            detail = (r.stderr or "").strip()[-600:]
+            errs = [f"hyperframes check exited {r.returncode}: " + " | ".join(str(x) for x in (top, detail) if x) .strip() or
+                    f"hyperframes check exited {r.returncode} with no output"]
+            raw = {**raw, "stderr_tail": detail, "exit_code": r.returncode}
         ok = r.returncode == 0 and not errs
         (hf / "check-report.json").write_text(json.dumps(raw, indent=2)[:200000])
         return CheckResult(ok, errs, warns, raw)

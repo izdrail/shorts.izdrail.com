@@ -51,3 +51,11 @@ document.querySelectorAll('input[type=color]').forEach(function(i){
   });
   v.addEventListener('change',function(){a.pause();m.textContent='';});
 })();
+
+/* Generating an image takes a few seconds on CPU: show that something is happening and stop double submits. */
+document.addEventListener('submit', function (e) {
+  var f = e.target, b = f.querySelector && f.querySelector('button.gen');
+  if (!b) return;
+  if (f.dataset.busy) { e.preventDefault(); return; }
+  f.dataset.busy = '1'; b.textContent = 'Generating... (about 5 to 25 s)'; b.disabled = true;
+});

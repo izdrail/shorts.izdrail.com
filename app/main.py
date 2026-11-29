@@ -15,7 +15,7 @@ from app.context import App, build_app
 from app.schemas.models import GenerationRequest, Script, VisualSource
 from app.services.media.safety import UnsafeInput, safe_join
 from app.services.audio.library import MusicError
-from app.services.media.imagegen import ImageGenError
+from app.services.media.imagegen import ImageGenError, OFFLINE_MODELS, offline_models_status
 from app.services.script.generator import script_from_text
 from app.services.theme import PRESETS, UI_KEYS, VIDEO_KEYS, theme_css, ui_theme, valid_hex
 from app.services.voice.tts import TTSError
@@ -170,10 +170,10 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
         return RedirectResponse(f"/projects/{pid}#{sid}", 303)
 
     @api.post("/projects/{pid}/scenes/{sid}/generate")
-    def gen_image(pid: str, sid: str, prompt: str = Form("")):
+    def gen_image(pid: str, sid: str, prompt: str = Form(""), model: str = Form("")):
         project_or_404(pid)
         try:
-            ctx.pipeline.generate_visual(pid, sid, prompt)
+            ctx.pipeline.generate_visual(pid, sid, prompt, model)
         except StopIteration:
             raise HTTPException(404, "unknown scene")
         except ImageGenError as exc:
@@ -374,7 +374,24 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
                 "videos_repo_path": s.videos_repo_path or "(unset)"}
         from app.services.gpu import gpu_report
         return tpl.TemplateResponse(request, "settings.html", {"s": view, "saved": ctx.db.get_settings(), "gpu": gpu_report(),
-                                                               "image_status": ctx.pipeline.imagegen.status()})
+                                                               "image_status": ctx.pipeline.imagegen.status(),
+                                                               "offline_models": offline_models_status(ctx.settings),
+                                                               "off_cfg": {k: getattr(s, k) for k in ("image_offline_enabled", "image_offline_model",
+                                                                          "image_offline_steps", "image_offline_threads", "image_offline_nice")}})
+
+    @api.post("/settings/images")
+    def save_image_settings(image_offline_enabled: str = Form(""), image_offline_model: str = Form("sdxs-512-0.9"),
+                            image_offline_steps: int = Form(0), image_offline_threads: int = Form(4), image_offline_nice: int = Form(15)):
+        if image_offline_model not in OFFLINE_MODELS:
+            raise HTTPException(400, "unknown offline model")
+        vals = {"image_offline_enabled": image_offline_enabled == "on", "image_offline_model": image_offline_model,
+                "image_offline_steps": max(0, min(4, image_offline_steps)), "image_offline_threads": max(1, min(64, image_offline_threads)),
+                "image_offline_nice": max(0, min(19, image_offline_nice))}
+        for k, v in vals.items():
+            ctx.db.set_setting(k, v)
+            object.__setattr__(ctx.settings, k, v)
+        ctx.pipeline.imagegen.apply_settings()
+        return RedirectResponse("/settings", 303)
 
     @api.post("/settings")
     def save_settings(ollama_api_url: str = Form(""), ollama_model: str = Form(""), hyperframes_cmd: str = Form(""),

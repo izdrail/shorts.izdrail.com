@@ -50,3 +50,11 @@ The app is not public: every route needs a session except `/login`, `/health`, `
 lists every variable. Required: `ADMIN_USER`, `ADMIN_PASSWORD_HASH` (create with `python -m app.cli hash-password`),
 `SECRET_KEY` (32+ random characters). The app refuses to start without them. Set `COOKIE_SECURE=false` only for plain
 http on a local machine. Changing the password hash or the secret key signs everyone out.
+
+## Offline scene images (offline-images)
+Scene images are generated on this machine with SDXS (about 5 s per image) or sd-turbo (about 23 s), CPU only, offline, via the vendored
+`offline-images` wheel (vendor/, from github.com/izdrail/offline-images 4d04d6b). Generation runs as a low-priority subprocess
+(`IMAGE_OFFLINE_NICE`, `IMAGE_OFFLINE_THREADS`) so other services on the host keep their CPU. Models live under `OFFIMG_HOME`
+(default `DATA_DIR/offline-images`; mount a volume there). Install once with `shorts-studio fetch-offline-images` (the only networked step);
+renders never download. Choose model, steps, threads and priority in Settings > Images. A scene can also pick a model per image.
+Times are measured on an i7-8850H with 6 threads; a 2 GB machine cannot run either model.

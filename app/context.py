@@ -19,6 +19,9 @@ class App:
 def build_app(settings: Settings | None = None, pipeline: Pipeline | None = None) -> App:
     s = settings or get_settings()
     db = Database(s.db_path)
+    for k, v in db.get_settings().items():   # offline-images choices made in the UI survive a restart
+        if k.startswith("image_offline_") and hasattr(s, k):
+            object.__setattr__(s, k, v)
     pl = pipeline or Pipeline(s, db)
     jobs = JobManager(db, s.max_concurrent_jobs)
 

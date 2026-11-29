@@ -180,16 +180,16 @@ class Pipeline:
         self.db.log_event(pid, "asset_replaced", f"{scene_id}={asset_id}")
         return plan
 
-    def generate_visual(self, pid: str, scene_id: str, prompt: str = "") -> ScenePlan:
+    def generate_visual(self, pid: str, scene_id: str, prompt: str = "", model: str = "") -> ScenePlan:
         """Generate a new AI image for one scene (each call with the same prompt gives a new variation)."""
         plan = self.load_plan(pid)
         sc = next(s for s in plan.scenes if s.id == scene_id)
         n = sum(1 for e in self.db.history(pid) if e.get("event") == "image_generated" and e.get("detail", "").startswith(scene_id))
         row = self.imagegen.generate(prompt.strip() or sc.ai_prompt or sc.search_query or sc.headline, scene_text=sc.narration,
-                                     variation=n + int("".join(c for c in sc.id if c.isdigit()) or 0) * 100)
+                                     variation=n + int("".join(c for c in sc.id if c.isdigit()) or 0) * 100, model=model)
         sc.media = self.discovery._choice(row, 1.0)
         self.save_plan(pid, plan)
-        self.db.log_event(pid, "image_generated", f"{scene_id}={row['id']}")
+        self.db.log_event(pid, "image_generated", f"{scene_id}={row['id']} {row.get('creator', '')}")
         return plan
 
     def regenerate_visual(self, pid: str, scene_id: str) -> ScenePlan:

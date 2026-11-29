@@ -334,6 +334,7 @@ class MediaDiscovery:
                 return self._choice(row, 0.3)
             except Exception as exc:  # noqa: BLE001
                 log.info("image generation failed for %s: %s", scene.id, exc)
+                self._note(f"{scene.id}   AI image failed: {str(exc)[:240]}")   # shown in the job log, not only the server log
         return self._offline(scene) if allow_offline else None
 
     def _note(self, msg: str) -> None:

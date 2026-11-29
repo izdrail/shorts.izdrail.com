@@ -19,6 +19,8 @@ MODEL_LICENSE = {
     "stabilityai/sd-turbo": "Stability AI Community License (free for research and for organisations/individuals under USD 1M annual revenue; "
                             "https://huggingface.co/stabilityai/sd-turbo/blob/main/LICENSE.md)",
 }
+MODEL_LICENSE["sdxs-512-0.9"] = "OpenRAIL++ (SDXS-512-0.9, https://huggingface.co/zweifisch/sdxs-512-0.9-fp16)"
+MODEL_LICENSE["sd-turbo"] = MODEL_LICENSE["stabilityai/sd-turbo"]
 MODEL_LICENSE["songkey/disney-pixar-cartoon-b"] = "Apache-2.0 (https://huggingface.co/songkey/disney-pixar-cartoon-b)"
 MODEL_LICENSE["latent-consistency/lcm-lora-sdv1-5"] = "OpenRAIL++ (LCM-LoRA, https://huggingface.co/latent-consistency/lcm-lora-sdv1-5)"
 NEGATIVE = "photo, photograph, realistic, text, watermark, logo, caption, deformed, blurry, low quality, collage, grid, multiple panels, split screen, tiled, mosaic"
@@ -102,6 +104,86 @@ def fetch_cartoon_model(settings: Settings, min_free_gb: float = 6.0) -> dict:
     return {"cache": str(cache), "free_gb_before": round(free, 1), "model": m, "lora": lo}
 
 
+OFFLINE_MODELS = ("sdxs-512-0.9", "sd-turbo")
+
+
+def offline_home(settings: Settings) -> Path:
+    return Path(settings.offimg_home) if getattr(settings, "offimg_home", "") else settings.root / "offline-images"
+
+
+def offline_models_status(settings: Settings) -> list[dict]:
+    """Which offline-images models are installed (quick size check, never downloads). Empty list when the package is missing."""
+    try:
+        from offline_images.config import Settings as OS
+        from offline_images.registry import ModelRegistry
+    except ImportError:
+        return []
+    home = offline_home(settings)
+    reg = ModelRegistry()
+    os_ = OS(home=home)
+    out = []
+    for spec in reg.all():
+        root = os_.models_dir / spec.id
+        ok = root.exists() and all((root / f.dest).exists() and (root / f.dest).stat().st_size == f.size for f in spec.files)
+        out.append({"id": spec.id, "name": spec.name, "installed": ok, "size_gb": round(spec.size_bytes / 1e9, 2),
+                    "steps": list(range(spec.steps_min, spec.steps_max + 1))})
+    return out
+
+
+class OfflineImagesBackend:
+    """offline-images (SDXS / sd-turbo on Diffusers, CPU, offline). One `offimg generate` subprocess per image, run at low priority
+    (nice) with a capped thread count so the other services on the host keep their CPU. The subprocess runs in OFFLINE mode and never
+    downloads: models are installed once with `shorts-studio fetch-offline-images`."""
+    name = "offline"
+
+    def __init__(self, settings: Settings, model: str = "sdxs-512-0.9", steps: int = 0, threads: int = 0, nice: int = 15,
+                 timeout: int = 600, runner=None):
+        self.s, self.model, self.steps, self.threads, self.nice, self.timeout = settings, model, steps, threads, nice, timeout
+        self._runner = runner   # test hook: callable(cmd, env) -> stdout text
+
+    def available(self) -> bool:
+        if self._runner:
+            return True
+        return any(m["id"] == self.model and m["installed"] for m in offline_models_status(self.s))
+
+    def _env(self) -> dict:
+        import os
+        env = dict(os.environ)
+        env.update({"OFFIMG_HOME": str(offline_home(self.s)), "OFFIMG_OFFLINE": "1", "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"})
+        if self.threads > 0:
+            env["OFFIMG_THREADS"] = str(self.threads)
+            env["OMP_NUM_THREADS"] = str(self.threads)
+        return env
+
+    def command(self, prompt: str, width: int, height: int, seed: int) -> list[str]:
+        import sys
+        cmd = [getattr(self.s, "image_offline_python", "") or sys.executable, "-m", "offline_images.cli", "generate", prompt, "-m", self.model, "--seed", str(seed),
+               "--size", f"{width}x{height}", "--mode", "cpu"]
+        if self.steps:
+            cmd += ["--steps", str(self.steps)]
+        return cmd
+
+    def generate(self, prompt, width, height, seed):
+        import json
+        import subprocess
+        cmd, env = self.command(prompt, min(width, 512), min(height, 512), seed), self._env()
+        if self._runner:
+            out = self._runner(cmd, env)
+        else:
+            try:
+                r = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=self.timeout,
+                                   preexec_fn=(lambda: __import__("os").nice(self.nice)) if self.nice else None)
+            except subprocess.TimeoutExpired as exc:
+                raise ImageGenError(f"offline image generation timed out after {self.timeout}s") from exc
+            if r.returncode != 0:
+                raise ImageGenError("offline-images failed: " + (r.stderr.strip().splitlines() or ["no output"])[-1][:300])
+            out = r.stdout
+        line = next((l for l in reversed(out.strip().splitlines()) if l.startswith("{")), "")
+        if not line:
+            raise ImageGenError("offline-images returned no image")
+        return Path(json.loads(line)["path"]).read_bytes()
+
+
 class RemoteBackend:
     name = "remote"
 
@@ -176,26 +258,44 @@ class ImageGenerator:
             LocalBackend(settings.image_model, getattr(settings, "image_steps", 1)),  # local GPU first
             RemoteBackend(settings.image_api_url, settings.image_api_key),  # optional fallback
         ]
-        if backends is None and getattr(settings, "image_style", "") == "cartoon" and getattr(settings, "image_cartoon_model", ""):
-            self.backends.insert(0, CartoonBackend(settings.image_cartoon_model, settings.image_cartoon_lora, settings.image_cartoon_steps))
-        if settings.image_backend in ("remote", "local"):
+        if backends is None and settings.image_backend in ("auto", "offline") and getattr(settings, "image_offline_enabled", True):
+            self.backends.insert(0, OfflineImagesBackend(settings, settings.image_offline_model, settings.image_offline_steps,
+                                                         settings.image_offline_threads, settings.image_offline_nice))
+        if backends is None and settings.image_backend != "offline" and getattr(settings, "image_style", "") == "cartoon" and getattr(settings, "image_cartoon_model", ""):
+            self.backends.insert(1 if self.offline() else 0, CartoonBackend(settings.image_cartoon_model, settings.image_cartoon_lora, settings.image_cartoon_steps))
+        if settings.image_backend in ("remote", "local", "offline"):
             self.backends = [b for b in self.backends if b.name == settings.image_backend]
+
+    def offline(self):
+        return next((b for b in self.backends if b.name == "offline"), None)
+
+    def apply_settings(self) -> None:
+        """Re-read the offline-images settings (model, steps, threads, nice) after the user changed them in the UI."""
+        b = self.offline()
+        if b is not None:
+            b.model, b.steps, b.threads, b.nice = (self.s.image_offline_model, self.s.image_offline_steps,
+                                                   self.s.image_offline_threads, self.s.image_offline_nice)
 
     def status(self) -> list[dict]:
         return [{"backend": b.name, "available": b.available()} for b in self.backends]
 
     def generate(self, prompt: str, *, scene_text: str = "", size: tuple[int, int] = (1080, 1114), seed: int | None = None,
-                 variation: int = 0) -> dict:
+                 variation: int = 0, model: str = "") -> dict:
         prompt = build_prompt(prompt, getattr(self.s, "image_style", "photo"))
         if not prompt.strip():
             raise ImageGenError("empty prompt")
         seed = seed if seed is not None else int(hashlib.sha256(f"{prompt}|{variation}".encode()).hexdigest()[:8], 16)
         errs = []
         for b in self.backends:
-            if not b.available():
+            if b.name == "offline" and model and model in OFFLINE_MODELS:
+                b.model = model   # per-scene model choice from the UI; applies to the next images too until settings are re-applied
+            model_used = getattr(b, "model", self.s.image_model)
+            if b.name != "offline" and not b.available():
                 errs.append(f"{b.name}: not configured")
                 continue
-            model_used = getattr(b, "model", self.s.image_model)
+            if b.name == "offline" and not b.available():
+                errs.append(f"offline: model {b.model} is not installed (run: shorts-studio fetch-offline-images)")
+                continue
             try:
                 raw = b.generate(prompt, 512, 512, seed)
                 img = ImageOps.fit(Image.open(io.BytesIO(raw)).convert("RGB"), size, Image.LANCZOS)

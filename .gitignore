@@ -13,3 +13,5 @@ node_modules/
 .hyperframes/
 *.db*
 voice_samples/
+build/
+*.egg-info/
