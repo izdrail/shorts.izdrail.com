@@ -882,6 +882,11 @@ def test_project_info_music_and_colours_answers(env):
     st = say(env, pid, "what music is this?")
     assert "Ocean Floor" in st["messages"][-1]["text"]
     assert env[4].result(pid)["music"] == "Ocean Floor"  # the result card names the track
+    # toggling music off wins over the retained track pick, on the card and in the answer
+    say(env, pid, "remove the music")
+    assert env[4].result(pid)["music"] == "off"
+    st = say(env, pid, "what music is this?")
+    assert "off" in st["messages"][-1]["text"].lower()
 
 
 def test_project_info_engine_reports_actual_provenance(env):

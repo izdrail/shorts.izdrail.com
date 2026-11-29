@@ -739,7 +739,7 @@ class ChatService:
                 "download_url": f"/files/{pid}/final.mp4", "duration": round(plan.duration, 1) if plan else None,
                 "resolution": f"{plan.width}x{plan.height}" if plan else "", "voice": f"{req.voice} ({req.tts_engine})",
                 "scenes": len(plan.scenes) if plan else 0, "captions": req.captions,
-                "music": (track_title if track_title else ("on" if req.music else "off")),
+                "music": ("off" if not req.music else (track_title or "on")),
                 "status": p["status"]}
 
     def _project_info(self, pid: str, field: str) -> str:
