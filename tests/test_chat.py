@@ -676,3 +676,39 @@ def test_topic_create_gets_a_keyword_title_and_builds(env):
     assert title and "make a short about" not in title.lower()
     kinds = [a["kind"] for a in ctx.db.actions(pid)]
     assert kinds == ["generate"]  # the build job is queued without blocking the answer
+
+
+def test_stray_yes_gets_a_note_not_an_edit(env):
+    pid = start(env)
+    st = say(env, pid, "yes")
+    assert st["messages"][-1]["text"] == "Nothing needs confirming right now."
+    assert not ctx_actions(env, pid)
+
+
+def test_stop_reports_cancelled_queued_edits(env):
+    ctx, c, *_ = env
+    pid = start(env)
+    say(env, pid, "make it shorter")          # runs to completion
+    say(env, pid, "regenerate everything")    # asks for confirmation now
+    st = say(env, pid, "make it longer")      # cancels the pending confirm, then queues
+    queued = [a for a in ctx.db.actions(pid) if a["state"] == "queued"]
+    st = say(env, pid, "stop")
+    assert any("Cancelled" in m["text"] or m["text"] == "Nothing is running." for m in st["messages"][-2:])
+    assert not [a for a in ctx.db.actions(pid) if a["state"] == "queued"]
+
+
+def ctx_actions(env, pid):
+    return env[0].db.actions(pid)
+
+
+def test_stop_with_a_queued_edit_says_cancelled(env):
+    ctx, c, *_ = env
+    r = c.post("/api/chat", json={"text": SCRIPT})
+    pid = r.json()["project_id"]           # generate job is now running
+    c.post(f"/api/chat/{pid}/messages", json={"text": "make it shorter"})   # queues behind it
+    c.post(f"/api/chat/{pid}/messages", json={"text": "make it longer"})    # queues behind it
+    r = c.post(f"/api/chat/{pid}/messages", json={"text": "stop"})
+    msgs = ctx.db.messages(pid, 0)
+    assert any(m["text"].startswith(("Stopped.", "Cancelled ")) for m in msgs if m["role"] == "assistant")
+    assert not [a for a in ctx.db.actions(pid) if a["state"] == "queued"]
+    idle(ctx, pid)

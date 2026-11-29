@@ -119,6 +119,9 @@ class ChatService:
             raise ChatError("Unknown project")
         self.db.add_message(pid, "user", text)
         pend = self._pending.pop(pid, None)
+        if pend is None and re.fullmatch(r"(yes|y|yeah|yep|sure|confirm|ok|okay|do it|go ahead)[.!]?", " ".join(text.lower().split())):
+            self.db.add_message(pid, "assistant", "Nothing needs confirming right now.", "note")
+            return
         if pend is not None:
             if re.fullmatch(r"(yes|y|yeah|yep|sure|confirm|do it|delete it|yes delete it|go ahead)[.!]?", " ".join(text.lower().split())):
                 if pend["kind"] == "delete_project":
@@ -149,10 +152,16 @@ class ChatService:
             self.db.add_message(pid, "assistant", self._status_text(pid))
         elif k == "stop":
             n = self.jobs.stop_project(pid)
-            for q in self.db.actions(pid, ("queued",)):
+            queued = self.db.actions(pid, ("queued",))
+            for q in queued:
                 self.db.update_action(q["id"], state="cancelled")
-            self.db.add_message(pid, "assistant", "Stopped. Finished images and audio are kept; say \"retry\" to continue."
-                                if n else "Nothing is running.")
+            if n:
+                msg = "Stopped. Finished images and audio are kept; say \"retry\" to continue."
+            elif queued:
+                msg = f"Cancelled {len(queued)} queued change{'s' if len(queued) != 1 else ''}. Nothing is running."
+            else:
+                msg = "Nothing is running."
+            self.db.add_message(pid, "assistant", msg)
         elif k == "retry":
             last = self._last_failed(pid)
             if not last:
