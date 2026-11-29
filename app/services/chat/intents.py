@@ -9,7 +9,7 @@ KINDS = {
     "captions", "music", "style", "image_style", "change_intro", "edit_script", "status", "stop", "retry", "help",
     "queue", "list_projects", "open_project", "download", "duplicate", "list_voices", "preview_voice",
     "music_list", "music_search", "music_pick", "settings_show", "settings_set", "delete_project",
-    "rename", "scene_say",
+    "rename", "scene_say", "sfx", "colours",
 }
 ORD = {"first": 1, "1st": 1, "second": 2, "2nd": 2, "third": 3, "3rd": 3, "fourth": 4, "4th": 4, "fifth": 5, "5th": 5,
        "sixth": 6, "6th": 6, "seventh": 7, "7th": 7, "eighth": 8, "8th": 8, "ninth": 9, "9th": 9, "tenth": 10, "10th": 10,
@@ -146,6 +146,15 @@ def parse_rules(text: str) -> Intent | None:
             r"\b(change|switch|use|try|make|pick|want|prefer|another|different|more|less|deeper|slower|faster|female|male|woman|man|"
             r"british|american|uk|us|warm|calm)\b", t):
         return Intent("change_voice", {"request": raw})
+    if re.search(r"\b(sound effects?|sfx|transition sounds?|whoosh\w*)\b", t):
+        off = re.search(r"\b(remove|no|without|disable|mute|turn off|drop|off)\b", t)
+        return Intent("sfx", {"on": not off})
+    mc = re.search(r"\b(royal|midnight|forest|mono)\b", t)
+    if mc and re.search(r"\b(colou?rs?|palette|theme|look|video)\b", t):
+        return Intent("colours", {"preset": mc.group(1)})
+    if re.search(r"\b(default|style|normal)\s+(video\s+)?(colou?rs?|palette|theme)\b", t) or \
+            re.search(r"\b(colou?rs?|palette|theme)\s+(to\s+)?(default|normal)\b", t):
+        return Intent("colours", {"preset": ""})
     if re.search(r"\b(subtitles?|captions?)\b", t):
         off = re.search(r"\b(remove|no|without|disable|hide|turn off|drop|off)\b", t)
         return Intent("captions", {"on": not off})
@@ -192,6 +201,7 @@ Arguments: replace_image {{"scene": int, "prompt": str}}; change_voice {{"reques
 set_duration {{"seconds": int}}; captions/music {{"on": bool}}; style {{"note": str}} (image prompt words);
 change_intro {{"text": str, "instruction": str}}; open_project {{"title": str}}; music_pick {{"title": str}};
 rename {{"title": str}}; scene_say {{"scene": int, "text": str}} (rewrite ONE scene's spoken line);
+sfx {{"on": bool}} (transition sound effects); colours {{"preset": "royal|midnight|forest|mono|"}} (video colour theme);
 music_search {{"query": str}}; settings_set {{"key": str, "value": str}}.
 If the message is not an edit or management request, answer {{"kind": "help"}}.
 Message: {msg}

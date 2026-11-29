@@ -747,3 +747,28 @@ def test_multi_sentence_command_still_refused_on_home(env):
     r = c.post("/api/chat", json={"text": "make it shorter. also make the images cartoon."})
     assert r.status_code == 422
     assert len(ctx.db.list_projects()) == before
+
+
+@pytest.mark.parametrize("text,kind,args", [
+    ("turn off sound effects", "sfx", {"on": False}),
+    ("add transition sounds", "sfx", {"on": True}),
+    ("make the colours midnight", "colours", {"preset": "midnight"}),
+    ("use the forest palette", "colours", {"preset": "forest"}),
+    ("back to the default colours", "colours", {"preset": ""}),
+])
+def test_rule_intents_sfx_and_colours(text, kind, args):
+    it = parse_rules(text)
+    assert it is not None and it.kind == kind, (text, it)
+    for k, v in args.items():
+        assert it.args.get(k) == v
+
+
+def test_sfx_and_colours_change_the_request_and_rerender(env):
+    ctx, c, *_ = env
+    pid = start(env)
+    say(env, pid, "turn off sound effects")
+    assert ctx.pipeline.request(pid).sfx is False
+    say(env, pid, "make the colours midnight")
+    assert ctx.pipeline.request(pid).theme_preset == "midnight"
+    say(env, pid, "back to the default colours")
+    assert ctx.pipeline.request(pid).theme_preset == ""
