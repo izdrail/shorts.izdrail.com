@@ -58,3 +58,7 @@ pre,code{overflow-wrap:anywhere}
 @media(max-width:640px){header nav{width:100%;display:flex;gap:2px;overflow-x:auto;white-space:nowrap;padding-bottom:2px}header nav a{margin-right:0;flex:none}
 header nav form{flex:none}input,select,textarea{max-width:100%;min-width:0}}
 .tscroll table.queue{min-width:860px}table.queue td:first-child{min-width:190px}table.queue td code{white-space:nowrap}
+
+/* per-row inline controls wrap instead of overflowing */
+.inline{flex-wrap:wrap;max-width:100%;min-width:0}.row>*{min-width:0;max-width:100%}.row>b{min-width:0;flex:1 1 180px;overflow-wrap:anywhere}
+.row select,.row input,.row audio,.vacts select,.vacts input{max-width:100%;min-width:0}.row label.chk{flex-wrap:wrap}.vacts{flex-wrap:wrap}
