@@ -212,7 +212,7 @@ def test_defaults_prefer_local_gpu(settings):
     assert GenerationRequest(topic="x").tts_engine == "auto"
     db = Database(settings.db_path)
     g = ImageGenerator(settings, MediaLibrary(db, settings.library_dir))
-    assert [b.name for b in g.backends] == ["local", "remote"]
+    assert [b.name for b in g.backends] == ["local", "local", "remote"]  # cartoon model (if cached), sd-turbo, remote
 
 
 def test_auto_engine_resolution(settings, tmp_path):

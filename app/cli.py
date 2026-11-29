@@ -85,6 +85,9 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--captions", action="store_true")
     g.add_argument("--no-render", action="store_true")
     sub.add_parser("cleanup")
+    sub.add_parser("fetch-image-model", help="download the cartoon image model + LCM-LoRA once (checks free disk first)")
+    bp = sub.add_parser("bench-images", help="time local image generation (seconds per image) with the configured cartoon model")
+    bp.add_argument("-n", type=int, default=3)
     sub.add_parser("hash-password", help="print an ADMIN_PASSWORD_HASH for the login gate")
     sv = sub.add_parser("serve")
     sv.add_argument("--host", default="127.0.0.1")
@@ -101,6 +104,33 @@ def main(argv: list[str] | None = None) -> int:
         req = GenerationRequest(topic=a.topic, script_text=text, duration_s=a.duration, voice=a.voice,
                                 tts_engine=a.engine, series_title=a.series, captions=a.captions)
         return generate(req, a.topic, render=not a.no_render)
+    if a.cmd == "fetch-image-model":
+        from app.config import get_settings
+        from app.services.media.imagegen import fetch_cartoon_model, ImageGenError
+        try:
+            print(fetch_cartoon_model(get_settings()))
+        except (ImageGenError, ImportError) as exc:
+            print("FAILED:", exc, file=sys.stderr)
+            return 1
+        return 0
+    if a.cmd == "bench-images":
+        import time
+        from app.config import get_settings
+        from app.services.media.imagegen import CartoonBackend, LocalBackend, build_prompt
+        st = get_settings()
+        cands = [("cartoon: " + st.image_cartoon_model + "+LCM", CartoonBackend(st.image_cartoon_model, st.image_cartoon_lora, st.image_cartoon_steps)),
+                 ("sd-turbo steps=%d" % st.image_steps, LocalBackend(st.image_model, st.image_steps))]
+        for label, b in cands:
+            if not b.available():
+                print(label, ": not available (missing deps or files not downloaded)")
+                continue
+            p = build_prompt("a newsroom desk with a glowing city skyline behind", "cartoon")
+            t0 = time.time(); b.generate(p, 512, 512, 1); load = time.time() - t0   # first call includes loading the model
+            ts = []
+            for i in range(a.n):
+                t1 = time.time(); b.generate(p, 512, 512, 2 + i); ts.append(time.time() - t1)
+            print(f"{label}: first call (incl. load) {load:.1f}s; per image {sum(ts)/len(ts):.1f}s (runs: {[round(t,1) for t in ts]})")
+        return 0
     if a.cmd == "hash-password":
         import getpass
         from app.auth import hash_password

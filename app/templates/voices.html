@@ -1,5 +1,10 @@
 {% extends "base.html" %}
 {% block body %}
+<section class="card"><h2>Hear a voice</h2>
+<p class="muted">Pick an engine and a voice, then Play. A Piper voice downloads the first time you play it (a few tens of MB), then it is cached.</p>
+<label>Engine<select id="tts_engine">{% for e in engines %}<option>{{ e }}</option>{% endfor %}</select></label>
+<label>Voice<span style="display:flex;gap:8px;align-items:center"><select id="voice"></select> <button type="button" id="voice-play">&#9654; Play</button></span><small class="muted" id="voice-msg"></small></label>
+<script type="application/json" id="voices-data">{{ voices_by_engine | tojson }}</script></section>
 <section class="card"><h2>Cloned voices</h2>
 <p class="muted">A clone is a 10 to 30 second clean speech sample used as the XTTS speaker reference (same folder layout as videos.izdrail.com).
 Only upload a voice that is yours or that the speaker has agreed to. The sample stays on this machine.</p>

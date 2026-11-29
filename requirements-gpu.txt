@@ -2,5 +2,6 @@
 #   pip install torch --index-url https://download.pytorch.org/whl/cu121
 coqui-tts>=0.24
 diffusers>=0.30
+peft>=0.10  # LoRA loading for the cartoon model
 transformers
 accelerate

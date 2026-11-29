@@ -1,6 +1,8 @@
 """FastAPI studio: create project, script editor, storyboard, preview, library, settings."""
 from __future__ import annotations
 import json
+import logging
+import re
 import tempfile
 from pathlib import Path
 
@@ -17,6 +19,8 @@ from app.services.media.imagegen import ImageGenError
 from app.services.script.generator import script_from_text
 from app.services.theme import PRESETS, UI_KEYS, VIDEO_KEYS, theme_css, ui_theme, valid_hex
 from app.services.voice.tts import TTSError
+
+log = logging.getLogger(__name__)
 
 BASE = Path(__file__).resolve().parent
 ALLOWED_PREVIEW = {".mp4", ".jpg", ".jpeg", ".png", ".json", ".srt", ".md", ".wav", ".html"}
@@ -428,7 +432,9 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
     def voices_page(request: Request, msg: str = ""):
         eng = ctx.pipeline.tts.engines["xtts"]
         return tpl.TemplateResponse(request, "voices.html", {"voices": ctx.pipeline.tts.clones.list(), "xtts_ok": eng.available(),
-                                                             "msg": msg})
+                                                             "msg": msg, "engines": ["piper", "gtts", "coqui", "xtts", "videos_repo"],
+                                                             "voices_by_engine": {e: ctx.pipeline.tts.voices(e) for e in
+                                                                                  ["piper", "gtts", "coqui", "xtts", "videos_repo"]}})
 
     @api.post("/voices")
     async def add_voice(name: str = Form(...), consent: bool = Form(False), note: str = Form(""), language: str = Form("en"),
@@ -450,6 +456,26 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
         except (KeyError, ValueError):
             raise HTTPException(404, "unknown voice")
         return RedirectResponse("/voices", 303)
+
+    @api.get("/voices/preview")
+    def voice_preview(engine: str = "auto", voice: str = "", language: str = "en"):
+        """Short spoken sample so a voice can be heard before choosing it. Piper voices download on first play (cached after)."""
+        tts = ctx.pipeline.tts
+        if engine not in tts.engines and engine != "auto":
+            raise HTTPException(404, "unknown engine")
+        if voice not in tts.voices(engine):        # only listed voices: no free-form names reach the engine or the disk
+            raise HTTPException(404, "unknown voice")
+        if not re.fullmatch(r"[A-Za-z]{2,3}", language):
+            language = "en"
+        try:
+            wav = tts.speak("This is how this voice sounds. Here is the news in thirty seconds.", engine=engine, voice=voice,
+                            language=language)
+        except (TTSError, ValueError) as exc:
+            raise HTTPException(503, f"Could not make a sample: {exc}") from exc
+        except Exception as exc:  # engine/download failures (offline, missing model) must not be a 500 stack trace
+            log.warning("voice preview failed: %s", exc)
+            raise HTTPException(503, "Could not make a sample (voice download or engine failed, see server log)") from exc
+        return FileResponse(wav, media_type="audio/wav")
 
     @api.get("/voices/{name}/sample.wav")
     def voice_sample(name: str):

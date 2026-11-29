@@ -36,3 +36,18 @@ document.querySelectorAll('.presets .preset').forEach(function(b){
 document.querySelectorAll('input[type=color]').forEach(function(i){
   i.addEventListener('input',function(){var c=i.form&&i.form.querySelector('[name="custom_colors"],[name="custom"]'); if(c) c.checked=true;});
 });
+
+// Play a spoken sample of the chosen voice (Piper voices download on the first play, so it can take a moment).
+(function(){
+  var b=document.getElementById('voice-play'), e=document.getElementById('tts_engine'), v=document.getElementById('voice'), m=document.getElementById('voice-msg');
+  if(!b||!e||!v) return; var a=new Audio();
+  b.addEventListener('click',function(){
+    if(!v.value) return;
+    b.disabled=true; m.textContent='Loading sample (first play of a Piper voice downloads it)...';
+    a.src='/voices/preview?engine='+encodeURIComponent(e.value)+'&voice='+encodeURIComponent(v.value)+'&t='+Date.now();
+    a.oncanplay=function(){m.textContent=''; b.disabled=false; a.play();};
+    a.onerror=function(){m.textContent='No sample available for this voice/engine.'; b.disabled=false;};
+    a.load();
+  });
+  v.addEventListener('change',function(){a.pause();m.textContent='';});
+})();

@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     image_api_key: str = ""
     image_model: str = "stabilityai/sd-turbo"
     image_style: str = "cartoon"  # cartoon | photo. cartoon = AI cartoon images for every scene (no stock photos)
+    image_cartoon_model: str = "songkey/disney-pixar-cartoon-b"  # SD1.5-class cartoon checkpoint; "" = use IMAGE_MODEL for cartoons too
+    image_cartoon_lora: str = "latent-consistency/lcm-lora-sdv1-5"  # LCM-LoRA: good images in 4 steps instead of 20+
+    image_cartoon_steps: int = 4
     image_steps: int = 3  # sd-turbo is made for 1-4 steps; render time per image is roughly proportional
     yt_audio_api_url: str = ""  # set YT_AUDIO_API_URL to enable the YouTube Audio Library search
     piper_voice: str = "en_GB-alan-medium"

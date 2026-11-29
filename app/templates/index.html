@@ -9,7 +9,7 @@
   <label>Duration (s)<input name="duration_s" type="number" value="30" min="10" max="90"></label>
   <label>Language<input name="language" value="en"></label>
   <label>TTS engine<select name="tts_engine" id="tts_engine">{% for e in engines %}<option>{{ e }}</option>{% endfor %}</select></label>
-  <label>Voice<select name="voice" id="voice">{% for v in voices %}<option>{{ v }}</option>{% endfor %}</select><small class="muted">Cloned voices: engine xtts. <a href="/voices">Manage voices</a></small></label>
+  <label>Voice<span style="display:flex;gap:8px;align-items:center"><select name="voice" id="voice">{% for v in voices %}<option>{{ v }}</option>{% endfor %}</select> <button type="button" id="voice-play">&#9654; Play</button></span><small class="muted" id="voice-msg"></small><small class="muted">Cloned voices: engine xtts. <a href="/voices">Manage voices</a></small></label>
   <label>Visuals<select name="visual_source"><option>auto</option><option>stock</option><option>local</option><option>ai</option><option>offline</option></select></label>
   <label>Music track<select name="music_track"><option value="">Generated ambient bed (original)</option>{% for t in tracks %}<option value="{{ t.id }}">{{ t.title }} ({{ t.licence_status }})</option>{% endfor %}</select><small class="muted"><a href="/music">Find royalty-free music</a></small></label>
   <label>Video colours<select name="theme_preset"><option value="">Style default</option>{% for n in presets %}<option value="{{ n }}" {{ 'selected' if n == default_preset }}>{{ n }}</option>{% endfor %}</select></label>
