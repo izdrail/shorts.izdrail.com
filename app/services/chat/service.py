@@ -730,24 +730,44 @@ class ChatService:
         req = self.pl.request(pid)
         plan = self.pl.load_plan(pid)
         scenes = plan.scenes if plan else []
-        total = len(scenes)
-        imgs = sum(1 for s in scenes if s.media and s.media.asset_id and Path(s.media.path).exists())
+        # only these layouts ever carry an image; title and outro cards are not media
+        photo = [s for s in scenes if s.layout in (LayoutType.photo_headline, LayoutType.stat)]
+        total = len(photo)
+        made = [s for s in photo if s.media and s.media.asset_id and Path(s.media.path).exists()]
         if field == "voice":
             return (f'This short is narrated by {req.voice}. Say "list voices" for the options, '
                     'or "preview voice <name>" to hear one.')
         if field == "scenes":
-            return f"This short has {total} scene{'s' if total != 1 else ''}."
+            return f"This short has {len(scenes)} scene{'s' if len(scenes) != 1 else ''}."
         if field == "engine":
-            style = req.image_style or getattr(self.pl.s, "image_style", "") or "the default style"
-            model = getattr(self.pl.s, "image_offline_model", "") or "the default model"
-            return f"Images use {style} with the {model} model."
+            style = req.image_style or getattr(self.pl.s, "image_style", "")
+            if not made:
+                model = getattr(self.pl.s, "image_offline_model", "") or "the default model"
+                sty = style or "the default style"
+                return f"No images yet. Configured default: {sty} style, {model} model."
+            parts: list[str] = []
+            gen = [s for s in made if s.media.source == "ai-generated"]
+            if gen:
+                models = sorted({s.media.creator or "the local model" for s in gen})
+                parts.append(f"{len(gen)} made here with {', '.join(models)}")
+            stock = [s for s in made if s.media.source not in ("", "ai-generated", "offline-placeholder")]
+            if stock:
+                srcs = sorted({s.media.source for s in stock})
+                parts.append(f"{len(stock)} stock from {', '.join(srcs)}")
+            ph = [s for s in made if s.media.source == "offline-placeholder"]
+            if ph:
+                parts.append(f"{len(ph)} placeholder{'s' if len(ph) != 1 else ''}")
+            ans = "Images: " + "; ".join(parts) + "."
+            if style and gen:
+                ans += f" Style: {style}."
+            return ans
         if field == "media":
-            return f"{imgs} of {total} scenes have an image so far."
+            return f"{len(made)} of {total} images are done."
         if field == "progress":
             p = self.db.get_project(pid)
             if p and p["status"] == "done":
                 return "It's done. The video is ready to watch or download."
-            return (self._status_text(pid) + f" Images: {imgs} of {total} scenes.").strip()
+            return (self._status_text(pid) + f" Images: {len(made)} of {total}.").strip()
         return HELP
 
     def _status_text(self, pid: str) -> str:

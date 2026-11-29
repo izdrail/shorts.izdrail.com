@@ -791,6 +791,39 @@ def test_project_info_answers_from_state(env):
     assert ctx.db.actions(pid, ("queued",)) == []
 
 
+def test_project_info_engine_reports_actual_provenance(env):
+    from app.schemas.models import LayoutType
+    ctx, c, *_ = env
+    pid = start(env)
+    plan = ctx.pipeline.load_plan(pid)
+    made = [s for s in plan.scenes if s.layout in (LayoutType.photo_headline, LayoutType.stat)
+            and s.media and s.media.creator]
+    assert made, "test env should have generated images with a recorded creator"
+    recorded = made[0].media.creator
+    # the global default changing after generation must not rewrite history
+    ctx.pipeline.s.image_model = "some-new-default"
+    ctx.pipeline.s.image_offline_model = "some-new-default"
+    st = say(env, pid, "what engine makes the images?")
+    ans = st["messages"][-1]["text"]
+    assert recorded in ans and "some-new-default" not in ans and "made here" in ans
+    # with nothing generated yet, the answer is labelled as the configured default
+    for s in made:
+        Path(s.media.path).unlink()
+    st = say(env, pid, "what engine makes the images?")
+    assert "Configured default" in st["messages"][-1]["text"]
+
+
+def test_project_info_media_counts_only_image_scenes(env):
+    from app.schemas.models import LayoutType
+    ctx, c, *_ = env
+    pid = start(env)
+    plan = ctx.pipeline.load_plan(pid)
+    photo = [s for s in plan.scenes if s.layout in (LayoutType.photo_headline, LayoutType.stat)]
+    assert len(plan.scenes) > len(photo)  # title/outro cards must not enter the count
+    st = say(env, pid, "how many images so far?")
+    assert st["messages"][-1]["text"] == f"{len(photo)} of {len(photo)} images are done."
+
+
 def test_sfx_and_colours_change_the_request_and_rerender(env):
     ctx, c, *_ = env
     pid = start(env)
