@@ -63,12 +63,18 @@
   function progressCard(j, scenes) {
     var c = el('div', 'card');
     var running = j.status === 'running' || j.status === 'queued';
-    c.appendChild(el('div', '', j.status === 'failed' ? 'Failed at ' + j.stage : running ? 'Working: ' + j.stage + ' (' + Math.round(j.progress * 100) + '%)' + (j.attempt > 1 ? ' - attempt ' + j.attempt : '') : 'Finished'));
+    var head = el('div', '', j.status === 'failed' ? 'Failed at ' + j.stage : running ? 'Working: ' + j.stage + ' (' + Math.round(j.progress * 100) + '%)' + (j.attempt > 1 ? ' - attempt ' + j.attempt : '') : 'Finished');
+    c.appendChild(head);
+    if (j.status === 'failed') {
+      var rb = el('button', 'chip', 'Retry'); rb.type = 'button'; rb.onclick = function () { say('retry'); }; head.appendChild(rb);
+    }
     var bar = el('div', 'bar'), i = el('i'); i.style.width = Math.round(j.progress * 100) + '%'; bar.appendChild(i); c.appendChild(bar);
     var ul = el('ul', 'steps'); j.stages.forEach(function (s) { ul.appendChild(el('li', s.state, s.name)); }); c.appendChild(ul);
     var strip = el('div', 'strip');
     scenes.filter(function (s) { return s.needs_image; }).forEach(function (s) {
       var f = el('figure');
+      f.title = 'Click to replace this image';
+      f.onclick = function () { box.value = 'replace the image in scene ' + s.index + ' with '; box.focus(); };
       if (s.image_url) { var im = el('img', 'im'); im.loading = 'lazy'; im.src = s.image_url; im.alt = 'Scene ' + s.index; f.appendChild(im); }
       else f.appendChild(el('div', 'im wait', 'waiting'));
       f.appendChild(el('figcaption', '', 'Scene ' + s.index)); strip.appendChild(f);
