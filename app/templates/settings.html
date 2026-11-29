@@ -22,6 +22,16 @@
 <label>CPU threads<input type="number" name="image_offline_threads" min="1" max="64" value="{{ off_cfg.image_offline_threads }}"></label>
 <label>Politeness (nice 0-19)<input type="number" name="image_offline_nice" min="0" max="19" value="{{ off_cfg.image_offline_nice }}"></label>
 <button class="primary">Save image settings</button></form>
+<h3 id="prompts">Image prompt and transitions</h3>
+<p class="muted">Every generated image prompt is built from the scene's own subject text plus these. Fields: <code>{prompt}</code> (the scene subject, required), <code>{style}</code> (the style text below, photo or cartoon depending on the image style), <code>{narration}</code> (the scene's spoken text). Applies to the offline generator and the other image backends.</p>
+<form method="post" action="/settings/prompts" class="grid">
+<label class="wide">Prompt template<input name="image_prompt_template" value="{{ prompt_cfg.image_prompt_template }}"></label>
+<label class="wide">Photo style text<textarea name="image_style_photo" rows="2">{{ prompt_cfg.image_style_photo }}</textarea></label>
+<label class="wide">Cartoon style text<textarea name="image_style_cartoon" rows="2">{{ prompt_cfg.image_style_cartoon }}</textarea></label>
+<label class="wide">Negative prompt (used by models that support guidance; SDXS and sd-turbo run without it)<textarea name="image_negative" rows="2">{{ prompt_cfg.image_negative }}</textarea></label>
+<label>Default scene transition<select name="default_transition">{% for k, v in transitions.items() %}<option value="{{ k }}" {{ 'selected' if k == prompt_cfg.default_transition }}>{{ v }}</option>{% endfor %}</select></label>
+<button class="primary">Save prompt and transition</button></form>
+<form method="post" action="/settings/prompts/reset" class="inline"><button>Reset to defaults</button></form>
 <h3>Configuration</h3><table><tr><th>Key</th><th>Value</th></tr>
 {% for k, v in s.items() %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}</table>
 <p class="muted">API keys are read from environment variables only (PEXELS_API_KEY, PIXABAY_API_KEY, OPENAI_API_KEY). They are never stored or shown.</p></section>

@@ -1,7 +1,26 @@
 {% if has_transition %}
+{% if tr == "gold_edge_slide" %}
 tl.fromTo("#{{ sid }}-scene", { clipPath: "inset(0px 0px 0px {{ c.width }}px)" }, { clipPath: "inset(0px 0px 0px 0px)", duration: {{ T }}, ease: "{{ m.scene_transition.ease }}" }, 0);
 tl.fromTo("#{{ sid }}-edge", { x: {{ c.width }}, opacity: 1 }, { x: -{{ m.scene_transition.edge_px }}, opacity: 1, duration: {{ T }}, ease: "{{ m.scene_transition.ease }}" }, 0);
 tl.to("#{{ sid }}-edge", { opacity: 0, duration: 0.05 }, {{ T }});
+{% else %}
+tl.set("#{{ sid }}-edge", { opacity: 0 }, 0);
+{% if tr == "fade" %}
+tl.fromTo("#{{ sid }}-scene", { opacity: 0 }, { opacity: 1, duration: {{ T }}, ease: "power1.inOut" }, 0);
+{% elif tr == "slide_left" %}
+tl.fromTo("#{{ sid }}-scene", { clipPath: "inset(0px 0px 0px {{ c.width }}px)" }, { clipPath: "inset(0px 0px 0px 0px)", duration: {{ T }}, ease: "{{ m.scene_transition.ease }}" }, 0);
+{% elif tr == "slide_right" %}
+tl.fromTo("#{{ sid }}-scene", { clipPath: "inset(0px {{ c.width }}px 0px 0px)" }, { clipPath: "inset(0px 0px 0px 0px)", duration: {{ T }}, ease: "{{ m.scene_transition.ease }}" }, 0);
+{% elif tr == "wipe_up" %}
+tl.fromTo("#{{ sid }}-scene", { clipPath: "inset({{ c.height }}px 0px 0px 0px)" }, { clipPath: "inset(0px 0px 0px 0px)", duration: {{ T }}, ease: "{{ m.scene_transition.ease }}" }, 0);
+{% elif tr == "wipe_down" %}
+tl.fromTo("#{{ sid }}-scene", { clipPath: "inset(0px 0px {{ c.height }}px 0px)" }, { clipPath: "inset(0px 0px 0px 0px)", duration: {{ T }}, ease: "{{ m.scene_transition.ease }}" }, 0);
+{% elif tr == "circle" %}
+tl.fromTo("#{{ sid }}-scene", { clipPath: "circle(0px at 50% 50%)" }, { clipPath: "circle({{ c.height }}px at 50% 50%)", duration: {{ T }}, ease: "power2.out" }, 0);
+{% elif tr == "zoom_in" %}
+tl.fromTo("#{{ sid }}-scene", { opacity: 0, scale: 1.18, transformOrigin: "50% 50%" }, { opacity: 1, scale: 1, duration: {{ T }}, ease: "power2.out" }, 0);
+{% endif %}
+{% endif %}
 {% else %}
 tl.fromTo("#{{ sid }}-scene", { opacity: 0 }, { opacity: 1, duration: 0.4, ease: "power2.out" }, 0);
 {% endif %}

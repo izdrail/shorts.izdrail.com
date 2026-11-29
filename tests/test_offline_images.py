@@ -177,3 +177,39 @@ def test_music_rebases_old_path_and_missing_raises(settings):
     (lib.dir / (tid + ".mp3")).unlink()
     with pytest.raises(MusicError, match="missing"):
         lib.get(tid)
+
+
+
+def test_prompt_template_and_style_come_from_settings(settings):
+    from app.services.media.imagegen import build_prompt, check_template
+    s = settings.model_copy(update={"image_prompt_template": "{style} of {prompt} ({narration})", "image_style_photo": "film still"})
+    assert build_prompt("a red boat", "photo", s, "boats at dawn") == "film still of a red boat (boats at dawn)"
+    assert build_prompt("a red boat", "photo") .startswith("a red boat, editorial photo")        # built-in default without Settings
+    assert "must contain" in check_template("no field here") and "unknown field" in check_template("{prompt} {nope}")
+    bad = settings.model_copy(update={"image_prompt_template": "{nope}"})
+    assert build_prompt("x", "photo", bad).startswith("x, ")                                      # bad template falls back, never breaks a render
+
+
+def test_settings_save_prompts_and_transition(client):
+    r = client.post("/settings/prompts", data={"image_prompt_template": "{prompt}, moody, {style}", "image_style_photo": "35mm",
+                    "image_style_cartoon": "toon", "image_negative": "blur", "default_transition": "circle"}, follow_redirects=False)
+    assert r.status_code == 303
+    page = client.get("/settings").text
+    assert "{prompt}, moody, {style}" in page and 'value="circle" selected' in page
+    assert client.post("/settings/prompts", data={"image_prompt_template": "nothing", "default_transition": "circle"}).status_code == 422
+    assert client.post("/settings/prompts", data={"image_prompt_template": "{prompt}", "default_transition": "bogus"}).status_code == 422
+    client.post("/settings/prompts/reset")
+    assert 'value="circle" selected' in client.get("/settings").text
+
+
+def test_every_transition_renders_in_the_composition(tmp_path):
+    import jinja2
+    from app.services.hyperframes.builder import TRANSITIONS
+    env = jinja2.Environment(loader=jinja2.FileSystemLoader("hyperframes/components"))
+    t = env.get_template("transition.js.j2")
+    ctxv = {"sid": "s02", "T": 0.45, "c": type("C", (), {"width": 1080, "height": 1920})(),
+            "m": type("M", (), {"scene_transition": {"ease": "power3.inOut", "edge_px": 5}})()}
+    outs = {k: t.render(has_transition=k != "none", tr=k, **ctxv) for k in TRANSITIONS}
+    assert "edge" in outs["gold_edge_slide"] and "opacity: 0 }, 0)" in outs["fade"]
+    assert len({v for k, v in outs.items() if k != "none"}) == len(TRANSITIONS) - 1          # all effects differ
+    assert "circle(" in outs["circle"] and "scale: 1.18" in outs["zoom_in"] and "inset(1920px" in outs["wipe_up"]

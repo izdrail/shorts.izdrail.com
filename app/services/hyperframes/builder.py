@@ -56,8 +56,14 @@ def emphasize(headline: str, words: list[str]) -> Markup:
     return Markup(esc)
 
 
+TRANSITIONS = {"gold_edge_slide": "Gold edge slide (reference look)", "fade": "Cross-fade", "slide_left": "Slide in from the right",
+               "slide_right": "Slide in from the left", "wipe_up": "Wipe up", "wipe_down": "Wipe down",
+               "circle": "Circle reveal", "zoom_in": "Zoom in", "none": "None (quick fade)"}
+
+
 class HyperframesBuilder:
-    def __init__(self, style: StyleProfile, hf_templates: Path | None = None, hf_version: str = "0.9.100"):
+    def __init__(self, style: StyleProfile, hf_templates: Path | None = None, hf_version: str = "0.9.100", default_transition: str = "gold_edge_slide"):
+        self.default_transition = default_transition if default_transition in TRANSITIONS else "gold_edge_slide"
         self.style = style
         self.hf_version = hf_version
         root = hf_templates or HF_DIR
@@ -69,6 +75,10 @@ class HyperframesBuilder:
     def ctx(self) -> dict:
         s = self.style
         return {"c": s.canvas, "p": s.palette, "t": s.typography, "m": s.motion, "S": s}
+
+    def _tr(self, sc) -> str:
+        t = self.default_transition if sc.transition == "auto" else sc.transition
+        return t if t in TRANSITIONS else "gold_edge_slide"
 
     def build(self, project_dir: Path, plan: ScenePlan, script: Script, *, voice_wav: Path, cache_dir: Path,
               music: bool = True, sfx: bool = True, captions: bool = False, series: str = "Weekly Brief",
@@ -92,11 +102,12 @@ class HyperframesBuilder:
         if palette:
             base["p"] = palette
         for i, sc in enumerate(plan.scenes):
-            has_tr = i > 0 and sc.transition != "none"
-            nxt_tr = i + 1 < n and plan.scenes[i + 1].transition != "none"
+            tr = self._tr(sc)
+            has_tr = i > 0 and tr != "none"
+            nxt_tr = i + 1 < n and self._tr(plan.scenes[i + 1]) != "none"
             dur = round(sc.duration + (T if nxt_tr else 0.0), 3)
             speech0 = (sc.words[0].start - sc.start) if sc.words else (0.3 if i else 0.0)
-            extra = {"sid": sc.id, "dur": dur, "has_transition": has_tr, "T": T, "t0": T if has_tr else 0.0,
+            extra = {"sid": sc.id, "dur": dur, "has_transition": has_tr, "tr": tr, "T": T, "t0": T if has_tr else 0.0,
                      "stagger": sc.animation.stagger_s}
             if sc.layout in (LayoutType.photo_headline, LayoutType.stat):
                 tpl = "scene_photo.html.j2"

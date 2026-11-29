@@ -157,10 +157,13 @@ class OfflineImagesBackend:
 
     def command(self, prompt: str, width: int, height: int, seed: int) -> list[str]:
         import sys
+        neg = (getattr(self.s, "image_negative", "") or "").strip()
         cmd = [getattr(self.s, "image_offline_python", "") or sys.executable, "-m", "offline_images.cli", "generate", prompt, "-m", self.model, "--seed", str(seed),
                "--size", f"{width}x{height}", "--mode", "cpu"]
         if self.steps:
             cmd += ["--steps", str(self.steps)]
+        if neg:
+            cmd += ["-n", neg]   # models run at guidance 0 ignore it; it matters if a model with guidance is added
         return cmd
 
     def generate(self, prompt, width, height, seed):
@@ -246,9 +249,36 @@ STYLES = {
 }
 
 
-def build_prompt(text: str, style: str = "photo") -> str:
+TEMPLATE_FIELDS = {"prompt", "style", "narration"}
+
+
+def check_template(tpl: str) -> str:
+    """Return an error text when the template cannot be used (must contain {prompt}; only {prompt} {style} {narration} allowed)."""
+    import string
+    try:
+        fields = list(string.Formatter().parse(tpl))
+        if len(tpl) > 2000 or any(spec or conv for _, _, spec, conv in fields):
+            return "template formatting options are not supported"
+        names = {f for _, f, _, _ in fields if f is not None}
+    except ValueError as exc:
+        return f"bad template: {exc}"
+    if "prompt" not in names:
+        return "the template must contain {prompt}"
+    bad = names - TEMPLATE_FIELDS
+    return f"unknown field {{{sorted(bad)[0]}}}; allowed: {{prompt}} {{style}} {{narration}}" if bad else ""
+
+
+def build_prompt(text: str, style: str = "photo", settings=None, narration: str = "") -> str:
+    """Final image prompt. With Settings, the editable template and style texts apply; without them the built-in defaults."""
     t = " ".join(text.split())[:240]
-    return f"{t}, {STYLES.get(style, STYLES['photo'])}"
+    st = STYLES.get(style, STYLES["photo"])
+    tpl = "{prompt}, {style}"
+    if settings is not None:
+        st = getattr(settings, "image_style_cartoon" if style == "cartoon" else "image_style_photo", st) or st
+        tpl = getattr(settings, "image_prompt_template", tpl) or tpl
+        if check_template(tpl):
+            tpl = "{prompt}, {style}"
+    return " ".join(tpl.format(prompt=t, style=st, narration=" ".join(narration.split())[:200]).split())
 
 
 class ImageGenerator:
@@ -281,7 +311,7 @@ class ImageGenerator:
 
     def generate(self, prompt: str, *, scene_text: str = "", size: tuple[int, int] = (1080, 1114), seed: int | None = None,
                  variation: int = 0, model: str = "") -> dict:
-        prompt = build_prompt(prompt, getattr(self.s, "image_style", "photo"))
+        prompt = build_prompt(prompt, getattr(self.s, "image_style", "photo"), self.s, scene_text)
         if not prompt.strip():
             raise ImageGenError("empty prompt")
         seed = seed if seed is not None else int(hashlib.sha256(f"{prompt}|{variation}".encode()).hexdigest()[:8], 16)

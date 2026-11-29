@@ -146,7 +146,7 @@ class Pipeline:
 
     # ---------- storyboard edits (only the affected parts are rebuilt) ----------
     def edit_scene(self, pid: str, scene_id: str, *, narration: str | None = None, headline: str | None = None,
-                   search_query: str | None = None, kicker: str | None = None) -> ScenePlan:
+                   search_query: str | None = None, kicker: str | None = None, transition: str | None = None) -> ScenePlan:
         plan = self.load_plan(pid)
         sc = next(s for s in plan.scenes if s.id == scene_id)
         req = self.request(pid)
@@ -157,6 +157,11 @@ class Pipeline:
             sc.headline = headline.strip()
         if kicker is not None:
             sc.kicker = kicker.strip()
+        if transition:
+            from app.services.hyperframes.builder import TRANSITIONS
+            if transition != "auto" and transition not in TRANSITIONS:
+                raise ValueError("unknown transition")
+            sc.transition = transition
         if search_query is not None and search_query.strip() != sc.search_query:
             sc.search_query = search_query.strip()
             sc.media = None
@@ -211,7 +216,7 @@ class Pipeline:
         missing = [s.id for s in plan.scenes if s.layout in (LayoutType.photo_headline, LayoutType.stat) and not s.media]
         if missing:
             raise ValueError(f"scenes without media: {', '.join(missing)}")
-        b = HyperframesBuilder(style, hf_version=self.s.hyperframes_version)
+        b = HyperframesBuilder(style, hf_version=self.s.hyperframes_version, default_transition=self.s.default_transition)
         palette = resolve_video_palette(style.palette, req.theme_preset, req.palette)
         music_file = None
         if req.music and req.music_track:

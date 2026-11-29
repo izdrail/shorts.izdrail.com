@@ -133,7 +133,7 @@ class Scene(BaseModel):
     media: MediaChoice | None = None
     emphasis_words: list[str] = []
     animation: Animation = Animation()
-    transition: str = "gold_edge_slide"
+    transition: str = "auto"  # "auto" = the default transition chosen in Settings; or one of app.services.hyperframes.builder.TRANSITIONS
     sfx: str = ""
     words: list[WordTiming] = []
     stat_value: str = ""

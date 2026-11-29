@@ -21,6 +21,11 @@ class Settings(BaseSettings):
     image_api_url: str = ""  # e.g. https://videos.izdrail.com/api/image
     image_api_key: str = ""
     image_model: str = "stabilityai/sd-turbo"
+    image_prompt_template: str = "{prompt}, {style}"  # how the final image prompt is built; {prompt}=scene subject, {style}=style text, {narration}=scene text
+    image_style_photo: str = "editorial photo, natural light, high detail, no text, no logos"
+    image_style_cartoon: str = "cartoon illustration, flat vibrant colors, bold clean outlines, simple shapes, children's book style, no text, no logos"
+    image_negative: str = "text, watermark, logo, caption, deformed, blurry, low quality, collage, grid, multiple panels, split screen, tiled, mosaic"
+    default_transition: str = "circle"  # between scenes: see TRANSITIONS in app/services/hyperframes/builder.py
     image_offline_enabled: bool = True  # offline-images (SDXS / sd-turbo, CPU, offline) is the first image source once a model is installed
     image_offline_model: str = "sdxs-512-0.9"  # sdxs-512-0.9 (about 5 s per image) | sd-turbo (about 23 s per image)
     image_offline_steps: int = 0  # 0 = the model's default (SDXS is fixed at 1)

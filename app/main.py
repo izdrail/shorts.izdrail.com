@@ -15,6 +15,7 @@ from app.context import App, build_app
 from app.schemas.models import GenerationRequest, Script, VisualSource
 from app.services.media.safety import UnsafeInput, safe_join
 from app.services.audio.library import MusicError
+from app.services.hyperframes.builder import TRANSITIONS as TRANSITIONS_MAP
 from app.services.media.imagegen import ImageGenError, OFFLINE_MODELS, offline_models_status
 from app.services.script.generator import script_from_text
 from app.services.theme import PRESETS, UI_KEYS, VIDEO_KEYS, theme_css, ui_theme, valid_hex
@@ -142,7 +143,7 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
             "final": (d / "final.mp4").exists(), "report": (d / "report.md").exists(),
             "scene_history": scene_image_history(pid, ctx.pipeline.load_plan(pid)),
             "history": ctx.db.history(pid)[:15], "assets": ctx.pipeline.lib.all()[:60],
-            "req": ctx.pipeline.request(pid)})
+            "req": ctx.pipeline.request(pid), "transitions": TRANSITIONS_MAP})
 
     @api.get("/api/projects/{pid}")
     def project_api(pid: str):
@@ -165,12 +166,15 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
 
     @api.post("/projects/{pid}/scenes/{sid}")
     def edit_scene(pid: str, sid: str, narration: str = Form(None), headline: str = Form(None),
-                   search_query: str = Form(None), kicker: str = Form(None)):
+                   search_query: str = Form(None), kicker: str = Form(None), transition: str = Form(None)):
         project_or_404(pid)
         try:
-            ctx.pipeline.edit_scene(pid, sid, narration=narration, headline=headline, search_query=search_query, kicker=kicker)
+            ctx.pipeline.edit_scene(pid, sid, narration=narration, headline=headline, search_query=search_query, kicker=kicker,
+                                    transition=transition)
         except StopIteration:
             raise HTTPException(404, "unknown scene")
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
         return RedirectResponse(f"/projects/{pid}#{sid}", 303)
 
     @api.post("/projects/{pid}/scenes/{sid}/asset")
@@ -450,10 +454,38 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
                 "videos_repo_path": s.videos_repo_path or "(unset)"}
         from app.services.gpu import gpu_report
         return tpl.TemplateResponse(request, "settings.html", {"s": view, "saved": ctx.db.get_settings(), "gpu": gpu_report(),
-                                                               "image_status": ctx.pipeline.imagegen.status(),
+                                                               "image_status": ctx.pipeline.imagegen.status(), "transitions": TRANSITIONS_MAP,
+                                                               "prompt_cfg": {k: getattr(s, k) for k in ("image_prompt_template", "image_style_photo", "image_style_cartoon", "image_negative", "default_transition")},
                                                                "offline_models": offline_models_status(ctx.settings),
                                                                "off_cfg": {k: getattr(s, k) for k in ("image_offline_enabled", "image_offline_model",
                                                                           "image_offline_steps", "image_offline_threads", "image_offline_nice")}})
+
+    @api.post("/settings/prompts")
+    def save_prompts(image_prompt_template: str = Form("{prompt}, {style}"), image_style_photo: str = Form(""),
+                     image_style_cartoon: str = Form(""), image_negative: str = Form(""), default_transition: str = Form("gold_edge_slide")):
+        from app.services.hyperframes.builder import TRANSITIONS
+        from app.services.media.imagegen import check_template
+        err = check_template(image_prompt_template.strip())
+        if err:
+            raise HTTPException(422, err)
+        if default_transition not in TRANSITIONS:
+            raise HTTPException(422, "unknown transition")
+        vals = {"image_prompt_template": image_prompt_template.strip(), "image_style_photo": image_style_photo.strip()[:400],
+                "image_style_cartoon": image_style_cartoon.strip()[:400], "image_negative": image_negative.strip()[:400],
+                "default_transition": default_transition}
+        for k, v in vals.items():
+            ctx.db.set_setting(k, v)
+            object.__setattr__(ctx.settings, k, v)
+        return RedirectResponse("/settings#prompts", 303)
+
+    @api.post("/settings/prompts/reset")
+    def reset_prompts():
+        from app.config import Settings
+        d = Settings()
+        for k in ("image_prompt_template", "image_style_photo", "image_style_cartoon", "image_negative", "default_transition"):
+            ctx.db.set_setting(k, getattr(d, k))
+            object.__setattr__(ctx.settings, k, getattr(d, k))
+        return RedirectResponse("/settings#prompts", 303)
 
     @api.post("/settings/images")
     def save_image_settings(image_offline_enabled: str = Form(""), image_offline_model: str = Form("sdxs-512-0.9"),

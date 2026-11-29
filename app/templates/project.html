@@ -38,6 +38,7 @@
   <label>Narration<textarea name="narration" rows="2">{{ s.narration }}</textarea></label>
   <label>Headline<input name="headline" value="{{ s.headline }}"></label>
   {% if s.layout.value in ('photo_headline','stat') %}<label>Visual search<input name="search_query" value="{{ s.search_query }}"></label>{% endif %}
+  <label>Transition into this scene<select name="transition"><option value="auto" {{ 'selected' if s.transition == 'auto' }}>Default (from Settings)</option>{% for k, v in transitions.items() %}<option value="{{ k }}" {{ 'selected' if s.transition == k }}>{{ v }}</option>{% endfor %}</select></label>
   <button>Save scene</button></form>
  {% if scene_history.get(s.id) %}<div class="prev"><small class="muted">Earlier images for this scene:</small>
   {% for aid in scene_history[s.id] %}<form method="post" action="/projects/{{ p.id }}/scenes/{{ s.id }}/asset" class="inline"><input type="hidden" name="asset_id" value="{{ aid }}"><button class="thumbbtn" title="Use this image again"><img src="/media/{{ aid }}" alt="earlier image"></button></form>{% endfor %}</div>{% endif %}
