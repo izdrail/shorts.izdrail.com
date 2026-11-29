@@ -140,6 +140,7 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
             "p": p, "job": job, "jobs": jobs, "stages": stage_state(job),
             "script": ctx.pipeline.load_script(pid), "plan": ctx.pipeline.load_plan(pid),
             "final": (d / "final.mp4").exists(), "report": (d / "report.md").exists(),
+            "scene_history": scene_image_history(pid, ctx.pipeline.load_plan(pid)),
             "history": ctx.db.history(pid)[:15], "assets": ctx.pipeline.lib.all()[:60],
             "req": ctx.pipeline.request(pid)})
 
@@ -227,6 +228,31 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
             raise HTTPException(409, "job is running: stop it first")
         return RedirectResponse(back(next, "/queue"), 303)
 
+    def queue_eta(j: dict) -> int | None:
+        """Seconds left for a running job, from its own progress so far (None until it is 5% in, or when not running)."""
+        if j["status"] != "running" or j["progress"] < 0.05 or j["progress"] >= 1:
+            return None
+        elapsed = max(0.0, _t.time() - (j.get("created_at") or _t.time()))
+        return int(elapsed * (1 - j["progress"]) / j["progress"])
+
+    def scene_image_history(pid: str, plan) -> dict:
+        """Earlier images of each scene (newest first, without the one in use), from the project history: generated or swapped in."""
+        seen: dict[str, list[str]] = {}
+        for h in ctx.db.history(pid):   # newest first
+            if h.get("event") not in ("image_generated", "asset_replaced"):
+                continue
+            sid, _, rest = (h.get("detail") or "").partition("=")
+            aid = rest.split(" ")[0]
+            if aid and aid not in seen.setdefault(sid, []):
+                seen[sid].append(aid)
+        out = {}
+        for sc in (plan.scenes if plan else []):
+            cur = sc.media.asset_id if sc.media else ""
+            ids = [a for a in seen.get(sc.id, []) if a != cur and ctx.pipeline.lib.get(a)][:6]
+            if ids:
+                out[sc.id] = ids
+        return out
+
     def queue_rows() -> list[dict]:
         titles = {p["id"]: p["title"] for p in ctx.db.list_projects(1000)}
         rows = ctx.db.list_jobs(None, 300)
@@ -234,6 +260,7 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
             j["project_title"] = titles.get(j["project_id"], "(deleted project)")
             j["stopping"] = j["status"] == "running" and bool(j["cancel"])
             j["log"] = ""  # the list never needs the log
+            j["eta_s"] = queue_eta(j)
         order = {"running": 0, "queued": 1}
         return sorted(rows, key=lambda j: (order.get(j["status"], 2), -j["created_at"]))
 

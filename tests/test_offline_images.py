@@ -147,3 +147,20 @@ def test_duplicate_keeps_settings_and_script_text(client):
     assert client.post("/projects/nope/duplicate").status_code == 404
     home = client.get("/").text
     assert 'id="vfilter"' in home and 'data-status="' in home
+
+
+def test_queue_shows_time_left_for_running_jobs(client):
+    import time
+    from app.config import get_settings
+    from app.database.db import Database
+    st = get_settings()
+    db = Database(st.db_path)
+    d = st.projects_dir / "eta"
+    (d / "tmp").mkdir(parents=True)
+    pid = db.create_project("ETA", {"topic": "x"}, str(d), "eta")
+    jid = db.create_job(pid, "prepare", {})
+    db.update_job(jid, status="running", progress=0.5, created_at=time.time() - 120)
+    page = client.get("/queue").text
+    assert "<th>Left</th>" in page and "about 2 min" in page
+    db.update_job(jid, progress=0.02)
+    assert "about" not in client.get("/queue").text.split("<tbody>")[1]          # too early to guess

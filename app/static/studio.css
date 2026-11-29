@@ -47,3 +47,4 @@ form.clear{margin-top:12px}
 
 .chips{display:flex;gap:8px;flex-wrap:wrap}a.btn.on{background:var(--gold);color:var(--ongold);border-color:var(--gold)}
 .chips button.on{background:var(--gold);color:var(--ongold);border-color:var(--gold)}
+.prev{display:flex;gap:6px;align-items:center;flex-wrap:wrap}button.thumbbtn{padding:2px;border-radius:6px}button.thumbbtn img{width:44px;height:78px;object-fit:cover;border-radius:4px;display:block}
