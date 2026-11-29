@@ -56,6 +56,31 @@ def test_no_default_cta_injected_for_approved_script(style):
     assert plan_scenes(s3, style).scenes[-1].layout.value == "outro"
 
 
+def test_generated_script_fits_requested_duration(style):
+    # regression: 'a 20 second short about X' stored duration_s=20 but the LLM wrote a 38s plan (#5)
+    import json as _json
+    from app.services.script.generator import ScriptService
+    long_beat = " ".join(["water"] * 18) + "."  # ~8.7s per beat at 124wpm
+    payload = _json.dumps({"title": "Sea light", "hook": "Why is the sea blue?",
+                           "sections": [{"text": long_beat} for _ in range(8)],
+                           "cta": "Subscribe for more.", "description": "", "hashtags": []})
+    class LLM:
+        def complete(self, p, json_mode=False): return payload
+    req = GenerationRequest(topic="why the sea is blue", duration_s=20)
+    sc = ScriptService(LLM()).generate(req)
+    plan = plan_scenes(sc, style)
+    assert 0 < plan.duration <= 20 * 1.25, plan.duration  # fit pass + planner pacing overhead
+    assert sc.hook == "Why is the sea blue?"  # the hook is never trimmed
+    # a script that already fits keeps every beat
+    short = _json.dumps({"title": "Sea light", "hook": "Why is the sea blue?",
+                         "sections": [{"text": "Water absorbs red light."}], "cta": "",
+                         "description": "", "hashtags": []})
+    class LLM2:
+        def complete(self, p, json_mode=False): return short
+    sc2 = ScriptService(LLM2()).generate(req)
+    assert len(sc2.sections) == 1
+
+
 def test_captions(style):
     w = proportional("alpha beta gamma delta epsilon", 0, 2.5)
     assert len(w) == 5 and w[0].start == 0 and abs(w[-1].end - 2.5) < 1e-6

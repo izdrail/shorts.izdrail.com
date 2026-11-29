@@ -90,6 +90,27 @@ def review_script(script: Script) -> list[str]:
     return notes
 
 
+def fit_script_to_duration(sc: Script, duration_s: float, wpm: float = 124.0) -> Script:
+    """Trim trailing beats (never the hook) until the spoken script fits the requested length.
+    Approved (pasted) scripts are verbatim and never touched. The LLM gets a word budget but does not
+    always respect it; this pass makes duration_s binding."""
+    if sc.approved:
+        return sc
+
+    def est(lines: list[str]) -> float:
+        return sum(len(ln.split()) for ln in lines) / wpm * 60 + 0.35 * len(lines)
+
+    sections = list(sc.sections)
+    while len(sections) > 1:
+        lines = [sc.hook, *[b.text for b in sections]] + ([sc.cta] if sc.cta else [])
+        if est(lines) <= duration_s * 1.1:
+            break
+        sections.pop()
+    if len(sections) == len(sc.sections):
+        return sc
+    return sc.model_copy(update={"sections": sections})
+
+
 class ScriptService:
     def __init__(self, llm: LLMProvider | None):
         self.llm = llm
@@ -100,7 +121,7 @@ class ScriptService:
             sc.review_notes = review_script(sc)
             return sc
         if req.offline or self.llm is None or "(demo)" in req.topic.lower():
-            return self._offline(req)
+            return fit_script_to_duration(self._offline(req), req.duration_s)
         words = int(req.duration_s * 124 / 60)
         prompt = PROMPT.format(dur=req.duration_s, words=words, topic=req.topic or "the article below",
                                source=f"Source text:\n{source_text[:4000]}" if source_text else "")
@@ -114,7 +135,7 @@ class ScriptService:
         sc.review_notes = review_script(sc)
         if sc.review_notes and not sc.approved:
             sc = self._llm_fix(sc)
-        return sc
+        return fit_script_to_duration(sc, req.duration_s)
 
     def _llm_fix(self, sc: Script) -> Script:
         try:
