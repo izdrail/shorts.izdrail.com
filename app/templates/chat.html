@@ -1,18 +1,15 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shorts Studio</title>
-<link rel="stylesheet" href="/static/chat.css">
-<script>(function(){var t=localStorage.getItem('theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');document.documentElement.dataset.theme=t;})();</script>
+<link rel="stylesheet" href="/static/studio.css"><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/static/chat.css">
 </head>
 <body data-pid="{{ pid }}">
+{% set cur = request.url.path %}{% include "_header.html" %}
 <div class="app">
   <aside id="side" aria-label="Projects">
-    <div class="side-top"><a class="brand" href="/">Shorts Studio</a>
+    <div class="side-top"><b>Your Shorts</b>
       <button id="new" class="ghost" type="button" title="New Short">+ New</button></div>
     <nav id="plist" class="plist"></nav>
-    <div class="side-foot"><a href="/classic">Advanced</a><a href="/settings">Settings</a><a href="/queue">Queue</a>
-      <button id="theme" class="ghost" type="button" aria-label="Toggle dark or light theme">Theme</button>
-      <form method="post" action="/logout"><button class="ghost" type="submit">Sign out</button></form></div>
   </aside>
   <section class="main">
     <header class="top">

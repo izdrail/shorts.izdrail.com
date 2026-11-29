@@ -105,6 +105,28 @@ def fetch_cartoon_model(settings: Settings, min_free_gb: float = 6.0) -> dict:
 
 
 OFFLINE_MODELS = ("sdxs-512-0.9", "sd-turbo")
+# Valid inference-step range per offline model (min, max). SDXS is a one-step model: any other value is rejected by the backend.
+_STEP_FALLBACK = {"sdxs-512-0.9": (1, 1), "sd-turbo": (1, 4)}
+
+
+def offline_step_range(model: str) -> tuple[int, int]:
+    try:
+        from offline_images.registry import ModelRegistry
+        for spec in ModelRegistry().all():
+            if spec.id == model:
+                return int(spec.steps_min), int(spec.steps_max)
+    except Exception:
+        pass
+    return _STEP_FALLBACK.get(model, (1, 1))
+
+
+def clamp_offline_steps(model: str, steps: int) -> int:
+    """0 means the model default and is kept. Any other value is forced into the model's valid range (saved bad values included)."""
+    steps = int(steps or 0)
+    if steps <= 0:
+        return 0
+    lo, hi = offline_step_range(model)
+    return max(lo, min(hi, steps))
 
 
 def offline_home(settings: Settings) -> Path:
@@ -160,8 +182,9 @@ class OfflineImagesBackend:
         neg = (getattr(self.s, "image_negative", "") or "").strip()
         cmd = [getattr(self.s, "image_offline_python", "") or sys.executable, "-m", "offline_images.cli", "generate", prompt, "-m", self.model, "--seed", str(seed),
                "--size", f"{width}x{height}", "--mode", "cpu"]
-        if self.steps:
-            cmd += ["--steps", str(self.steps)]
+        steps = clamp_offline_steps(self.model, self.steps)
+        if steps:
+            cmd += ["--steps", str(steps)]
         if neg:
             cmd += ["-n", neg]   # models run at guidance 0 ignore it; it matters if a model with guidance is added
         return cmd
@@ -246,7 +269,25 @@ class LocalBackend:
 STYLES = {
     "cartoon": "cartoon illustration, flat vibrant colors, bold clean outlines, simple shapes, children's book style, no text, no logos",
     "photo": "editorial photo, natural light, high detail, no text, no logos",
+    "photorealistic": "photorealistic photograph, realistic lighting, natural skin and textures, sharp focus, high detail, no text, no logos",
+    "cinematic": "cinematic film still, dramatic lighting, shallow depth of field, rich colour grade, 35mm, no text, no logos",
+    "illustration": "digital illustration, painterly, detailed, soft shading, editorial illustration style, no text, no logos",
 }
+STYLE_CHOICES = {"photo": "Stock photos first (generated only if none fit)", "photorealistic": "Photorealistic (generated)",
+                 "cinematic": "Cinematic (generated)", "illustration": "Illustration (generated)", "cartoon": "Cartoon (generated)",
+                 "custom": "Custom prompt suffix (generated)"}
+# What each offline model can realistically do. Shown in Settings and the chat.
+MODEL_STYLE_NOTE = {
+    "sdxs-512-0.9": "SDXS is a tiny one-step 512px model. It follows simple subjects and styles loosely: cartoon, illustration and "
+                    "painterly looks work best; photorealism and cinematic lighting come out soft and approximate, and faces and hands are weak. "
+                    "Choose sd-turbo (up to 4 steps) for a more realistic look.",
+    "sd-turbo": "sd-turbo makes more realistic 512px images in 1 to 4 steps (about 4x slower than SDXS). Good for photorealistic and cinematic looks, still weak on text, hands and crowds.",
+}
+
+
+def normalize_style(style: str) -> str:
+    style = (style or "").strip().lower()
+    return style if style in STYLE_CHOICES else ""
 
 
 TEMPLATE_FIELDS = {"prompt", "style", "narration"}
@@ -271,10 +312,16 @@ def check_template(tpl: str) -> str:
 def build_prompt(text: str, style: str = "photo", settings=None, narration: str = "") -> str:
     """Final image prompt. With Settings, the editable template and style texts apply; without them the built-in defaults."""
     t = " ".join(text.split())[:240]
+    style = normalize_style(style) or "photo"
     st = STYLES.get(style, STYLES["photo"])
     tpl = "{prompt}, {style}"
     if settings is not None:
-        st = getattr(settings, "image_style_cartoon" if style == "cartoon" else "image_style_photo", st) or st
+        if style == "cartoon":
+            st = getattr(settings, "image_style_cartoon", st) or st
+        elif style == "photo":
+            st = getattr(settings, "image_style_photo", st) or st
+        elif style == "custom":
+            st = (getattr(settings, "image_style_custom", "") or "").strip() or STYLES["photo"]
         tpl = getattr(settings, "image_prompt_template", tpl) or tpl
         if check_template(tpl):
             tpl = "{prompt}, {style}"
@@ -310,8 +357,8 @@ class ImageGenerator:
         return [{"backend": b.name, "available": b.available()} for b in self.backends]
 
     def generate(self, prompt: str, *, scene_text: str = "", size: tuple[int, int] = (1080, 1114), seed: int | None = None,
-                 variation: int = 0, model: str = "") -> dict:
-        prompt = build_prompt(prompt, getattr(self.s, "image_style", "photo"), self.s, scene_text)
+                 variation: int = 0, model: str = "", style: str = "") -> dict:
+        prompt = build_prompt(prompt, normalize_style(style) or getattr(self.s, "image_style", "photo"), self.s, scene_text)
         if not prompt.strip():
             raise ImageGenError("empty prompt")
         seed = seed if seed is not None else int(hashlib.sha256(f"{prompt}|{variation}".encode()).hexdigest()[:8], 16)

@@ -145,6 +145,14 @@ class ChatService:
             on = bool(a.get("on", True))
             self._queue(pid, k, {"on": on}, f"{'Add' if on else 'Remove'} {'subtitles' if k == 'captions' else 'music'}",
                         "Only the video is re-rendered. Images and narration are reused.")
+        elif k == "image_style":
+            from app.services.media.imagegen import MODEL_STYLE_NOTE, STYLE_CHOICES
+            st = a.get("style", "")
+            if st not in STYLE_CHOICES:
+                raise ChatError("Pick one of: " + ", ".join(STYLE_CHOICES) + ".")
+            model = getattr(self.pl.s, "image_offline_model", "")
+            self._queue(pid, "image_style", {"style": st}, f"Image style: {st}",
+                        f"Switching images to {st} and regenerating them one by one. Narration is reused.\n" + MODEL_STYLE_NOTE.get(model, ""))
         elif k == "style":
             note = (a.get("note") or STYLES.get(a.get("word", ""), "")).strip()
             if not note:
@@ -313,6 +321,10 @@ class ChatService:
             self._ensure_prepared(pid, ctx)
             req = pl.request(pid)
             self._save_req(pid, req.model_copy(update={kind: bool(args["on"])}))
+        elif kind == "image_style":
+            self._ensure_prepared(pid, ctx)
+            self._save_req(pid, pl.request(pid).model_copy(update={"image_style": args["style"]}))
+            self._images(pid, ctx)
         elif kind == "style":
             self._ensure_prepared(pid, ctx)
             self._save_req(pid, pl.request(pid).model_copy(update={"style_note": args["note"]}))

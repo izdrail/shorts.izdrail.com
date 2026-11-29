@@ -16,7 +16,7 @@ from app.schemas.models import GenerationRequest, Script, VisualSource
 from app.services.media.safety import UnsafeInput, safe_join
 from app.services.audio.library import MusicError
 from app.services.hyperframes.builder import TRANSITIONS as TRANSITIONS_MAP
-from app.services.media.imagegen import ImageGenError, OFFLINE_MODELS, offline_models_status
+from app.services.media.imagegen import ImageGenError, MODEL_STYLE_NOTE, OFFLINE_MODELS, STYLE_CHOICES, clamp_offline_steps, offline_models_status
 from app.services.script.generator import script_from_text
 from app.services.theme import PRESETS, UI_KEYS, VIDEO_KEYS, theme_css, ui_theme, valid_hex
 from app.services.voice.tts import TTSError
@@ -95,7 +95,7 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
             "voices_by_engine": {e: ctx.pipeline.tts.voices(e) for e in engines},
             "tracks": ctx.pipeline.music.list(), "presets": PRESETS, "video_keys": VIDEO_KEYS,
             "defaults": {**PRESETS["royal"], **saved.get("video_palette", {})},
-            "default_preset": saved.get("video_preset", "royal"), "xtts_ok": ctx.pipeline.tts.engines["xtts"].available()})
+            "style_choices": STYLE_CHOICES, "default_preset": saved.get("video_preset", "royal"), "xtts_ok": ctx.pipeline.tts.engines["xtts"].available()})
 
     @api.post("/projects")
     def create_project(topic: str = Form(""), script_text: str = Form(""), source_url: str = Form(""),
@@ -105,7 +105,7 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
                        offline: bool = Form(False), auto_render: bool = Form(False), music_track: str = Form(""),
                        theme_preset: str = Form(""), custom_colors: bool = Form(False), pal_bg_top: str = Form(""),
                        pal_bg_bottom: str = Form(""), pal_panel: str = Form(""), pal_cream: str = Form(""),
-                       pal_gold: str = Form(""), pal_gold_dim: str = Form(""), pal_frame_line: str = Form("")):
+                       pal_gold: str = Form(""), pal_gold_dim: str = Form(""), pal_frame_line: str = Form(""), image_style: str = Form("")):
         pal = {}
         if custom_colors:
             pal = {k: v for k, v in {"bg_top": pal_bg_top, "bg_bottom": pal_bg_bottom, "panel": pal_panel, "cream": pal_cream,
@@ -115,7 +115,7 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
                                     language=language, voice=voice, tts_engine=tts_engine,
                                     visual_source=VisualSource(visual_source), music=music, sfx=sfx, captions=captions,
                                     series_title=series_title, offline=offline, music_track=music_track,
-                                    theme_preset=theme_preset, palette=pal)
+                                    theme_preset=theme_preset, palette=pal, image_style=image_style if image_style in STYLE_CHOICES else "")
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         pid = ctx.pipeline.create(req, topic)
@@ -146,7 +146,18 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
             "final": (d / "final.mp4").exists(), "report": (d / "report.md").exists(),
             "scene_history": scene_image_history(pid, ctx.pipeline.load_plan(pid)),
             "history": ctx.db.history(pid)[:15], "assets": ctx.pipeline.lib.all()[:60],
-            "req": ctx.pipeline.request(pid), "transitions": TRANSITIONS_MAP})
+            "req": ctx.pipeline.request(pid), "transitions": TRANSITIONS_MAP,
+            "style_choices": STYLE_CHOICES, "style_note": MODEL_STYLE_NOTE.get(ctx.settings.image_offline_model, ""),
+            "default_style": ctx.settings.image_style})
+
+    @api.post("/projects/{pid}/image-style")
+    def set_image_style(pid: str, image_style: str = Form("")):
+        project_or_404(pid)
+        if image_style and image_style not in STYLE_CHOICES:
+            raise HTTPException(422, "unknown image style")
+        req = ctx.pipeline.request(pid).model_copy(update={"image_style": image_style})
+        ctx.db.update_project(pid, request=req.model_dump(mode="json"))
+        return RedirectResponse(f"/projects/{pid}", 303)
 
     @api.get("/api/projects/{pid}")
     def project_api(pid: str):
@@ -458,16 +469,20 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
         from app.services.gpu import gpu_report
         return tpl.TemplateResponse(request, "settings.html", {"s": view, "saved": ctx.db.get_settings(), "gpu": gpu_report(),
                                                                "image_status": ctx.pipeline.imagegen.status(), "transitions": TRANSITIONS_MAP,
-                                                               "prompt_cfg": {k: getattr(s, k) for k in ("image_prompt_template", "image_style_photo", "image_style_cartoon", "image_negative", "default_transition")},
+                                                               "prompt_cfg": {k: getattr(s, k) for k in ("image_prompt_template", "image_style_photo", "image_style_cartoon", "image_style_custom", "image_negative", "default_transition")} | {"image_style": s.image_style},
+                                                               "style_choices": STYLE_CHOICES, "style_notes": MODEL_STYLE_NOTE,
                                                                "offline_models": offline_models_status(ctx.settings),
                                                                "off_cfg": {k: getattr(s, k) for k in ("image_offline_enabled", "image_offline_model",
                                                                           "image_offline_steps", "image_offline_threads", "image_offline_nice")}})
 
     @api.post("/settings/prompts")
     def save_prompts(image_prompt_template: str = Form("{prompt}, {style}"), image_style_photo: str = Form(""),
-                     image_style_cartoon: str = Form(""), image_negative: str = Form(""), default_transition: str = Form("gold_edge_slide")):
+                     image_style_cartoon: str = Form(""), image_negative: str = Form(""), image_style: str = Form("cartoon"), image_style_custom: str = Form(""), default_transition: str = Form("gold_edge_slide")):
         from app.services.hyperframes.builder import TRANSITIONS
         from app.services.media.imagegen import check_template
+        from app.services.media.imagegen import STYLE_CHOICES
+        if image_style not in STYLE_CHOICES:
+            raise HTTPException(422, "unknown image style")
         err = check_template(image_prompt_template.strip())
         if err:
             raise HTTPException(422, err)
@@ -475,7 +490,7 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
             raise HTTPException(422, "unknown transition")
         vals = {"image_prompt_template": image_prompt_template.strip(), "image_style_photo": image_style_photo.strip()[:400],
                 "image_style_cartoon": image_style_cartoon.strip()[:400], "image_negative": image_negative.strip()[:400],
-                "default_transition": default_transition}
+                "image_style": image_style, "image_style_custom": image_style_custom.strip()[:400], "default_transition": default_transition}
         for k, v in vals.items():
             ctx.db.set_setting(k, v)
             object.__setattr__(ctx.settings, k, v)
@@ -485,7 +500,7 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
     def reset_prompts():
         from app.config import Settings
         d = Settings()
-        for k in ("image_prompt_template", "image_style_photo", "image_style_cartoon", "image_negative", "default_transition"):
+        for k in ("image_prompt_template", "image_style_photo", "image_style_cartoon", "image_style", "image_style_custom", "image_negative", "default_transition"):
             ctx.db.set_setting(k, getattr(d, k))
             object.__setattr__(ctx.settings, k, getattr(d, k))
         return RedirectResponse("/settings#prompts", 303)
@@ -496,7 +511,7 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
         if image_offline_model not in OFFLINE_MODELS:
             raise HTTPException(400, "unknown offline model")
         vals = {"image_offline_enabled": image_offline_enabled == "on", "image_offline_model": image_offline_model,
-                "image_offline_steps": max(0, min(4, image_offline_steps)), "image_offline_threads": max(1, min(64, image_offline_threads)),
+                "image_offline_steps": clamp_offline_steps(image_offline_model, image_offline_steps), "image_offline_threads": max(1, min(64, image_offline_threads)),
                 "image_offline_nice": max(0, min(19, image_offline_nice))}
         for k, v in vals.items():
             ctx.db.set_setting(k, v)

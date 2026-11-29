@@ -38,6 +38,7 @@ class GenerationRequest(BaseModel):
     music_track: str = ""  # id of a track in the music library; empty = generated ambient bed
     theme_preset: str = ""  # royal | midnight | forest | mono | "" (style profile colours)
     palette: dict[str, str] = {}  # per-key hex overrides of the video palette
+    image_style: str = ""  # per-project image style (photorealistic, cinematic, illustration, cartoon, photo, custom); "" = Settings default
     style_note: str = ""  # chat direction appended to every image prompt ("cinematic, dramatic lighting")
 
     @field_validator("palette")

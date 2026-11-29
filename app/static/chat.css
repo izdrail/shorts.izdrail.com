@@ -1,9 +1,8 @@
-:root{--bg:#0f1115;--panel:#161920;--panel2:#1d212b;--ink:#eceef2;--mut:#8b93a3;--line:#262b36;--accent:#7c9cff;--onacc:#0b1020;--ok:#4ac28a;--err:#ff7a7a;--warn:#e6b450}
-:root[data-theme=light]{--bg:#fbfbfc;--panel:#f3f4f7;--panel2:#e9ebf0;--ink:#16181d;--mut:#5f6675;--line:#dfe2e8;--accent:#3b5bdb;--onacc:#fff;--ok:#1f8f5f;--err:#c92a2a;--warn:#9a6b00}
-*{box-sizing:border-box}html,body{height:100%}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
-a{color:var(--accent)}button{font:inherit;color:inherit;cursor:pointer}
-.app{display:grid;grid-template-columns:280px 1fr;height:100dvh}
-aside{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+:root{--accent:var(--gold);--onacc:var(--ongold);--ok:#4ac28a;--warn:#e6b450}
+.app{--hh:61px}
+button{font:inherit;color:inherit;cursor:pointer}
+.app{display:grid;grid-template-columns:260px 1fr;height:calc(100dvh - var(--hh))}
+aside#side{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
 .side-top{display:flex;align-items:center;justify-content:space-between;padding:14px 14px 8px}.brand{font-weight:650;color:var(--ink);text-decoration:none}
 .plist{flex:1;overflow:auto;padding:4px 8px;display:flex;flex-direction:column;gap:2px}
 .plist a{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;color:var(--ink);text-decoration:none;font-size:14px}
@@ -47,7 +46,7 @@ body.empty .composer{margin-top:0}body.empty .composer textarea{min-height:140px
 .only-mobile{display:none}
 @media(max-width:760px){
  .app{grid-template-columns:1fr}
- aside{position:fixed;inset:0 20% 0 0;z-index:20;transform:translateX(-102%);transition:transform .2s;box-shadow:0 0 40px #0008}body.menu aside{transform:none}
+ aside#side{position:fixed;inset:var(--hh) 20% 0 0;z-index:20;transform:translateX(-102%);transition:transform .2s;box-shadow:0 0 40px #0008}body.menu aside#side{transform:none}
  .only-mobile{display:inline-block}.result{grid-template-columns:1fr}.result video{max-width:260px;margin:0 auto}
  .composer{padding:8px 12px 12px}.primary{flex:1 1 100%}.scroll{padding:14px 12px 6px}
 }

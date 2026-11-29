@@ -145,6 +145,7 @@ class MediaDiscovery:
         self.s, self.lib = settings, library
         self.providers = providers
         self.generator = None  # ImageGenerator, set by Pipeline
+        self.style_override = ""  # per-project image style, set by Pipeline before choosing media
         self.on_note: Callable[[str], None] | None = None  # render-log sink (Pipeline sets it to the job log)
         self._download = downloader or self._http_download
         self.dl_dir = settings.cache_dir / "media"
@@ -257,7 +258,7 @@ class MediaDiscovery:
         query = scene.search_query or " ".join(scene.keywords)
         if not query.strip():
             return None
-        if getattr(self.s, "image_style", "") == "cartoon" and visual == VisualSource.auto and self.generator is not None and self._gen_ok():
+        if self.effective_style() != "photo" and visual == VisualSource.auto and self.generator is not None and self._gen_ok():
             visual = VisualSource.ai  # cartoon style: every scene gets a generated cartoon image, no stock photos or library reuse
         # 1. existing library
         if visual in (VisualSource.auto, VisualSource.local, VisualSource.stock):
@@ -330,7 +331,7 @@ class MediaDiscovery:
                 seed_var = int(re.sub(r"\D", "", scene.id) or 0)  # each scene gets its own seed, so neighbours never share a picture
                 prompt = scene.ai_prompt or scene.search_query or scene.headline
                 self._note(f"{scene.id}   -> AI image, prompt {prompt!r}, variation {seed_var}")
-                row = self.generator.generate(prompt, scene_text=scene.narration, variation=seed_var)
+                row = self.generator.generate(prompt, scene_text=scene.narration, variation=seed_var, style=self.style_override)
                 return self._choice(row, 0.3)
             except Exception as exc:  # noqa: BLE001
                 log.info("image generation failed for %s: %s", scene.id, exc)
@@ -344,6 +345,10 @@ class MediaDiscovery:
                 self.on_note(msg)
             except Exception:  # noqa: BLE001 - logging must never break a render
                 pass
+
+    def effective_style(self) -> str:
+        from app.services.media.imagegen import normalize_style
+        return normalize_style(self.style_override) or normalize_style(getattr(self.s, "image_style", "")) or "photo"
 
     def _gen_ok(self) -> bool:
         return any(s["available"] for s in self.generator.status())

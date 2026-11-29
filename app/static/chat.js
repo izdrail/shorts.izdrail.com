@@ -11,10 +11,6 @@
   }
   function showErr(m) { err.textContent = m || ''; err.hidden = !m; }
 
-  $('theme').onclick = function () {
-    var t = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
-    document.documentElement.dataset.theme = t; localStorage.setItem('theme', t);
-  };
   $('menu').onclick = function () { document.body.classList.toggle('menu'); };
   $('new').onclick = function () { location.href = '/'; };
   box.addEventListener('input', function () { box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight, window.innerHeight * 0.4) + 'px'; });

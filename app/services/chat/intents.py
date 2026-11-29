@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 
 KINDS = {
     "regenerate_all", "regenerate_images", "replace_image", "change_voice", "set_duration", "shorter", "longer",
-    "captions", "music", "style", "change_intro", "edit_script", "status", "stop", "retry", "help",
+    "captions", "music", "style", "image_style", "change_intro", "edit_script", "status", "stop", "retry", "help",
 }
 ORD = {"first": 1, "1st": 1, "second": 2, "2nd": 2, "third": 3, "3rd": 3, "fourth": 4, "4th": 4, "fifth": 5, "5th": 5,
        "sixth": 6, "6th": 6, "seventh": 7, "7th": 7, "eighth": 8, "8th": 8, "ninth": 9, "9th": 9, "tenth": 10, "10th": 10,
@@ -83,6 +83,15 @@ def parse_rules(text: str) -> Intent | None:
         return Intent("regenerate_all")
     if re.search(r"\b(change|edit|rewrite|redo|replace|new)\b.*\b(intro|introduction|opening|hook|beginning)\b", t):
         return Intent("change_intro", {"text": _quoted(raw), "instruction": raw})
+    ms = re.search(r"\b(photo ?realistic|realistic|photograph(?:ic|s)?|photos?|cinematic|illustrat\w+|cartoon\w*)\b", t)
+    if ms and re.search(r"\b(images?|pictures?|visuals?|photos?|scenes?|look|style)\b", t) and re.search(
+            r"\b(make|change|switch|use|set|want|prefer|go|turn|should|be|instead|not)\b", t) and not re.search(r"\b(voice|music|captions?)\b", t):
+        w = ms.group(1)
+        key = ("photorealistic" if w.startswith(("photo real", "photoreal", "realistic", "photograph")) else "photo" if w.startswith("photo")
+               else "cinematic" if w.startswith("cinemat") else "illustration" if w.startswith("illustrat") else "cartoon")
+        if key == "photo" and not re.search(r"\bstock\b", t):
+            key = "photorealistic"
+        return Intent("image_style", {"style": key})
     n = _num_scene(t)
     if n is not None and re.search(r"\b(replace|change|swap|redo|regenerate|new|different|another|remake)\b", t):
         m = re.search(r"\b(?:with|to show|showing|of)\s+(.+)$", raw, re.I)

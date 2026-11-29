@@ -213,3 +213,70 @@ def test_every_transition_renders_in_the_composition(tmp_path):
     assert "edge" in outs["gold_edge_slide"] and "opacity: 0 }, 0)" in outs["fade"]
     assert len({v for k, v in outs.items() if k != "none"}) == len(TRANSITIONS) - 1          # all effects differ
     assert "circle(" in outs["circle"] and "scale: 1.18" in outs["zoom_in"] and "inset(1920px" in outs["wipe_up"]
+
+
+def test_sdxs_steps_are_clamped_to_one(tmp_path, settings):
+    calls = []
+    b = OfflineImagesBackend(settings, "sdxs-512-0.9", steps=4, runner=_runner(tmp_path, calls))
+    b.generate("a lighthouse", 512, 512, 1)
+    cmd = calls[0][0]
+    assert cmd[cmd.index("--steps") + 1] == "1"
+
+
+def test_sdturbo_steps_kept_and_zero_is_default():
+    assert imagegen.clamp_offline_steps("sd-turbo", 3) == 3
+    assert imagegen.clamp_offline_steps("sd-turbo", 9) == 4
+    assert imagegen.clamp_offline_steps("sdxs-512-0.9", 0) == 0
+
+
+def test_media_stage_fails_clearly_and_keeps_progress(monkeypatch):
+    from app.services import pipeline as pl
+    class Dummy:
+        pass
+    p = pl.Pipeline.__new__(pl.Pipeline)
+    saved = []
+    p.save_plan = lambda pid, plan: saved.append(pid)
+    p.discovery = Dummy(); p.discovery.on_note = None
+    p.discovery.assign = lambda *a, **k: ["s02", "s03"]
+    p.db = Dummy(); p.db.log_event = lambda *a: None
+    req = Dummy(); req.offline = False; req.image_style = ""; req.visual_source = pl.VisualSource.auto
+    plan = Dummy(); plan.scenes = []
+    with pytest.raises(ValueError, match="images failed for 2 scene"):
+        p.media("p1", plan, req)
+    assert saved == ["p1"]
+    assert p.media("p1", plan, req, strict=False) is plan
+
+
+def test_style_presets_build_prompts(settings):
+    for st in ("photorealistic", "cinematic", "illustration", "cartoon"):
+        assert imagegen.STYLES[st].split(",")[0] in imagegen.build_prompt("a bridge", st, settings)
+    assert "a bridge" in imagegen.build_prompt("a bridge", "nonsense", settings)
+    object.__setattr__(settings, "image_style_custom", "neon noir")
+    assert imagegen.build_prompt("a bridge", "custom", settings).endswith("neon noir")
+
+
+def test_chat_intent_image_style():
+    from app.services.chat.intents import parse_rules
+    i = parse_rules("make the images photorealistic")
+    assert i and i.kind == "image_style" and i.args["style"] == "photorealistic"
+    i = parse_rules("use a cinematic look for the pictures")
+    assert i and i.kind == "image_style" and i.args["style"] == "cinematic"
+
+
+def test_generator_style_param(tmp_path, settings):
+    seen = []
+    class B:
+        name = "x"; model = "m"
+        def available(self): return True
+        def generate(self, prompt, w, h, seed):
+            seen.append(prompt); return _png_bytes()
+    def _png_bytes():
+        b = io.BytesIO(); Image.new("RGB", (64, 64)).save(b, "PNG"); return b.getvalue()
+    class Lib:
+        def add(self, *a, **k): return {"id": "i"}
+    g = ImageGenerator(settings, Lib(), backends=[B()])
+    try:
+        g.generate("a bridge", style="cinematic")
+    except Exception:
+        pass
+    assert seen and "cinematic" in seen[0]

@@ -26,6 +26,9 @@
 <p class="muted">Every generated image prompt is built from the scene's own subject text plus these. Fields: <code>{prompt}</code> (the scene subject, required), <code>{style}</code> (the style text below, photo or cartoon depending on the image style), <code>{narration}</code> (the scene's spoken text). Applies to the offline generator and the other image backends.</p>
 <form method="post" action="/settings/prompts" class="grid">
 <label class="wide">Prompt template<input name="image_prompt_template" value="{{ prompt_cfg.image_prompt_template }}"></label>
+<label>Default image style<select name="image_style">{% for k, v in style_choices.items() %}<option value="{{ k }}" {{ 'selected' if k == prompt_cfg.image_style }}>{{ v }}</option>{% endfor %}</select></label>
+<p class="muted wide"><b>{{ off_cfg.image_offline_model }}:</b> {{ style_notes.get(off_cfg.image_offline_model, '') }} Each project can override this style on its own page, or in chat ("make the images photorealistic").</p>
+<label class="wide">Custom style text (used when the style is Custom)<textarea name="image_style_custom" rows="2">{{ prompt_cfg.image_style_custom }}</textarea></label>
 <label class="wide">Photo style text<textarea name="image_style_photo" rows="2">{{ prompt_cfg.image_style_photo }}</textarea></label>
 <label class="wide">Cartoon style text<textarea name="image_style_cartoon" rows="2">{{ prompt_cfg.image_style_cartoon }}</textarea></label>
 <label class="wide">Negative prompt (used by models that support guidance; SDXS and sd-turbo run without it)<textarea name="image_negative" rows="2">{{ prompt_cfg.image_negative }}</textarea></label>

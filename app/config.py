@@ -33,7 +33,8 @@ class Settings(BaseSettings):
     image_offline_nice: int = 15  # process priority for generation (higher = politer)
     image_offline_python: str = ""  # interpreter that has torch+diffusers+offline-images; empty = the same Python as the studio
     offimg_home: str = ""  # offline-images home (models, DB). Empty = DATA_DIR/offline-images; mount a volume here
-    image_style: str = "cartoon"  # cartoon | photo. cartoon = AI cartoon images for every scene (no stock photos)
+    image_style_custom: str = ""  # used when the image style is "custom": appended to every image prompt
+    image_style: str = "cartoon"  # photo | photorealistic | cinematic | illustration | cartoon | custom. "photo" = stock first; the rest generate every scene.  (old note: cartoon | photo. cartoon = AI cartoon images for every scene (no stock photos)
     image_cartoon_model: str = "songkey/disney-pixar-cartoon-b"  # SD1.5-class cartoon checkpoint; "" = use IMAGE_MODEL for cartoons too
     image_cartoon_lora: str = "latent-consistency/lcm-lora-sdv1-5"  # LCM-LoRA: good images in 4 steps instead of 20+
     image_cartoon_steps: int = 4

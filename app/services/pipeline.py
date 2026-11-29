@@ -137,11 +137,12 @@ class Pipeline:
         if ctx:
             ctx.progress("media", 0.55 + 0.25 * i / max(1, n), f"image {i}/{n} ready")
 
-    def media(self, pid: str, plan: ScenePlan, req: GenerationRequest, ctx: JobContext | None = None) -> ScenePlan:
+    def media(self, pid: str, plan: ScenePlan, req: GenerationRequest, ctx: JobContext | None = None, strict: bool = True) -> ScenePlan:
         if ctx:
             ctx.progress("media", 0.55, "finding visuals")
         allow_offline = req.offline or req.visual_source == VisualSource.offline
         self.discovery.on_note = (lambda m: ctx.log(m)) if ctx else None
+        self.discovery.style_override = req.image_style
         attention = self.discovery.assign(
             plan.scenes, VisualSource.local if req.offline else req.visual_source, allow_offline,
             progress=lambda i, n: self._media_checkpoint(pid, plan, i, n, ctx))
@@ -149,6 +150,10 @@ class Pipeline:
             if ctx:
                 ctx.log(f"needs attention (no suitable visual found): {', '.join(attention)}")
             self.db.log_event(pid, "media_attention", ",".join(attention))
+            if strict:
+                self.save_plan(pid, plan)   # scenes already done stay saved; retry only makes the missing ones
+                raise ValueError(f"images failed for {len(attention)} scene(s): {', '.join(attention)}. Finished scenes are kept; "
+                                 "retry continues from here. Check Settings > images (model and steps) if every photo fails.")
         return plan
 
     # ---------- storyboard edits (only the affected parts are rebuilt) ----------
@@ -175,7 +180,7 @@ class Pipeline:
         if changed_text:
             plan = self.voice(pid, plan, req)  # per-beat TTS is cached; only the edited beat is synthesised
         if any(s.media is None and s.layout in (LayoutType.photo_headline, LayoutType.stat) for s in plan.scenes):
-            plan = self.media(pid, plan, req)
+            plan = self.media(pid, plan, req, strict=False)
         plan = ScenePlan.model_validate(plan.model_dump())
         self.save_plan(pid, plan)
         self.db.log_event(pid, "scene_edit", scene_id)
@@ -198,7 +203,8 @@ class Pipeline:
         sc = next(s for s in plan.scenes if s.id == scene_id)
         n = sum(1 for e in self.db.history(pid) if e.get("event") == "image_generated" and e.get("detail", "").startswith(scene_id))
         row = self.imagegen.generate(prompt.strip() or sc.ai_prompt or sc.search_query or sc.headline, scene_text=sc.narration,
-                                     variation=n + int("".join(c for c in sc.id if c.isdigit()) or 0) * 100, model=model)
+                                     variation=n + int("".join(c for c in sc.id if c.isdigit()) or 0) * 100, model=model,
+                                     style=self.request(pid).image_style)
         sc.media = self.discovery._choice(row, 1.0)
         self.save_plan(pid, plan)
         self.db.log_event(pid, "image_generated", f"{scene_id}={row['id']} {row.get('creator', '')}")
@@ -210,6 +216,7 @@ class Pipeline:
         sc = next(s for s in plan.scenes if s.id == scene_id)
         exclude = {s.media.asset_id for s in plan.scenes if s.media}
         sc.media = None
+        self.discovery.style_override = req.image_style
         ch = self.discovery.choose(sc, exclude, [], req.visual_source, req.offline)
         if ch:
             sc.media = ch
