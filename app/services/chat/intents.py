@@ -8,7 +8,7 @@ KINDS = {
     "regenerate_all", "regenerate_images", "replace_image", "change_voice", "set_duration", "shorter", "longer",
     "captions", "music", "style", "image_style", "change_intro", "edit_script", "status", "stop", "retry", "help",
     "queue", "list_projects", "open_project", "download", "duplicate", "list_voices", "preview_voice",
-    "music_list", "music_search", "music_pick", "settings_show", "settings_set",
+    "music_list", "music_search", "music_pick", "settings_show", "settings_set", "delete_project",
 }
 ORD = {"first": 1, "1st": 1, "second": 2, "2nd": 2, "third": 3, "3rd": 3, "fourth": 4, "4th": 4, "fifth": 5, "5th": 5,
        "sixth": 6, "6th": 6, "seventh": 7, "7th": 7, "eighth": 8, "8th": 8, "ninth": 9, "9th": 9, "tenth": 10, "10th": 10,
@@ -110,7 +110,8 @@ def parse_rules(text: str) -> Intent | None:
         return Intent("change_intro", {"text": _quoted(raw), "instruction": raw})
     ms = re.search(r"\b(photo ?realistic|realistic|photograph(?:ic|s)?|photos?|cinematic|illustrat\w+|cartoon\w*)\b", t)
     if ms and re.search(r"\b(images?|pictures?|visuals?|photos?|scenes?|look|style)\b", t) and re.search(
-            r"\b(make|change|switch|use|set|want|prefer|go|turn|should|be|instead|not)\b", t) and not re.search(r"\b(voice|music|captions?)\b", t):
+            r"\b(make|change|switch|use|set|want|prefer|go|turn|should|be|instead|not)\b", t) \
+            and not re.search(r"\b(voice|music|captions?)\b", t) and not re.search(r"\bdefault\b", t):
         w = ms.group(1)
         key = ("photorealistic" if w.startswith(("photo real", "photoreal", "realistic", "photograph")) else "photo" if w.startswith("photo")
                else "cinematic" if w.startswith("cinemat") else "illustration" if w.startswith("illustrat") else "cartoon")
@@ -161,6 +162,8 @@ def parse_rules(text: str) -> Intent | None:
     secs = _seconds(t)
     if secs and re.search(r"\b(make|set|should|be|about|around|under|exactly|to|aim|cut|trim|extend)\b", t):
         return Intent("set_duration", {"seconds": secs})
+    if re.search(r"\b(delete|remove|bin|trash)\b", t) and re.search(r"\b(this|it|short|video|project)\b", t):
+        return Intent("delete_project")
     if re.search(r"\b(shorter|shorten|trim|cut it down|cut down|tighter|more concise|too long)\b", t):
         return Intent("shorter")
     if re.search(r"\b(longer|lengthen|extend|expand|too short|add more)\b", t):

@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 import threading
+import time
 from pathlib import Path
 
 from app.context import App
@@ -40,6 +41,7 @@ class ChatService:
         self.llm = llm if llm is not None else getattr(self.pl.scripts, "llm", None)
         self.voices = VoiceSelector(self.pl.tts)
         self._lock = threading.RLock()
+        self._pending: dict[str, dict] = {}  # pid -> action waiting for the user's "yes"
         self.jobs.register("chat_action", self._job)
         prev = self.jobs.on_finish
         self.jobs.on_finish = lambda j: (prev(j) if prev else None, self._finished(j))
@@ -114,6 +116,15 @@ class ChatService:
         if not self.db.get_project(pid):
             raise ChatError("Unknown project")
         self.db.add_message(pid, "user", text)
+        pend = self._pending.pop(pid, None)
+        if pend is not None:
+            if re.fullmatch(r"(yes|y|yeah|yep|sure|confirm|do it|delete it|yes delete it|go ahead)[.!]?", " ".join(text.lower().split())):
+                if pend["kind"] == "delete_project":
+                    self._delete_confirmed(pid)
+                else:
+                    self._queue(pid, pend["kind"], pend["args"], pend["summary"], pend["ack"])
+                return
+            self.db.add_message(pid, "assistant", "Cancelled — nothing changed.", "note")
         # a pasted script is never read as a command, whatever words it contains
         intent = Intent("edit_script", {"text": text}) if looks_like_script(text) else parse_rules(text)
         if intent is None:
@@ -146,7 +157,15 @@ class ChatService:
                 raise ChatError("There is no failed step to retry.")
             self._queue(pid, last["kind"], last["args"], last["summary"] or "Retry")
         elif k == "regenerate_all":
-            self._queue(pid, "regenerate_all", {}, "Regenerate everything", "New images for every scene, then narration and render. Your script stays as it is.")
+            self._pending[pid] = {"kind": "regenerate_all", "args": {}, "summary": "Regenerate everything",
+                                  "ack": "New images for every scene, then narration and render. Your script stays as it is."}
+            self.db.add_message(pid, "assistant",
+                                "Regenerate every image and re-render? The current images are replaced (the script stays). Say \"yes\" to confirm.")
+        elif k == "delete_project":
+            self._pending[pid] = {"kind": "delete_project"}
+            self.db.add_message(pid, "assistant",
+                                f'Delete "{self.db.get_project(pid)["title"] or "Untitled"}" for good — project, images and video are removed? '
+                                'Say "yes" to confirm.')
         elif k == "regenerate_images":
             self._queue(pid, "regenerate_all", {}, "Regenerate all images")
         elif k == "replace_image":
@@ -253,6 +272,17 @@ class ChatService:
         self._queue(pid, "duration", {"seconds": target}, f"Make it about {target}s",
                     ("Dropping the closing beats (no sentence is rewritten)" if target < cur else "Writing extra beats")
                     + f" to land near {target}s. Scenes that stay keep their images and narration.")
+
+    def _delete_confirmed(self, pid: str) -> None:
+        """The user typed delete and then yes: stop its jobs, remove the folder and rows (same helper as the classic page)."""
+        from app.jobs.manager import JobBusy
+        from app.services.projects import DeleteRefused, delete_project
+        try:
+            delete_project(self.db, self.jobs, self.ctx.settings.projects_dir, pid)
+        except JobBusy:
+            self.db.add_message(pid, "assistant", "Its job is still stopping. Say \"delete this short\" again in a moment.", "note")
+        except (DeleteRefused, KeyError) as exc:
+            self.db.add_message(pid, "assistant", f"Could not delete it: {exc}", "note")
 
     # ------------------------------------------------------------------ manage: queue, projects, voices, music, settings
     def _queue_text(self) -> str:
@@ -395,6 +425,7 @@ class ChatService:
     def _settings_set(self, pid: str, key: str, value: str) -> None:
         s = self.ctx.settings
         k, v = re.sub(r"\s+", " ", (key or "").strip().lower()), (value or "").strip()
+        k = re.sub(r"^default ", "", k)  # "set default image model to …" = "set image model to …"
         from app.services.hyperframes.builder import TRANSITIONS
         from app.services.media.imagegen import OFFLINE_MODELS, STYLE_CHOICES
         if k in ("default voice", "voice", "piper voice", "narrator"):
@@ -412,7 +443,7 @@ class ChatService:
             if v not in TRANSITIONS:
                 raise ChatError("Unknown transition. The full list is on the Settings page.")
             attr, val = "default_transition", v
-        elif k in ("image style", "default image style"):
+        elif k in ("image style", "style"):
             if v not in STYLE_CHOICES:
                 raise ChatError("Pick one of: " + ", ".join(STYLE_CHOICES) + ".")
             attr, val = "image_style", v
@@ -485,8 +516,12 @@ class ChatService:
             self.db.add_message(pid, "assistant", "Your Short is ready.", "result", self.result(pid))
         elif job["status"] == "failed":
             self.db.update_action(aid, state="failed")
-            self.db.add_message(pid, "assistant",
-                                f"That step failed: {job['error']}\nWhat was already made is kept. Say \"retry\" to continue from there.", "error")
+            if job["stage"] == "media":
+                text = (f"Image generation failed: {job['error']}\nFinished scenes are kept. "
+                        "Say \"retry\" to make only the missing ones.")
+            else:
+                text = f"That step failed: {job['error']}\nWhat was already made is kept. Say \"retry\" to continue from there."
+            self.db.add_message(pid, "assistant", text, "error")
         else:
             self.db.update_action(aid, state="cancelled")
         self.drain(pid)
@@ -645,6 +680,8 @@ class ChatService:
             scenes.append({"id": s.id, "index": s.index + 1, "narration": s.narration,
                            "image_url": f"/media/{s.media.asset_id}" if s.media and s.media.asset_id and Path(s.media.path).exists() else "",
                            "needs_image": s.layout in (LayoutType.photo_headline, LayoutType.stat)})
+        if p is None:  # it was just deleted via chat
+            return {"deleted": True, "messages": []}
         cur = (job or {}).get("stage", "")
         idx = STAGES.index(cur) if cur in STAGES else -1
         stages = [{"name": n, "state": "done" if (job and job["status"] == "done") or i < idx else

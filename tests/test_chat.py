@@ -294,6 +294,7 @@ def test_regenerate_everything_keeps_script_and_makes_new_images(env):
     pid = start(env)
     n, before = len(be.calls), [s.media.asset_id if s.media else None for s in ctx.pipeline.load_plan(pid).scenes]
     say(env, pid, "regenerate everything")
+    say(env, pid, "yes")  # destructive: the chat asks for confirmation first
     after = [s.media.asset_id if s.media else None for s in ctx.pipeline.load_plan(pid).scenes]
     assert len(be.calls) > n and all(a != b for a, b in zip(before, after) if a)
     assert " ".join(ctx.pipeline.load_script(pid).narration) == " ".join(SCRIPT.split())
@@ -522,3 +523,57 @@ def test_chat_manage_flow(env):
     word = (st["project"]["title"] or "northern").split()[0].lower()
     st = say(env, pid, f"open {word}")
     assert st["messages"][-1]["data"].get("navigate", "").startswith("/chat/")
+
+
+@pytest.mark.parametrize("text,kind,args", [
+    ("set default image style to photo", "settings_set", {"key": "default image style", "value": "photo"}),
+    ("set default image model to sd-turbo", "settings_set", {"key": "default image model", "value": "sd-turbo"}),
+    ("make the images photorealistic", "image_style", {"style": "photorealistic"}),
+    ("delete this short", "delete_project", {}),
+    ("remove this video", "delete_project", {}),
+])
+def test_rule_intents_defaults_and_delete(text, kind, args):
+    it = parse_rules(text)
+    assert it is not None and it.kind == kind, (text, it)
+    for k, v in args.items():
+        assert it.args.get(k) == v
+
+
+def test_default_settings_do_not_touch_the_project_and_vice_versa(env):
+    ctx, c, *_ = env
+    pid = start(env)
+    say(env, pid, "set default image style to photo")
+    assert ctx.settings.image_style == "photo"
+    assert ctx.pipeline.request(pid).image_style == ""  # the existing project keeps its own style
+    say(env, pid, "set default image model to sd-turbo")
+    assert ctx.settings.image_offline_model == "sd-turbo"
+    st = say(env, pid, "make the images photorealistic")
+    assert ctx.settings.image_style == "photo"  # project-level change leaves the default alone
+    assert ctx.pipeline.request(pid).image_style == "photorealistic"
+
+
+def test_delete_needs_a_yes_and_then_removes_the_project(env):
+    ctx, c, *_ = env
+    pid = start(env)
+    st = say(env, pid, "delete this short")
+    assert 'Say "yes" to confirm' in st["messages"][-1]["text"]
+    assert ctx.db.get_project(pid)
+    st = say(env, pid, "never mind")
+    assert any(m["text"].startswith("Cancelled") for m in st["messages"][-2:])
+    assert ctx.db.get_project(pid)
+    st = say(env, pid, "delete this short")
+    r = c.post(f"/api/chat/{pid}/messages", json={"text": "yes"})
+    assert r.status_code == 200, r.text
+    assert ctx.db.get_project(pid) is None
+    assert c.get(f"/api/chat/{pid}").status_code == 404
+
+
+def test_regenerate_all_asks_confirmation_before_replacing_images(env):
+    ctx, c, _, be, _ = env
+    pid = start(env)
+    made = len(be.calls)
+    st = say(env, pid, "regenerate everything")
+    assert 'Say "yes" to confirm' in st["messages"][-1]["text"]
+    assert not ctx.db.actions(pid) and len(be.calls) == made  # nothing queued before the yes
+    say(env, pid, "yes")
+    assert len(be.calls) > made

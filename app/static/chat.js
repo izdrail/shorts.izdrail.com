@@ -7,7 +7,12 @@
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function api(url, body) {
     return fetch(url, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-      .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.detail || ('Error ' + r.status)); return d; }); });
+      .then(function (r) {
+        return r.json().then(function (d) {
+          if (!r.ok) { var e = new Error(d.detail || ('Error ' + r.status)); e.status = r.status; throw e; }
+          return d;
+        });
+      });
   }
   function showErr(m) { err.textContent = m || ''; err.hidden = !m; }
 
@@ -74,6 +79,7 @@
   }
 
   function render(d) {
+    if (d && d.deleted) { location.href = '/'; return; }  // the project was deleted in another tab
     window.__script = d.script || '';
     var p = d.project; $('title').textContent = p.title || 'Short';
     var running = d.job && (d.job.status === 'running' || d.job.status === 'queued');
@@ -121,7 +127,10 @@
       render(d);
       var running = d.job && (d.job.status === 'running' || d.job.status === 'queued') || d.queued.length;
       timer = setTimeout(poll, running ? 1500 : 6000);
-    }).catch(function () { timer = setTimeout(poll, 5000); });
+    }).catch(function (x) {
+      if (x && x.status === 404) { location.href = '/'; return; }  // the project was deleted elsewhere
+      timer = setTimeout(poll, 5000);
+    });
   }
 
   if (!pid) { document.body.classList.add('empty'); $('hero').hidden = false; $('title').textContent = 'New Short'; }
