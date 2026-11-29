@@ -501,6 +501,17 @@ def test_music_search_results_offer_tap_to_use_chips(env):
     assert [l["fill"] for l in m["data"]["links"]] == ["use music Ocean Floor", "use music Ocean View"]
 
 
+def test_list_voices_offers_tap_to_preview_chips(env):
+    ctx, c, *_ = env
+    pid = start(env)
+    st = say(env, pid, "list voices")
+    m = st["messages"][-1]
+    fills = [l["fill"] for l in m["data"]["links"] if "fill" in l]
+    assert fills and all(f.startswith("preview voice ") for f in fills)
+    assert any(l.get("url") == "/voices" for l in m["data"]["links"])
+    assert "Tap a voice" in m["text"]
+
+
 def test_music_toggle_still_wins_over_list_words():
     assert parse_rules("no music please").kind == "music" and parse_rules("no music please").args["on"] is False
     assert parse_rules("remove the music").args["on"] is False

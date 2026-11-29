@@ -402,9 +402,10 @@ class ChatService:
             clones = []
         if clones:
             parts.append("Cloned voices: " + ", ".join(clones[:8]))
-        parts.append("Say \"preview voice <name>\" to hear one, or \"change the voice to <name>\".")
-        self.db.add_message(pid, "assistant", "\n".join(parts), "text",
-                            {"links": [{"label": "All voices and previews", "url": "/voices"}]})
+        parts.append("Tap a voice to hear it, or say \"change the voice to <name>\".")
+        links = [{"label": v, "fill": f"preview voice {v}"} for v in show]
+        links.append({"label": "All voices and previews", "url": "/voices"})
+        self.db.add_message(pid, "assistant", "\n".join(parts), "text", {"links": links})
 
     def _preview_voice(self, pid: str, request: str) -> None:
         t = (request or "").lower()
