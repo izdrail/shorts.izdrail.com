@@ -418,3 +418,40 @@ def test_login_required(env):
     from app.main import create_app
     anon = TestClient(create_app(ctx), follow_redirects=False)
     assert anon.get("/").status_code in (302, 303, 401) and anon.post("/api/chat", json={"text": "x"}).status_code in (302, 303, 401)
+
+
+# ------------------------------------------------------------------ title card
+def test_card_title_shortens_the_real_title():
+    from app.services.planning.planner import card_title
+    assert card_title("Robots Gardens Cities") == "Robots Gardens Cities"
+    assert card_title("Robots are now tending gardens in cities across Europe.") == "Robots are now tending"
+    assert len(card_title("Extraordinarily Uncharacteristically Incomprehensible")) <= 26
+
+
+def test_title_card_uses_project_title_not_weekly_brief(env):
+    ctx, c, tts, be, chat = env
+    robot = ("Robots are now tending gardens in cities across Europe. Small machines water plants and pull weeds all day. "
+             "Farmers say yields rise by a fifth. Sensors check the soil every few minutes. Cities save water because of it. "
+             "Subscribe for more.")
+    pid = start(env, robot)
+    plan = ctx.pipeline.load_plan(pid)
+    title = ctx.pipeline.load_script(pid).title
+    t, o = plan.scenes[0], plan.scenes[-1]
+    assert t.layout.value == "title" and "weekly" not in t.headline.lower() and t.headline.lower().split()[0] in title.lower()
+    assert t.kicker == "" and "weekly" not in o.headline.lower()
+    assert all("WEEKLY" not in s.kicker.upper() for s in plan.scenes)
+    html = (Path(ctx.db.get_project(pid)["dir"]) / "hyperframes" if (Path(ctx.db.get_project(pid)["dir"]) / "hyperframes").exists()
+            else Path(ctx.db.get_project(pid)["dir"])).rglob("s01.html")
+    page = next(html).read_text().upper()
+    assert "WEEKLY" not in page and t.headline.upper().split()[0] in page and ">THE<" not in page.replace(" ", "")
+
+
+def test_series_brand_still_wins_when_set(settings):
+    import json as _j
+    from app.schemas.models import StyleProfile
+    from app.services.planning.planner import plan_scenes
+    from app.services.script.generator import script_from_text
+    st = StyleProfile.model_validate(_j.loads((Path(__file__).resolve().parents[1] / "styles/reference-style.json").read_text()))
+    plan = plan_scenes(script_from_text(SCRIPT, title="Northern Lights"), st, series_title="Weekly Brief")
+    assert plan.scenes[0].headline == "Weekly Brief" and plan.scenes[0].kicker == "Northern Lights"
+    assert "WEEKLY BRIEF" in plan.scenes[1].kicker.upper()

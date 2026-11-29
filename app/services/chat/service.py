@@ -51,11 +51,11 @@ class ChatService:
                             "Paste the script itself and I will do the rest.")
         pick = self.voices.pick(text)
         dur = min(90.0, max(10.0, round(len(text.split()) * 60 / WPM))) if script_mode else 30.0
-        req = GenerationRequest(script_text=text if script_mode else "", topic="" if script_mode else text,
-                                duration_s=dur, language=pick.language, voice=pick.voice, tts_engine=pick.engine,
+        title = self._title(text) if script_mode else ""
+        req = GenerationRequest(script_text=text if script_mode else "", topic=title if script_mode else text,
+                                duration_s=dur, series_title="", language=pick.language, voice=pick.voice, tts_engine=pick.engine,
                                 visual_source=VisualSource.ai, music=True, captions=False)
-        title = (" ".join(text.split()[:7]))[:50]
-        pid = self.pl.create(req, title)
+        pid = self.pl.create(req, title or " ".join(text.split()[:7])[:50])
         self.db.add_message(pid, "user", text)
         self.db.add_message(pid, "assistant",
                             f"Got it. I'll split this into scenes, generate the images and narration, and render the video.\n"
@@ -63,6 +63,22 @@ class ChatService:
                             "plan", {"voice": pick.voice, "engine": pick.engine, "language": pick.language})
         self._queue(pid, "generate", {}, "Generate the Short")
         return pid
+
+    def _title(self, text: str) -> str:
+        """A short title taken from the user's own script: the LLM names it when reachable, otherwise its main nouns."""
+        if self.llm is not None:
+            try:
+                t = self.llm.complete("Give a 2 to 4 word title for this video script, same language, no quotes, no punctuation. "
+                                      f"Script: {text[:1200]}\nTitle:").strip().splitlines()[0].strip(" \"'.")
+                if 1 <= len(t.split()) <= 6:
+                    return t
+            except Exception:  # noqa: BLE001 - fall back to the deterministic title
+                pass
+        from app.services.planning import keywords as kw
+        from app.services.script.generator import split_sentences
+        first = " ".join(split_sentences(text)[:2])
+        terms = kw.topic_terms(first)[:3]
+        return " ".join(t.capitalize() for t in terms) or " ".join(text.split()[:4])
 
     def post(self, pid: str, text: str) -> None:
         text = text.strip()

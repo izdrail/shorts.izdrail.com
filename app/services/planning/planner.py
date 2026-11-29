@@ -55,6 +55,17 @@ def _beats(script: Script, lo: float, hi: float) -> list[str]:
     return beats
 
 
+def card_title(title: str, max_words: int = 4, max_chars: int = 26) -> str:
+    """The project's own title, shortened to fit the big title card: first words, no trailing punctuation."""
+    words = re.sub(r"[\s]+", " ", title.strip()).split()
+    out: list[str] = []
+    for w in words[:max_words]:
+        if out and len(" ".join([*out, w])) > max_chars:
+            break
+        out.append(w)
+    return " ".join(out).strip(" .,;:!?-\u2013\u2014\"'") or title.strip()
+
+
 def plan_scenes(script: Script, style: StyleProfile, series_title: str = "Weekly Brief",
                 visual_hints: dict[str, str] | None = None) -> ScenePlan:
     lo, hi = style.pacing.get("target_shot_s", [3.1, 7.2])
@@ -74,7 +85,9 @@ def plan_scenes(script: Script, style: StyleProfile, series_title: str = "Weekly
         scenes.append(s)
         t = s.end
 
-    add(LayoutType.title, script.hook, headline=series_title, kicker=script.title,
+    # A series title (the brand) wins when one is set. With none, the cards carry the project's own title and no invented kicker.
+    head = series_title.strip() or card_title(script.title)
+    add(LayoutType.title, script.hook, headline=head, kicker=script.title if series_title.strip() else "",
         keywords=kw.extract_keywords(script.hook), animation=Animation(photo_drift=False),
         transition="none", visual_description="title card, no media")
     last_stat = -2
@@ -94,7 +107,7 @@ def plan_scenes(script: Script, style: StyleProfile, series_title: str = "Weekly
         if stat:
             last_stat = i
         add(layout, b, headline=kw.headline_from(b),
-            kicker=f"{series_title.upper()} \u00b7 {i + 1} OF {n_photo}",
+            kicker=(f"{series_title.upper()} \u00b7 " if series_title.strip() else "") + f"{i + 1} OF {n_photo}",
             keywords=keys, entities=ents, search_query=query,
             visual_description=hint or f"photo that shows: {query}",
             ai_prompt=kw.image_prompt(script.title, b, ents, index=i), topic_terms=topic,
@@ -102,7 +115,7 @@ def plan_scenes(script: Script, style: StyleProfile, series_title: str = "Weekly
             stat_value=stat[0] if stat else "", stat_label=stat[1] if stat else "",
             sfx="whoosh")
     cta = script.cta or "That's all for now."
-    add(LayoutType.outro, cta, headline=series_title, kicker=cta, transition="auto", sfx="whoosh",
+    add(LayoutType.outro, cta, headline=head, kicker=cta, transition="auto", sfx="whoosh",
         animation=Animation(photo_drift=False))
     return ScenePlan(duration=round(t, 3), style=style.name, scenes=scenes)
 

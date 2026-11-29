@@ -98,7 +98,9 @@ class HyperframesBuilder:
         date_text = date_text or datetime.now().strftime("%B %Y").upper()
         n = len(plan.scenes)
         hosts, sfx_clips = [], []
-        base = {**self.ctx(), "series": series.upper()}
+        from app.services.planning.planner import card_title
+        brand = series.strip()
+        base = {**self.ctx(), "series": (brand or card_title(script.title)).upper()}
         if palette:
             base["p"] = palette
         for i, sc in enumerate(plan.scenes):
@@ -139,7 +141,7 @@ class HyperframesBuilder:
                     "over_y": int(c["height"] * tl["over_title_y"]), "title_y": int(c["height"] * tl["title_y"]),
                     "line_h": int(self.style.typography["display"]["title_px"] * self.style.typography["display"]["line_height"]),
                     "sub_y": int(c["height"] * tl["subtitle_y"]), "date_y": int(c["height"] * tl["date_y"]),
-                    "over": "THE" if not series.lower().startswith("the ") else "", "line1": line1, "line2": line2,
+                    "over": "THE" if brand and not brand.lower().startswith("the ") else "", "line1": line1, "line2": line2,
                     "subtitle": sc.kicker, "date_text": date_text, "t1": round(t1, 3), "t2": round(t2, 3)})
             else:
                 tpl = "scene_outro.html.j2"
@@ -184,7 +186,7 @@ class HyperframesBuilder:
         if sfx_clips:
             make_whoosh(hf / "assets/audio/whoosh.wav")
         variables = [
-            {"id": "series", "type": "string", "label": "Series title", "default": series},
+            {"id": "series", "type": "string", "label": "Series title", "default": brand},
             {"id": "accent", "type": "color", "label": "Accent (gold)", "default": (palette or self.style.palette)["gold"]},
         ]
         index = self.env.get_template("index.html.j2").render(
