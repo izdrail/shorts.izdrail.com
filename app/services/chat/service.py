@@ -447,10 +447,12 @@ class ChatService:
             self.db.add_message(pid, "assistant", f'Nothing in the YouTube Audio Library index matches "{query}".')
             return
         lines = [f"• {h['title']}" for h in hits]
+        links = [{"label": f"Use {h['title']}", "fill": f"use music {h['title']}"} for h in hits]
         self.db.add_message(pid, "assistant",
                             "Found in the YouTube Audio Library:\n" + "\n".join(lines) +
-                            "\nSay \"use music <name>\" and I'll download it and set it for this Short. "
-                            "New downloads start unverified: check the licence in YouTube Studio before publishing.")
+                            "\nTap a track to try it, or say \"use music <name>\". "
+                            "New downloads start unverified: check the licence in YouTube Studio before publishing.",
+                            "text", {"links": links})
 
     def _resolve_track(self, title: str) -> dict:
         t = (title or "").strip().lower()

@@ -488,6 +488,19 @@ def test_rule_intents_manage(text, kind, args):
         assert it.args.get(k) == v
 
 
+def test_music_search_results_offer_tap_to_use_chips(env):
+    ctx, c, *_ = env
+    class FakeIndex:
+        def search(self, q, n):
+            return [{"title": "Ocean Floor"}, {"title": "Ocean View"}]
+    ctx.pipeline.music.index = FakeIndex()
+    pid = start(env)
+    st = say(env, pid, "find music ocean")
+    m = st["messages"][-1]
+    assert "Tap a track" in m["text"]
+    assert [l["fill"] for l in m["data"]["links"]] == ["use music Ocean Floor", "use music Ocean View"]
+
+
 def test_music_toggle_still_wins_over_list_words():
     assert parse_rules("no music please").kind == "music" and parse_rules("no music please").args["on"] is False
     assert parse_rules("remove the music").args["on"] is False

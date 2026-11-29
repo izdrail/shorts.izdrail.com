@@ -106,7 +106,10 @@
       if (dt.audio) { var au = el('audio'); au.controls = true; au.preload = 'none'; au.src = dt.audio; md.appendChild(au); }
       if (dt.links) {
         var lk = el('div', 'acts');
-        dt.links.forEach(function (l) { var a2 = el('a', '', l.label); a2.href = l.url; lk.appendChild(a2); });
+        dt.links.forEach(function (l) {
+          if (l.fill) { var b2 = el('button', '', l.label); b2.type = 'button'; b2.setAttribute('data-fill', l.fill); lk.appendChild(b2); }
+          else { var a2 = el('a', '', l.label); a2.href = l.url; lk.appendChild(a2); }
+        });
         md.appendChild(lk);
       }
       if (dt.navigate && location.pathname !== dt.navigate) { location.href = dt.navigate; return; }
@@ -118,11 +121,13 @@
     if (atEnd) $('scroll').scrollTop = $('scroll').scrollHeight;
   }
 
-  var ideas = $('ideas');
-  if (ideas) ideas.addEventListener('click', function (ev) {
+  function fillBox(ev) {
     var b = ev.target.closest('button[data-fill]'); if (!b) return;
     box.value = b.getAttribute('data-fill'); box.dispatchEvent(new Event('input')); box.focus();
-  });
+  }
+  var ideas = $('ideas');
+  if (ideas) ideas.addEventListener('click', fillBox);
+  stream.addEventListener('click', fillBox);
 
   function loadList() {
     api('/api/chat/projects').then(function (d) {
