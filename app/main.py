@@ -232,7 +232,9 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
         """Seconds left for a running job, from its own progress so far (None until it is 5% in, or when not running)."""
         if j["status"] != "running" or j["progress"] < 0.05 or j["progress"] >= 1:
             return None
-        elapsed = max(0.0, _t.time() - (j.get("created_at") or _t.time()))
+        if not j.get("started_at"):
+            return None
+        elapsed = max(0.0, _t.time() - j["started_at"])
         return int(elapsed * (1 - j["progress"]) / j["progress"])
 
     def scene_image_history(pid: str, plan) -> dict:

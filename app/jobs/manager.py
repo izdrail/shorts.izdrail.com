@@ -84,7 +84,7 @@ class JobManager:
         ctx = JobContext(self.db, jid)
         _current_job.set((self.db, jid))
         attempts = job["attempts"] + 1
-        self.db.update_job(jid, status="running", attempts=attempts, error=None)
+        self.db.update_job(jid, status="running", attempts=attempts, error=None, started_at=__import__("time").time())
         try:
             if handler is None:
                 raise RuntimeError(f"no handler for job kind {job['kind']}")

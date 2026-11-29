@@ -159,7 +159,7 @@ def test_queue_shows_time_left_for_running_jobs(client):
     (d / "tmp").mkdir(parents=True)
     pid = db.create_project("ETA", {"topic": "x"}, str(d), "eta")
     jid = db.create_job(pid, "prepare", {})
-    db.update_job(jid, status="running", progress=0.5, created_at=time.time() - 120)
+    db.update_job(jid, status="running", progress=0.5, created_at=time.time() - 7200, started_at=time.time() - 120)
     page = client.get("/queue").text
     assert "<th>Left</th>" in page and "about 2 min" in page
     db.update_job(jid, progress=0.02)

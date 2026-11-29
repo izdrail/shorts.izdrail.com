@@ -35,6 +35,8 @@ class Database:
         self._lock = threading.RLock()
         with self.conn() as c:
             c.executescript(SCHEMA)
+            if "started_at" not in {r[1] for r in c.execute("PRAGMA table_info(jobs)")}:
+                c.execute("ALTER TABLE jobs ADD COLUMN started_at REAL")
 
     @contextmanager
     def conn(self) -> Iterator[sqlite3.Connection]:
