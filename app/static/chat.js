@@ -44,7 +44,7 @@
     else if (r.thumb_url) { var im = el('img', 'im'); im.src = r.thumb_url; im.style.width = '100%'; c.appendChild(im); }
     var side = el('div'); var dl = el('dl', 'facts');
     [['Duration', r.duration != null ? r.duration + ' s' : '-'], ['Resolution', r.resolution || '-'], ['Voice', r.voice], ['Scenes', r.scenes],
-     ['Subtitles', r.captions ? 'on' : 'off'], ['Music', r.music ? 'on' : 'off'], ['Status', r.status]].forEach(function (kv) {
+     ['Subtitles', r.captions ? 'on' : 'off'], ['Music', typeof r.music === 'string' ? r.music : (r.music ? 'on' : 'off')], ['Status', r.status]].forEach(function (kv) {
       dl.appendChild(el('dt', '', kv[0])); dl.appendChild(el('dd', '', String(kv[1])));
     });
     side.appendChild(dl);

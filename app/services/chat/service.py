@@ -728,11 +728,18 @@ class ChatService:
         p = self.db.get_project(pid)
         plan, req = self.pl.load_plan(pid), self.pl.request(pid)
         final = Path(p["dir"]) / "final.mp4"
+        track_title = ""
+        if req.music_track:
+            try:
+                track_title = next((m["title"] for m in self.pl.music.list() if m["id"] == req.music_track), "")
+            except Exception:  # noqa: BLE001 - cosmetic field only
+                track_title = ""
         return {"video_url": f"/files/{pid}/final.mp4?v={int(final.stat().st_mtime)}" if final.exists() else "",
                 "thumb_url": f"/files/{pid}/thumbnail.jpg" if (Path(p["dir"]) / "thumbnail.jpg").exists() else "",
                 "download_url": f"/files/{pid}/final.mp4", "duration": round(plan.duration, 1) if plan else None,
                 "resolution": f"{plan.width}x{plan.height}" if plan else "", "voice": f"{req.voice} ({req.tts_engine})",
-                "scenes": len(plan.scenes) if plan else 0, "captions": req.captions, "music": req.music,
+                "scenes": len(plan.scenes) if plan else 0, "captions": req.captions,
+                "music": (track_title if track_title else ("on" if req.music else "off")),
                 "status": p["status"]}
 
     def _project_info(self, pid: str, field: str) -> str:
@@ -772,6 +779,21 @@ class ChatService:
             return ans
         if field == "media":
             return f"{len(made)} of {total} images are done."
+        if field == "music":
+            if not req.music:
+                return 'Music is off for this short. Say "add music" to turn it on.'
+            if req.music_track:
+                try:
+                    track = next((m for m in self.pl.music.list() if m["id"] == req.music_track), None)
+                except Exception:  # noqa: BLE001 - library read should not break a question
+                    track = None
+                if track:
+                    return f'The music is "{track["title"]}". Say "list music" for your tracks or "find music <words>" for more.'
+                return "The music is a track that is no longer in your library."
+            return 'The music is the generated ambient bed. Say "find music <words>" to pick a real track.'
+        if field == "colours":
+            preset = req.theme_preset or "the style default"
+            return f'Video colours: {preset}. Options: royal, midnight, forest, mono, or "default colours".'
         if field == "progress":
             p = self.db.get_project(pid)
             if p and p["status"] == "done":

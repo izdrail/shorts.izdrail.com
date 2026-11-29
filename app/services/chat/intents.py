@@ -163,6 +163,10 @@ def parse_rules(text: str) -> Intent | None:
     if re.search(r"\b(subtitles?|captions?)\b", t):
         off = re.search(r"\b(remove|no|without|disable|hide|turn off|drop|off)\b", t)
         return Intent("captions", {"on": not off})
+    if re.search(r"\bwhat (?:music|track|song)\b|\bwhich (?:music|track|song)\b", t) and re.search(r"\b(this|is|playing|used|current)\b", t):
+        return Intent("project_info", {"field": "music"})
+    if re.search(r"\bwhat (?:colou?rs?|palette|theme)\b|\bwhich (?:colou?rs?|palette|theme)\b", t):
+        return Intent("project_info", {"field": "colours"})
     if re.search(r"\b(music|soundtrack|background tracks?|songs?)\b", t):
         off = re.search(r"\b(remove|no|without|disable|mute|turn off|drop|off)\b", t)
         if off and not re.search(r"\b(find|search|list|show|use|play|pick)\b", t):
@@ -218,7 +222,7 @@ set_duration {{"seconds": int}}; captions/music {{"on": bool}}; style {{"note": 
 change_intro {{"text": str, "instruction": str}}; open_project {{"title": str}}; music_pick {{"title": str}};
 rename {{"title": str}}; scene_say {{"scene": int, "text": str}} (rewrite ONE scene's spoken line);
 sfx {{"on": bool}} (transition sound effects); colours {{"preset": "royal|midnight|forest|mono|"}} (video colour theme);
-music_search {{"query": str}}; settings_set {{"key": str, "value": str}};\nproject_info {{"field": "voice|scenes|engine|media|progress"}} (questions about THIS short).
+music_search {{"query": str}}; settings_set {{"key": str, "value": str}};\nproject_info {{"field": "voice|scenes|engine|media|music|colours|progress"}} (questions about THIS short).
 If the message is not an edit or management request, answer {{"kind": "help"}}.
 Message: {msg}
 JSON:"""

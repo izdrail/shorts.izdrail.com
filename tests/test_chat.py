@@ -853,6 +853,37 @@ def test_topic_with_spoken_duration_is_created_not_refused(env):
     assert it and it.kind == "set_duration" and it.args["seconds"] == 45
 
 
+@pytest.mark.parametrize("text,field", [
+    ("what music is this?", "music"),
+    ("which track is playing", "music"),
+    ("what colours is this short using?", "colours"),
+    ("which palette is this?", "colours"),
+])
+def test_rule_intents_project_info_music_colours(text, field):
+    it = parse_rules(text)
+    assert it is not None and it.kind == "project_info", (text, it)
+    assert it.args.get("field") == field
+
+
+def test_project_info_music_and_colours_answers(env):
+    ctx, c, *_ = env
+    pid = start(env)
+    st = say(env, pid, "what colours is this short using?")
+    assert "default" in st["messages"][-1]["text"].lower()
+    say(env, pid, "make the colours midnight")
+    st = say(env, pid, "which palette is this?")
+    assert "midnight" in st["messages"][-1]["text"]
+    st = say(env, pid, "what music is this?")
+    assert "ambient bed" in st["messages"][-1]["text"]  # default: generated bed, no track picked
+    # a picked track is named, on the card too
+    ctx.pipeline.music.list = lambda: [{"id": "t1", "title": "Ocean Floor", "duration_s": 95.0, "licence_status": ""}]
+    req = ctx.pipeline.request(pid).model_copy(update={"music": True, "music_track": "t1"})
+    ctx.db.update_project(pid, request=req.model_dump(mode="json"))
+    st = say(env, pid, "what music is this?")
+    assert "Ocean Floor" in st["messages"][-1]["text"]
+    assert env[4].result(pid)["music"] == "Ocean Floor"  # the result card names the track
+
+
 def test_project_info_engine_reports_actual_provenance(env):
     from app.schemas.models import LayoutType
     ctx, c, *_ = env
