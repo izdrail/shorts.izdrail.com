@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import shlex
 import subprocess
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -23,6 +24,20 @@ class CheckResult:
         return f"{len(self.errors)} error(s), {len(self.warnings)} warning(s)"
 
 
+def _kill_group(proc: subprocess.Popen) -> None:
+    """Kill the CLI and everything it spawned (it runs in its own session), then reap it."""
+    import os
+    import signal
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        proc.kill()
+    try:
+        proc.communicate(timeout=10)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 class HyperframesRunner:
     def __init__(self, cmd: str):
         self.base = shlex.split(cmd)
@@ -31,12 +46,19 @@ class HyperframesRunner:
         # stdin is a held-open pipe: the CLI treats a closed stdin as "parent exited" and cancels the render.
         proc = subprocess.Popen([*self.base, *args], cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, text=True, start_new_session=True)
-        try:
-            out, err = proc.communicate(timeout=timeout)
-        except subprocess.TimeoutExpired as exc:
-            proc.kill()
-            proc.communicate()
-            raise HyperframesError(f"hyperframes {' '.join(args[:1])} timed out after {timeout}s") from exc
+        from app.jobs.manager import JobCancelled, cancel_requested
+        deadline = time.monotonic() + timeout
+        while True:
+            try:
+                out, err = proc.communicate(timeout=1)
+                break
+            except subprocess.TimeoutExpired as exc:
+                stop = cancel_requested()
+                if stop or time.monotonic() > deadline:
+                    _kill_group(proc)
+                    if stop:
+                        raise JobCancelled() from exc
+                    raise HyperframesError(f"hyperframes {' '.join(args[:1])} timed out after {timeout}s") from exc
         return subprocess.CompletedProcess(proc.args, proc.returncode, out, err)
 
     def check(self, hf: Path, timeout: int = 600) -> CheckResult:

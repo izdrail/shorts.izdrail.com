@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Delete {{ p.title }}{% endblock %}
+{% block body %}
+<section class="card"><h2>Delete this project?</h2>
+<p><b>{{ p.title }}</b> <span class="badge {{ p.status }}">{{ p.status }}</span></p>
+<p>This permanently removes the project folder ({{ size_mb }} MB: script, plan, audio, video, renders), its {{ jobs|length }} job(s) and its history.
+Shared images, voices and music in the libraries are kept.</p>
+{% if active %}<p class="err">A job is running for this project. It will be stopped first.</p>{% endif %}
+<form method="post" action="/projects/{{ p.id }}/delete"><input type="hidden" name="confirm" value="yes">
+<button class="danger">Yes, delete project</button> <a class="btn" href="/projects/{{ p.id }}">Keep it</a></form></section>
+{% endblock %}

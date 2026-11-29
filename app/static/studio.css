@@ -36,3 +36,11 @@ audio{height:32px;max-width:260px}.preview-ui{border:1px solid var(--line);borde
 @media(prefers-reduced-motion:no-preference){.bar div{transition:width .4s}}
 
 button.link{background:none;border:0;color:inherit;cursor:pointer;font:inherit;padding:0 0 0 .8rem;text-decoration:underline}
+
+.vwrap{display:flex;flex-direction:column;gap:6px}.vacts{display:flex;gap:8px;align-items:center}.vacts form{margin:0}
+a.btn{display:inline-block;background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px 14px;text-decoration:none;font-size:14px}
+button.danger,a.btn.danger{border-color:#9a3a3a;color:#ffb4b4}button.danger:hover,a.btn.danger:hover{background:#7a2222;color:#fff}
+.vacts a.btn,.vacts button{padding:4px 10px;font-size:13px}
+table.queue td{vertical-align:middle}table.queue .acts{white-space:nowrap}table.queue .acts form{display:inline;margin:0 2px}
+.bar.small{height:6px;width:90px;display:inline-block;vertical-align:middle}.badge.running{background:#2d5a8a}.badge.queued{background:#555}.badge.cancelled,.badge.stopping{background:#8a5a1a}
+form.clear{margin-top:12px}

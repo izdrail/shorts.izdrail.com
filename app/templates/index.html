@@ -26,9 +26,14 @@
 <section class="card"><h2>Video library</h2>
 {% if not projects %}<p class="muted">No videos yet.</p>{% endif %}
 <div class="vgrid">{% for p in projects %}
+ <div class="vwrap">
  <a class="vcard" href="/projects/{{ p.id }}">
   {% if p.has_thumb %}<img src="/files/{{ p.id }}/thumbnail.jpg" alt="">{% else %}<div class="ph"></div>{% endif %}
   <b>{{ p.title }}</b><span class="badge {{ p.status }}">{{ p.status }}</span>
-  <small>{{ p.created_at | int | timestamp }}</small></a>{% endfor %}</div></section>
+  <small>{{ p.created_at | int | timestamp }}</small></a>
+  <div class="vacts">
+   {% if p.active %}<form method="post" action="/projects/{{ p.id }}/stop"><input type="hidden" name="next" value="/"><button>Stop</button></form>{% endif %}
+   <a class="btn danger" href="/projects/{{ p.id }}/delete">Delete</a>
+  </div></div>{% endfor %}</div></section>
 <script type="application/json" id="voices-data">{{ voices_by_engine | tojson }}</script>
 {% endblock %}

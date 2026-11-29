@@ -1,7 +1,9 @@
 """Persistent background job manager: progress, cancellation, retry, recovery after restart."""
 from __future__ import annotations
+import contextvars
 import json
 import logging
+import time
 import threading
 import traceback
 from concurrent.futures import ThreadPoolExecutor
@@ -14,6 +16,22 @@ log = logging.getLogger(__name__)
 
 class JobCancelled(Exception):
     pass
+
+
+class JobBusy(Exception):
+    """The job is running; stop it first."""
+
+
+_current_job: contextvars.ContextVar[tuple[Database, str] | None] = contextvars.ContextVar("current_job", default=None)
+
+
+def cancel_requested() -> bool:
+    """True when the job running in this thread was asked to stop. Long subprocess waits poll this."""
+    cur = _current_job.get()
+    if not cur:
+        return False
+    j = cur[0].get_job(cur[1])
+    return bool(j and j["cancel"])
 
 
 class JobContext:
@@ -64,6 +82,7 @@ class JobManager:
             return
         handler = self.handlers.get(job["kind"])
         ctx = JobContext(self.db, jid)
+        _current_job.set((self.db, jid))
         attempts = job["attempts"] + 1
         self.db.update_job(jid, status="running", attempts=attempts, error=None)
         try:
@@ -72,7 +91,7 @@ class JobManager:
             handler(json.loads(job["params"] or "{}"), ctx)
             self.db.update_job(jid, status="done", stage="done", progress=1.0)
         except JobCancelled:
-            self.db.update_job(jid, status="cancelled", stage="cancelled")
+            self.db.update_job(jid, status="cancelled", stage="cancelled", progress=0)
             self.db.append_log(jid, "cancelled by user")
         except Exception as exc:  # noqa: BLE001 - recorded with traceback
             tb = traceback.format_exc()
@@ -92,6 +111,35 @@ class JobManager:
         if j["status"] == "queued":
             self.db.update_job(jid, status="cancelled", stage="cancelled")
         return True
+
+    def delete(self, jid: str) -> bool:
+        """Delete a queued or finished job. A running job must be stopped first (JobBusy)."""
+        j = self.db.get_job(jid)
+        if not j:
+            return False
+        if j["status"] == "running":
+            raise JobBusy(jid)
+        if j["status"] == "queued":
+            self.db.update_job(jid, cancel=1, status="cancelled")  # a worker that already picked it up exits at once
+        self.db.delete_job(jid)
+        with self._lock:
+            f = self._futures.pop(jid, None)
+        if f is not None:
+            f.cancel()
+        return True
+
+    def active_jobs(self, project_id: str | None = None) -> list[dict]:
+        return [j for j in self.db.list_jobs(project_id, 500) if j["status"] in ("queued", "running")]
+
+    def stop_project(self, project_id: str, wait: float = 0) -> int:
+        """Ask every active job of the project to stop; optionally wait until none is running. Returns jobs signalled."""
+        n = 0
+        for j in self.active_jobs(project_id):
+            n += bool(self.cancel(j["id"]))
+        end = time.time() + wait
+        while wait and time.time() < end and any(j["status"] == "running" for j in self.active_jobs(project_id)):
+            time.sleep(0.2)
+        return n
 
     def retry(self, jid: str) -> bool:
         j = self.db.get_job(jid)

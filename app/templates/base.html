@@ -6,6 +6,7 @@
 <header><a class="brand" href="/">Shorts Studio</a>
 <nav>{% set cur = request.url.path %}
 <a href="/" class="{{ 'on' if cur == '/' or cur.startswith('/projects') }}">Projects</a>
+<a href="/queue" class="{{ 'on' if cur.startswith('/queue') }}">Queue</a>
 <a href="/voices" class="{{ 'on' if cur.startswith('/voices') }}">Voices</a>
 <a href="/music" class="{{ 'on' if cur.startswith('/music') }}">Music</a>
 <a href="/library" class="{{ 'on' if cur.startswith('/library') }}">Images</a>

@@ -239,7 +239,13 @@ class Pipeline:
         times = sorted({0.2, *[min(plan.duration - 0.1, s.start + 0.9) for s in plan.scenes], plan.duration - 0.2})
         shots = self.runner.snapshot(hf, times, d / "qa" / "snapshots")
         step("render", 0.92, "rendering MP4")
-        final = self.runner.render(hf, d / "final.mp4", quality=quality, fps=style.canvas["fps"])
+        part = d / "final.part.mp4"  # a stopped render never leaves a half-written (or overwritten) final.mp4
+        try:
+            self.runner.render(hf, part, quality=quality, fps=style.canvas["fps"])
+            part.replace(d / "final.mp4")
+        finally:
+            part.unlink(missing_ok=True)
+        final = d / "final.mp4"
         from app.services.hyperframes.runner import normalize_loudness
         normalize_loudness(final, target_lufs=style.audio.get("loudness_lufs", -18.7) if isinstance(getattr(style, "audio", None), dict) else -18.7)
         v = checks.verify_mp4(final, style.canvas["width"], style.canvas["height"], style.canvas["fps"], plan.duration)

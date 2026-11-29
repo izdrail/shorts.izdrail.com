@@ -31,6 +31,10 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
     api.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
     tpl = Jinja2Templates(directory=str(BASE / "templates"))
     import time as _t
+    def _age(v):
+        d = max(0, int(_t.time() - (v or 0)))
+        return f"{d}s" if d < 90 else f"{d // 60}m" if d < 5400 else f"{d // 3600}h {d % 3600 // 60}m" if d < 172800 else f"{d // 86400}d"
+    tpl.env.filters["age"] = _age
     tpl.env.filters["timestamp"] = lambda v: _t.strftime("%Y-%m-%d %H:%M", _t.localtime(v))
     from app.auth import install as install_auth
     install_auth(api, ctx.settings, tpl)  # refuses to start without ADMIN_USER / ADMIN_PASSWORD_HASH / SECRET_KEY
@@ -72,8 +76,10 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
     @api.get("/", response_class=HTMLResponse)
     def home(request: Request):
         projects = ctx.db.list_projects()
+        active = {j["project_id"] for j in ctx.jobs.active_jobs()}
         for p in projects:
             p["has_thumb"] = (Path(p["dir"]) / "thumbnail.jpg").exists()
+            p["active"] = p["id"] in active
         saved = ctx.db.get_settings()
         engines = ["auto", "xtts", "coqui", "piper", "gtts", "videos_repo"]
         return tpl.TemplateResponse(request, "index.html", {
@@ -184,11 +190,84 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
         ctx.jobs.submit(pid, "render", {"project_id": pid, "quality": quality})
         return RedirectResponse(f"/projects/{pid}", 303)
 
+    def back(next_: str, default: str) -> str:
+        return next_ if next_ in ("/queue", "/") else default  # only our own pages, never an arbitrary redirect
+
     @api.post("/jobs/{jid}/cancel")
-    def cancel(jid: str):
+    def cancel(jid: str, next: str = Form("")):
         ok = ctx.jobs.cancel(jid)
         j = ctx.db.get_job(jid)
-        return RedirectResponse(f"/projects/{j['project_id']}" if j else "/", 303) if ok or j else JSONResponse({"ok": ok}, 404)
+        if not j:
+            return JSONResponse({"ok": ok}, 404)
+        return RedirectResponse(back(next, f"/projects/{j['project_id']}"), 303)
+
+    @api.post("/jobs/{jid}/delete")
+    def delete_job(jid: str, next: str = Form("")):
+        from app.jobs.manager import JobBusy
+        try:
+            if not ctx.jobs.delete(jid):
+                raise HTTPException(404, "unknown job")
+        except JobBusy:
+            raise HTTPException(409, "job is running: stop it first")
+        return RedirectResponse(back(next, "/queue"), 303)
+
+    def queue_rows() -> list[dict]:
+        titles = {p["id"]: p["title"] for p in ctx.db.list_projects(1000)}
+        rows = ctx.db.list_jobs(None, 300)
+        for j in rows:
+            j["project_title"] = titles.get(j["project_id"], "(deleted project)")
+            j["stopping"] = j["status"] == "running" and bool(j["cancel"])
+            j["log"] = ""  # the list never needs the log
+        order = {"running": 0, "queued": 1}
+        return sorted(rows, key=lambda j: (order.get(j["status"], 2), -j["created_at"]))
+
+    @api.get("/queue", response_class=HTMLResponse)
+    def queue_page(request: Request):
+        rows = queue_rows()
+        return tpl.TemplateResponse(request, "queue.html", {
+            "jobs": rows, "active": sum(j["status"] in ("queued", "running") for j in rows)})
+
+    @api.get("/api/queue")
+    def queue_api():
+        return {"jobs": [{k: j[k] for k in ("id", "project_id", "project_title", "kind", "status", "stage", "progress",
+                                            "stopping", "attempts", "error", "created_at", "updated_at")} for j in queue_rows()]}
+
+    @api.post("/queue/clear-finished")
+    def clear_finished():
+        for j in ctx.db.list_jobs(None, 1000):
+            if j["status"] in ("done", "failed", "cancelled"):
+                ctx.jobs.delete(j["id"])
+        return RedirectResponse("/queue", 303)
+
+    @api.post("/projects/{pid}/stop")
+    def stop_project(pid: str, next: str = Form("")):
+        project_or_404(pid)
+        ctx.jobs.stop_project(pid)
+        return RedirectResponse(back(next, f"/projects/{pid}"), 303)
+
+    @api.get("/projects/{pid}/delete", response_class=HTMLResponse)
+    def delete_project_confirm(request: Request, pid: str):
+        p = project_or_404(pid)
+        d = Path(p["dir"])
+        size = sum(f.stat().st_size for f in d.rglob("*") if f.is_file()) if d.exists() else 0
+        return tpl.TemplateResponse(request, "project_delete.html", {
+            "p": p, "size_mb": round(size / 1e6, 1), "jobs": ctx.db.list_jobs(pid, 500),
+            "active": len(ctx.jobs.active_jobs(pid))})
+
+    @api.post("/projects/{pid}/delete")
+    def delete_project_do(pid: str, confirm: str = Form("")):
+        from app.jobs.manager import JobBusy
+        from app.services.projects import DeleteRefused, delete_project
+        project_or_404(pid)
+        if confirm != "yes":
+            raise HTTPException(400, "deletion needs confirmation")
+        try:
+            delete_project(ctx.db, ctx.jobs, ctx.settings.projects_dir, pid)
+        except JobBusy:
+            raise HTTPException(409, "its job is still stopping: try again in a moment")
+        except DeleteRefused as exc:
+            raise HTTPException(400, str(exc))
+        return RedirectResponse("/", 303)
 
     @api.post("/jobs/{jid}/retry")
     def retry(jid: str):

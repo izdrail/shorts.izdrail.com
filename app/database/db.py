@@ -121,6 +121,17 @@ class Database:
         with self.conn() as c:
             return [dict(r) for r in c.execute(q, a)]
 
+    def delete_job(self, jid: str) -> None:
+        with self.conn() as c:
+            c.execute("DELETE FROM jobs WHERE id=?", (jid,))
+
+    def delete_project_rows(self, pid: str) -> None:
+        """Project row, its jobs and its history in one transaction."""
+        with self.conn() as c:
+            c.execute("DELETE FROM jobs WHERE project_id=?", (pid,))
+            c.execute("DELETE FROM history WHERE project_id=?", (pid,))
+            c.execute("DELETE FROM projects WHERE id=?", (pid,))
+
     # settings
     def set_setting(self, key: str, value: Any) -> None:
         with self.conn() as c:
