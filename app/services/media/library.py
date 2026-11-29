@@ -104,6 +104,22 @@ class MediaLibrary:
         scored = sorted(((similarity(query, docs[r["id"]], idf), r) for r in rows), key=lambda x: -x[0])
         return [s for s in scored[:limit] if s[0] > 0]
 
+    def delete(self, asset_ids: list[str], keep_root: Path | None = None) -> int:
+        """Remove assets (file + row). Only files inside the library directory are ever unlinked."""
+        root = (keep_root or self.root).resolve()
+        n = 0
+        for aid in asset_ids:
+            row = self.get(aid)
+            if not row:
+                continue
+            f = Path(row["path"]).resolve()
+            if root in f.parents:
+                f.unlink(missing_ok=True)
+            with self.db.conn() as c:
+                c.execute("DELETE FROM assets WHERE id=?", (aid,))
+            n += 1
+        return n
+
     def mark_used(self, aid: str) -> None:
         with self.db.conn() as c:
             c.execute("UPDATE assets SET uses=uses+1 WHERE id=?", (aid,))

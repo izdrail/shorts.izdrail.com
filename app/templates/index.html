@@ -24,6 +24,7 @@
   <button class="primary">Create</button>
 </form></section>
 <section class="card"><h2>Video library</h2>
+{% if projects %}<p><a class="btn danger" href="/clear-projects">Delete all projects…</a></p>{% endif %}
 {% if not projects %}<p class="muted">No videos yet.</p>{% endif %}
 <div class="vgrid">{% for p in projects %}
  <div class="vwrap">

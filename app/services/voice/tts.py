@@ -189,8 +189,9 @@ class TTSService:
 
     def voices(self, engine: str) -> list[str]:
         if engine == "piper":
+            from app.services.voice.piper_catalog import PIPER_VOICES
             local = sorted(p.stem for p in (self.s.cache_dir / "voices").glob("*.onnx"))
-            return local or ["en_GB-alan-medium", "en_US-lessac-medium", "en_GB-northern_english_male-medium"]
+            return [*local, *[v for v in PIPER_VOICES if v not in local]]  # downloaded first, then the whole catalogue
         if engine == "xtts":
             return self.clones.names()
         if engine == "coqui":

@@ -19,7 +19,7 @@ MODEL_LICENSE = {
     "stabilityai/sd-turbo": "Stability AI Community License (free for research and for organisations/individuals under USD 1M annual revenue; "
                             "https://huggingface.co/stabilityai/sd-turbo/blob/main/LICENSE.md)",
 }
-NEGATIVE = "text, watermark, logo, caption, deformed, blurry, low quality, collage, grid, multiple panels, split screen, tiled, mosaic"
+NEGATIVE = "photo, photograph, realistic, text, watermark, logo, caption, deformed, blurry, low quality, collage, grid, multiple panels, split screen, tiled, mosaic"
 
 
 class ImageGenError(RuntimeError):
@@ -58,8 +58,8 @@ class RemoteBackend:
 class LocalBackend:
     name = "local"
 
-    def __init__(self, model: str = "stabilityai/sd-turbo"):
-        self.model, self._pipe = model, None
+    def __init__(self, model: str = "stabilityai/sd-turbo", steps: int = 1):
+        self.model, self._pipe, self.steps = model, None, max(1, min(8, int(steps)))
 
     def available(self) -> bool:
         try:
@@ -81,23 +81,29 @@ class LocalBackend:
             self._pipe = AutoPipelineForText2Image.from_pretrained(
                 self.model, torch_dtype=torch.float16 if dev == "cuda" else torch.float32).to(dev)
         g = torch.Generator().manual_seed(seed)
-        img = self._pipe(prompt=prompt, num_inference_steps=1, guidance_scale=0.0, width=width, height=height,
+        img = self._pipe(prompt=prompt, num_inference_steps=self.steps, guidance_scale=0.0, width=width, height=height,
                          generator=g).images[0]
         buf = io.BytesIO()
         img.save(buf, "PNG")
         return buf.getvalue()
 
 
-def build_prompt(text: str, style: str = "editorial photo") -> str:
+STYLES = {
+    "cartoon": "cartoon illustration, flat vibrant colors, bold clean outlines, simple shapes, children's book style, no text, no logos",
+    "photo": "editorial photo, natural light, high detail, no text, no logos",
+}
+
+
+def build_prompt(text: str, style: str = "photo") -> str:
     t = " ".join(text.split())[:240]
-    return f"{t}, {style}, natural light, high detail, no text, no logos"
+    return f"{t}, {STYLES.get(style, STYLES['photo'])}"
 
 
 class ImageGenerator:
     def __init__(self, settings: Settings, library, backends: list[Backend] | None = None):
         self.s, self.lib = settings, library
         self.backends = backends if backends is not None else [
-            LocalBackend(settings.image_model),  # local GPU first
+            LocalBackend(settings.image_model, getattr(settings, "image_steps", 1)),  # local GPU first
             RemoteBackend(settings.image_api_url, settings.image_api_key),  # optional fallback
         ]
         if settings.image_backend in ("remote", "local"):
@@ -108,7 +114,7 @@ class ImageGenerator:
 
     def generate(self, prompt: str, *, scene_text: str = "", size: tuple[int, int] = (1080, 1114), seed: int | None = None,
                  variation: int = 0) -> dict:
-        prompt = build_prompt(prompt)
+        prompt = build_prompt(prompt, getattr(self.s, "image_style", "photo"))
         if not prompt.strip():
             raise ImageGenError("empty prompt")
         seed = seed if seed is not None else int(hashlib.sha256(f"{prompt}|{variation}".encode()).hexdigest()[:8], 16)

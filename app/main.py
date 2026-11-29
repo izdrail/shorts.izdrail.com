@@ -302,6 +302,42 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
             rows = [r for _s, r in ctx.pipeline.lib.search(q, 50)]
         return tpl.TemplateResponse(request, "library.html", {"assets": rows, "q": q})
 
+    def _image_counts() -> dict:
+        from app.services.projects import used_asset_ids
+        rows = ctx.pipeline.lib.all()
+        used = used_asset_ids(ctx.settings.projects_dir)
+        return {"total": len(rows), "ai": sum((r["source"] or "") == "ai-generated" for r in rows),
+                "used": sum(r["id"] in used for r in rows)}
+
+    @api.get("/library/clear", response_class=HTMLResponse)
+    def library_clear_confirm(request: Request):
+        return tpl.TemplateResponse(request, "library_clear.html", {"c": _image_counts()})
+
+    @api.post("/library/clear")
+    def library_clear(confirm: str = Form(""), scope: str = Form("all"), include_used: bool = Form(False)):
+        from app.services.projects import clear_images
+        if confirm != "yes":
+            raise HTTPException(400, "deletion needs confirmation")
+        if scope not in ("all", "ai"):
+            raise HTTPException(422, "bad scope")
+        clear_images(ctx.db, ctx.pipeline.lib, ctx.settings.projects_dir, ctx.settings.cache_dir, scope, include_used)
+        return RedirectResponse("/library", 303)
+
+    @api.get("/clear-projects", response_class=HTMLResponse)
+    def projects_clear_confirm(request: Request):
+        ps = ctx.db.list_projects(100000)
+        return tpl.TemplateResponse(request, "projects_clear.html", {"n": len(ps), "active": len(ctx.jobs.active_jobs())})
+
+    @api.post("/clear-projects")
+    def projects_clear(confirm: str = Form("")):
+        from app.services.projects import delete_all_projects
+        if confirm != "yes":
+            raise HTTPException(400, "deletion needs confirmation")
+        res = delete_all_projects(ctx.db, ctx.jobs, ctx.settings.projects_dir)
+        if res["failed"]:
+            raise HTTPException(409, f"{res['deleted']} deleted; {len(res['failed'])} could not be removed (a job would not stop): try again")
+        return RedirectResponse("/", 303)
+
     @api.post("/library/upload")
     async def upload(file: UploadFile = File(...), title: str = Form(""), tags: str = Form("")):
         limit = ctx.settings.max_upload_mb * 1024 * 1024

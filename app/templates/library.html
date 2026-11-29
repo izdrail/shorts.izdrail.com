@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block body %}
 <section class="card"><h2>Media library</h2>
+<p><a class="btn danger" href="/library/clear">Delete all images…</a></p>
 <form method="get" action="/library"><input name="q" value="{{ q }}" placeholder="search title or tags"><button>Search</button></form>
 <form method="post" action="/library/upload" enctype="multipart/form-data" class="grid">
 <label>Image<input type="file" name="file" accept="image/*"></label><label>Title<input name="title"></label><label>Tags<input name="tags"></label><button>Upload</button></form>

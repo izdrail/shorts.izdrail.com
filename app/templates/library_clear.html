@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Delete images{% endblock %}
+{% block body %}
+<section class="card"><h2>Delete images?</h2>
+<p>The library holds <b>{{ c.total }}</b> image(s): {{ c.ai }} AI-generated, {{ c.total - c.ai }} stock or uploaded. {{ c.used }} are used by existing projects.</p>
+<form method="post" action="/library/clear"><input type="hidden" name="confirm" value="yes">
+<label class="chk"><input type="radio" name="scope" value="all" checked> All images</label>
+<label class="chk"><input type="radio" name="scope" value="ai"> Only AI-generated images</label>
+<label class="chk"><input type="checkbox" name="include_used" value="true"> Also delete images used by existing projects (those projects will need new images before they can be rendered again)</label>
+<p class="muted">Finished videos are not touched. This cannot be undone.</p>
+<button class="danger">Yes, delete images</button> <a class="btn" href="/library">Keep them</a></form></section>
+{% endblock %}

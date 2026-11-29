@@ -96,10 +96,12 @@ def test_image_generation_stores_licence_and_is_reproducible(settings, tmp_path)
     assert be.calls[2][1] != be.calls[0][1]
 
 
-def test_image_generation_failure_is_reported(settings):
+def test_image_generation_failure_is_reported(settings, monkeypatch):
     db = Database(settings.db_path); lib = MediaLibrary(db, settings.library_dir)
     with pytest.raises(ImageGenError, match="boom"):
         ImageGenerator(settings, lib, backends=[FakeBackend(ok=False)]).generate("x")
+    from app.services.media.imagegen import LocalBackend
+    monkeypatch.setattr(LocalBackend, "available", lambda self: False)
     with pytest.raises(ImageGenError, match="not configured"):
         ImageGenerator(settings, lib).generate("x")  # no key, no diffusers
 

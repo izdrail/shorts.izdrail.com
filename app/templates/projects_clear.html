@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Delete all projects{% endblock %}
+{% block body %}
+<section class="card"><h2>Delete all {{ n }} project(s)?</h2>
+<p>This permanently removes every project folder (scripts, plans, audio, renders and finished videos), all their jobs and history.
+Shared images, voices and music in the libraries are kept.</p>
+{% if active %}<p class="err">{{ active }} job(s) are running or queued. They will be stopped first.</p>{% endif %}
+<form method="post" action="/clear-projects"><input type="hidden" name="confirm" value="yes">
+<button class="danger">Yes, delete all projects</button> <a class="btn" href="/">Keep them</a></form></section>
+{% endblock %}

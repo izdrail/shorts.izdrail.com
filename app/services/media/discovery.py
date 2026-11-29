@@ -257,6 +257,8 @@ class MediaDiscovery:
         query = scene.search_query or " ".join(scene.keywords)
         if not query.strip():
             return None
+        if getattr(self.s, "image_style", "") == "cartoon" and visual == VisualSource.auto and self.generator is not None and self._gen_ok():
+            visual = VisualSource.ai  # cartoon style: every scene gets a generated cartoon image, no stock photos or library reuse
         # 1. existing library
         if visual in (VisualSource.auto, VisualSource.local, VisualSource.stock):
             for sc, row in self.lib.search(query, 5, exclude=used_ids):

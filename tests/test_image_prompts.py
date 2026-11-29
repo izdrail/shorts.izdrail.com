@@ -83,6 +83,7 @@ def test_short_beats_get_minimum_hold_without_moving_other_boundaries():
 
 
 def test_media_choice_is_logged_per_scene(settings):
+    settings.image_style = "photo"
     db = Database(settings.db_path); lib = MediaLibrary(db, settings.library_dir)
     d = MediaDiscovery(settings, lib, providers=None)
     d.generator = ImageGenerator(settings, lib, backends=[Backend()])
@@ -283,6 +284,7 @@ def test_more_context_words_block_boost_and_reuse():
 
 
 def test_face_check_skipped_without_opencv_and_rejects_with_stub(monkeypatch, settings, tmp_path):
+    settings.image_style = "photo"
     from app.services.media import faces, discovery
     from app.services.media.discovery import Candidate
     img = tmp_path / "a.jpg"; Image.new("RGB", (800, 600), "gray").save(img)
