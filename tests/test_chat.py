@@ -617,3 +617,12 @@ def test_scene_say_rewrites_one_scene_and_reuses_the_rest(env):
     fresh = [s for s in plan2.scenes if s.media and s.media.asset_id and s.media.asset_id not in old_assets]
     assert 1 <= len(fresh) <= 2  # only the rewritten scene (and its merge partner) needed a new image
 
+
+
+def test_chat_rename_survives_scene_rewrite(env):
+    ctx, *_ = env
+    pid = start(env)
+    say(env, pid, "rename this short to Lasting Title")
+    say(env, pid, "scene 3 should say This is the updated third line.")
+    assert ctx.db.get_project(pid)["title"] == "Lasting Title"
+    assert ctx.pipeline.load_script(pid).title == "Lasting Title"

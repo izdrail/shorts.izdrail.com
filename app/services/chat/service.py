@@ -184,7 +184,12 @@ class ChatService:
             title = re.sub(r"\s+", " ", str(a.get("title") or "").strip().strip("\"'")).strip()
             if not title:
                 raise ChatError("Rename it to what?")
-            self.db.update_project(pid, title=title[:100])
+            script = self.pl.load_script(pid)
+            if script:
+                script.title = title[:100]
+                self.pl.save_script(pid, script)
+            else:
+                self.db.update_project(pid, title=title[:100])
             self.db.add_message(pid, "assistant", f'Renamed to "{title[:100]}".')
         elif k == "scene_say":
             n = int(a.get("scene") or 0)

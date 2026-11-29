@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import os
+import tempfile
 from datetime import datetime
 from pathlib import Path
 from typing import Callable
@@ -35,6 +37,18 @@ def load_style(settings: Settings, name: str = "reference-style") -> StyleProfil
     if not p.exists():
         p = Path(__file__).resolve().parents[2] / "styles" / f"{name}.json"
     return StyleProfile.model_validate(json.loads(p.read_text()))
+
+
+def _atomic_text(path: Path, text: str) -> None:
+    """Readers see the old or new complete file while a job saves it."""
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix="." + path.name)
+    try:
+        with os.fdopen(fd, "w") as out:
+            out.write(text)
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
 
 
 class Pipeline:
@@ -73,7 +87,7 @@ class Pipeline:
         return Script.model_validate_json(p.read_text()) if p.exists() else None
 
     def save_script(self, pid: str, script: Script) -> None:
-        (self.pdir(pid) / "script.json").write_text(script.model_dump_json(indent=2))
+        _atomic_text(self.pdir(pid) / "script.json", script.model_dump_json(indent=2))
         self.db.update_project(pid, script=script.model_dump(mode="json"), title=script.title)
 
     def load_plan(self, pid: str) -> ScenePlan | None:
@@ -81,7 +95,7 @@ class Pipeline:
         return ScenePlan.model_validate_json(p.read_text()) if p.exists() else None
 
     def save_plan(self, pid: str, plan: ScenePlan) -> None:
-        (self.pdir(pid) / "scene_plan.json").write_text(plan.model_dump_json(indent=2))
+        _atomic_text(self.pdir(pid) / "scene_plan.json", plan.model_dump_json(indent=2))
         self.db.update_project(pid, plan=plan.model_dump(mode="json"))
 
     # ---------- stage B/C/D/E: prepare ----------
