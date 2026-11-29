@@ -55,6 +55,9 @@ class ChatService:
         if not text:
             raise ChatError("Paste your script or tell me what video to make.")
         script_mode = looks_like_script(text)
+        if not script_mode and parse_rules(text) is not None:
+            raise ChatError("That's something I do inside a Short — pick one of yours on the left and ask me there. "
+                            "Or paste a script (or an idea) here to make a new one.")
         if not script_mode and self.llm is None:
             raise ChatError("To write a script from a short idea I need the writing model, and it is not configured here. "
                             "Paste the script itself and I will do the rest.")

@@ -118,6 +118,12 @@
     if (atEnd) $('scroll').scrollTop = $('scroll').scrollHeight;
   }
 
+  var ideas = $('ideas');
+  if (ideas) ideas.addEventListener('click', function (ev) {
+    var b = ev.target.closest('button[data-fill]'); if (!b) return;
+    box.value = b.getAttribute('data-fill'); box.dispatchEvent(new Event('input')); box.focus();
+  });
+
   function loadList() {
     api('/api/chat/projects').then(function (d) {
       var nav = $('plist'); nav.textContent = '';

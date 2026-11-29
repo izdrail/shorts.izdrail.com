@@ -712,3 +712,12 @@ def test_stop_with_a_queued_edit_says_cancelled(env):
     assert any(m["text"].startswith(("Stopped.", "Cancelled ")) for m in msgs if m["role"] == "assistant")
     assert not [a for a in ctx.db.actions(pid) if a["state"] == "queued"]
     idle(ctx, pid)
+
+
+def test_command_on_the_new_short_home_is_refused_with_directions(env):
+    ctx, c, *_ = env
+    before = len(ctx.db.list_projects())
+    r = c.post("/api/chat", json={"text": "list my shorts"})
+    assert r.status_code == 422
+    assert "pick one of yours" in r.json()["detail"].lower() or "inside a Short" in r.json()["detail"]
+    assert len(ctx.db.list_projects()) == before  # no junk project created
