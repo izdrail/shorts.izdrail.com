@@ -116,6 +116,21 @@ def test_delete_all_images_keeps_used_ones_unless_asked(env):
     assert c.post("/library/clear", data={"confirm": "yes", "scope": "bogus"}).status_code == 422
 
 
+def test_delete_one_image_refuses_used_and_removes_free(env):
+    ctx, c = env
+    free, used = add_img(ctx, "loosemoon", "upload"), add_img(ctx, "pinned", "ai-generated")
+    pid, d = mk_project(ctx, "A", 1)
+    (d / "scene_plan.json").write_text(json.dumps({"scenes": [{"id": "s01", "media": {"asset_id": used["id"]}}]}))
+    assert c.post(f"/library/{used['id']}/delete").status_code == 409          # in-use refuses
+    assert ctx.pipeline.lib.get(used["id"]) and Path(used["path"]).exists()
+    assert c.post("/library/nope/delete").status_code == 404
+    page = c.get("/library").text
+    assert f"/library/{free['id']}/delete" in page                                # free image offers Delete
+    assert f"/library/{used['id']}/delete" not in page                            # used image hides it (plan scan, not the uses counter)
+    assert c.post(f"/library/{free['id']}/delete", follow_redirects=False).status_code == 303
+    assert ctx.pipeline.lib.get(free["id"]) is None and not Path(free["path"]).exists()
+
+
 def test_library_delete_never_unlinks_outside_library(env, tmp_path):
     ctx, c = env
     outside = tmp_path / "precious.jpg"; Image.new("RGB", (800, 600), "red").save(outside)

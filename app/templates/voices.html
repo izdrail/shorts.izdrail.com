@@ -13,7 +13,7 @@ Only upload a voice that is yours or that the speaker has agreed to. The sample 
 <span class="tag {{ 'ok' if v.consent_confirmed else 'warn' }}">{{ 'consent recorded' if v.consent_confirmed else 'no consent record' }}</span>
 <audio controls preload="none" src="/voices/{{ v.name }}/sample.wav"></audio>
 <form method="post" action="/voices/{{ v.name }}/test" class="inline"><button {{ '' if xtts_ok else 'disabled' }}>Test</button></form>
-<form method="post" action="/voices/{{ v.name }}/delete" class="inline" onsubmit="return confirm('Delete this voice?')"><button>Delete</button></form></div>
+<form method="post" action="/voices/{{ v.name }}/delete" class="inline" data-confirm="Delete this voice?"><button>Delete</button></form></div>
 {% else %}<p class="muted">No cloned voices yet.</p>{% endfor %}</section>
 <section class="card"><h2>Add a voice</h2>
 <form method="post" action="/voices" enctype="multipart/form-data" class="grid">

@@ -110,7 +110,17 @@ def test_pages_carry_no_inline_javascript(raw):
     raw.post("/login", data={"username": "admin", "password": TEST_PASSWORD})
     for path in ("/", "/queue", "/settings", "/voices", "/music", "/library", "/appearance", "/classic"):
         body = raw.get(path).text
-        assert "<script>" not in body and "onerror=" not in body and "onclick=" not in body, path
+        assert "<script>" not in body and "onerror=" not in body and "onclick=" not in body and "onsubmit=" not in body, path
+
+
+def test_destructive_forms_confirm_via_data_attribute_not_inline_handlers(raw):
+    """script-src 'self' blocks inline onsubmit confirm()s, which would let deletes through with no question."""
+    from tests.conftest import TEST_PASSWORD
+    raw.post("/login", data={"username": "admin", "password": TEST_PASSWORD})
+    import re
+    for path in ("/voices", "/music", "/library"):
+        body = raw.get(path).text
+        assert not re.search(r"<form[^>]*\son[a-z]+\s*=", body), path  # no inline handlers on any form
 
 
 def test_static_assets_revalidate_so_deploys_are_not_stale(raw):

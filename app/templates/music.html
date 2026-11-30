@@ -15,7 +15,7 @@
 {% if t.licence_status == 'unverified' %}<form method="post" action="/music/{{ t.id }}/verify" class="inline">
 <label class="chk"><input type="checkbox" name="checked" value="true" required> I checked it in YouTube Studio</label>
 <select name="attribution_required"><option value="no">no credit needed</option><option value="yes">credit required (CC BY)</option></select><button>Mark verified</button></form>{% endif %}
-<form method="post" action="/music/{{ t.id }}/delete" class="inline" onsubmit="return confirm('Remove this track?')"><button>Remove</button></form>
+<form method="post" action="/music/{{ t.id }}/delete" class="inline" data-confirm="Remove this track?"><button>Remove</button></form>
 <small class="muted" style="flex-basis:100%">{{ t.licence_note }}</small></div>
 {% else %}<p class="muted">Nothing here yet. Search above, or upload your own.</p>{% endfor %}</section>
 <section class="card"><h2>Upload a track</h2>

@@ -369,7 +369,10 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
             rows = [r for r in rows if (r["source"] or "") == "ai-generated"]
         elif src == "other":
             rows = [r for r in rows if (r["source"] or "") != "ai-generated"]
-        return tpl.TemplateResponse(request, "library.html", {"assets": rows, "q": q, "src": src, "counts": counts})
+        from app.services.projects import used_asset_ids
+        used = used_asset_ids(ctx.settings.projects_dir)
+        return tpl.TemplateResponse(request, "library.html", {"assets": rows, "q": q, "src": src, "counts": counts,
+                                                              "used_ids": used})
 
     @api.post("/library/generate")
     def library_generate(prompt: str = Form(...), model: str = Form("")):
@@ -419,6 +422,17 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
         if scope not in ("all", "ai"):
             raise HTTPException(422, "bad scope")
         clear_images(ctx.db, ctx.pipeline.lib, ctx.settings.projects_dir, ctx.settings.cache_dir, scope, include_used)
+        return RedirectResponse("/library", 303)
+
+    @api.post("/library/{aid}/delete")
+    def library_delete(aid: str):
+        """Delete one library image. An image used by a project scene refuses, so a short can always be re-rendered."""
+        from app.services.projects import used_asset_ids
+        if ctx.pipeline.lib.get(aid) is None:
+            raise HTTPException(404, "no such image")
+        if aid in used_asset_ids(ctx.settings.projects_dir):
+            raise HTTPException(409, "this image is used by a project scene; remove it from the scene first")
+        ctx.pipeline.lib.delete([aid])
         return RedirectResponse("/library", 303)
 
     @api.get("/clear-projects", response_class=HTMLResponse)

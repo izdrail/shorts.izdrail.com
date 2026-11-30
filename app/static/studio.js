@@ -53,7 +53,15 @@ document.querySelectorAll('input[type=color]').forEach(function(i){
 })();
 
 /* Generating an image takes a few seconds on CPU: show that something is happening and stop double submits. */
+/* Destructive forms ask once, CSP-safe: <form data-confirm="..."> confirms through one delegated
+   listener. Inline onsubmit handlers are blocked by script-src 'self', which silently skipped them. */
 document.addEventListener('submit', function (e) {
+  var f = e.target;
+  if (f && f.dataset && f.dataset.confirm && !window.confirm(f.dataset.confirm)) { e.preventDefault(); e.stopImmediatePropagation(); }
+});
+
+document.addEventListener('submit', function (e) {
+  if (e.defaultPrevented) return;
   var f = e.target, b = f.querySelector && f.querySelector('button.gen');
   if (!b) return;
   if (f.dataset.busy) { e.preventDefault(); return; }
