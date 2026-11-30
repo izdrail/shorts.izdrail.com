@@ -68,6 +68,19 @@ class JobManager:
     def register(self, kind: str, handler: Handler) -> None:
         self.handlers[kind] = handler
 
+    def join(self, timeout: float | None = None) -> None:
+        """Wait until every submitted job has run to completion, on_finish hook included.
+
+        The hook runs inside the job's own future, so a finished future means the hook (and any
+        drain it triggers) is done too; a plain "no active jobs" check can return while the hook
+        is still between marking the job done and its trailing drain. Raises whatever a job raised."""
+        while True:
+            pending = [f for f in list(self._futures.values()) if not f.done()]
+            if not pending:
+                return
+            for f in pending:
+                f.result(timeout=timeout)
+
     def submit(self, project_id: str, kind: str, params: dict, max_attempts: int = 2) -> str:
         jid = self.db.create_job(project_id, kind, params, max_attempts)
         self._enqueue(jid)
