@@ -11,6 +11,7 @@ from app.context import App
 from app.jobs.manager import JobContext
 from app.schemas.models import GenerationRequest, LayoutType, ScenePlan, VisualSource
 from app.services.audio.library import MusicError
+from app.services.media.imagegen import offline_models_status
 from app.services.chat import scripting
 from app.services.chat.intents import Intent, STYLES, looks_like_script, parse_llm, parse_rules, spoken_seconds
 from app.services.chat.voices import VoicePick, VoiceSelector
@@ -308,6 +309,27 @@ class ChatService:
             self._queue(pid, "music_pick", {"track": track["id"], "title": track["title"], "download": dl},
                         f"Music: {track['title'][:40]}",
                         f"Setting the music to \"{track['title']}\" and re-rendering. Images and narration are reused.{note}")
+        elif k == "image_model":
+            model = str(a.get("model") or "")
+            req = self.pl.request(pid)
+            cur = req.image_model or self.pl.s.image_offline_model
+            if model == cur:
+                self.db.add_message(pid, "assistant",
+                                    f"This short already uses {model} for its images. Say \"regenerate the images\" to remake them.")
+                return None
+            installed = {}
+            try:
+                installed = {m["id"]: bool(m.get("installed")) for m in offline_models_status(self.pl.s)}
+            except Exception:  # noqa: BLE001 - a status hiccup should not break chat
+                pass
+            if installed and not installed.get(model):
+                have = ", ".join(sorted(mid for mid, ok in installed.items() if ok)) or "none"
+                raise ChatError(
+                    f"{model} is not installed on the server (installed: {have}). "
+                    f'I kept {cur}. Ask Stefan to run `shorts-studio fetch-offline-images`, or say "use {cur} for the images".')
+            self._queue(pid, "image_model", {"model": model}, f"Image model: {model}",
+                        f"Switching this short's images to {model} and regenerating them. The script, voice and music stay as they are. "
+                        "This short remembers the choice; \"set image model to <name>\" changes the global default for new shorts.")
         elif k == "settings_show":
             self.db.add_message(pid, "assistant", self._settings_text(), "text",
                                 {"links": [{"label": "Open Settings", "url": "/settings"}]})
@@ -820,6 +842,10 @@ class ChatService:
             self._ensure_prepared(pid, ctx)
             self._save_req(pid, pl.request(pid).model_copy(update={"image_style": args["style"]}))
             self._images(pid, ctx)
+        elif kind == "image_model":
+            self._ensure_prepared(pid, ctx)
+            self._save_req(pid, pl.request(pid).model_copy(update={"image_model": args["model"]}))
+            self._images(pid, ctx)
         elif kind == "style":
             self._ensure_prepared(pid, ctx)
             self._save_req(pid, pl.request(pid).model_copy(update={"style_note": args["note"]}))
@@ -935,6 +961,14 @@ class ChatService:
             return ans
         if field == "media":
             return f"{len(made)} of {total} images are done."
+        if field == "image_model":
+            model = req.image_model
+            if model:
+                return (f'This short uses {model} for its images. Say "use sdxs-512-0.9 for the images" or '
+                        '"use sd-turbo for the images" to switch, or "regenerate the images" to remake them with this model.')
+            default = getattr(self.pl.s, "image_offline_model", "") or "the server default"
+            return (f'This short uses the server default, {default}. Say "use sd-turbo for the images" or '
+                    '"use sdxs-512-0.9 for the images" to pick a model for this short only.')
         if field == "music":
             pending = self._pending_music(pid)
             if not req.music:

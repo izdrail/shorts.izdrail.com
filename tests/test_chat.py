@@ -569,6 +569,48 @@ def test_make_a_short_about_a_youtube_link_is_not_music(env):
     assert i is None or i.kind != "music_youtube"
 
 
+def _fake_models(monkeypatch, installed=("sdxs-512-0.9", "sd-turbo")):
+    import app.services.chat.service as chatsvc
+    monkeypatch.setattr(chatsvc, "offline_models_status",
+                        lambda s: [{"id": m, "installed": m in installed} for m in ("sdxs-512-0.9", "sd-turbo")])
+
+
+def test_image_model_switch_regenerates_with_the_new_model(env, monkeypatch):
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    _fake_models(monkeypatch)
+    seen = []
+    orig = ctx.pipeline.imagegen.generate
+    monkeypatch.setattr(ctx.pipeline.imagegen, "generate",
+                        lambda prompt, **kw: (seen.append(kw.get("model")), orig(prompt, **kw))[1])
+    n = len(be.calls)
+    st = say(env, pid, "use sd-turbo for the images")
+    assert ctx.pipeline.request(pid).image_model == "sd-turbo"
+    assert len(be.calls) > n and seen and all(m == "sd-turbo" for m in seen)   # every image regenerated with the model
+    msgs = "\n".join((m.get("content") or m.get("text") or "") for m in st["messages"] if m["role"] == "assistant")
+    assert "sd-turbo" in msgs
+    st = say(env, pid, "what image model is this")
+    last = [m for m in st["messages"] if m["role"] == "assistant"][-1]
+    assert "sd-turbo" in (last.get("content") or last.get("text") or "")
+
+
+def test_image_model_already_in_use_and_not_installed_are_honest(env, monkeypatch):
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    _fake_models(monkeypatch, installed=("sdxs-512-0.9",))   # sd-turbo NOT on the server
+    n = len(be.calls)
+    st = say(env, pid, "use sd-turbo for the images")
+    last = [m for m in st["messages"] if m["role"] == "assistant"][-1]
+    body = (last.get("content") or last.get("text") or "").lower()
+    assert "not installed" in body and ctx.pipeline.request(pid).image_model == "" and len(be.calls) == n
+    st = say(env, pid, "what image model is this")
+    last = [m for m in st["messages"] if m["role"] == "assistant"][-1]
+    assert "default" in (last.get("content") or last.get("text") or "").lower()
+    st = say(env, pid, "use sdxs-512-0.9 for the images")    # same as the running default
+    last = [m for m in st["messages"] if m["role"] == "assistant"][-1]
+    assert "already uses" in (last.get("content") or last.get("text") or "").lower() and len(be.calls) == n
+
+
 def test_regenerate_everything_keeps_script_and_makes_new_images(env):
     ctx, c, tts, be, chat = env
     pid = start(env)
@@ -757,6 +799,10 @@ def test_series_brand_still_wins_when_set(settings):
     ("list music", "music_list", {}),
     ("find music jazz", "music_search", {"query": "jazz"}),
     ("use music Funkorama", "music_pick", {"title": "Funkorama"}),
+    ("use sd-turbo for the images", "image_model", {"model": "sd-turbo"}),
+    ("regenerate the images with sd turbo", "image_model", {"model": "sd-turbo"}),
+    ("switch the image model to sdxs", "image_model", {"model": "sdxs-512-0.9"}),
+    ("what image model is this", "project_info", {"field": "image_model"}),
     ("https://www.youtube.com/watch?v=dQw4w9WgXcQ", "music_youtube", {"video_id": "dQw4w9WgXcQ"}),
     ("use this as the music https://youtu.be/dQw4w9WgXcQ", "music_youtube", {"video_id": "dQw4w9WgXcQ"}),
     ("set the track to https://www.youtube.com/shorts/abcDEF123_- please", "music_youtube", {"video_id": "abcDEF123_-"}),

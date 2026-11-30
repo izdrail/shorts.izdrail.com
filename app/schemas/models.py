@@ -40,6 +40,7 @@ class GenerationRequest(BaseModel):
     theme_preset: str = ""  # royal | midnight | forest | mono | "" (style profile colours)
     palette: dict[str, str] = {}  # per-key hex overrides of the video palette
     image_style: str = ""  # per-project image style (photorealistic, cinematic, illustration, cartoon, photo, custom); "" = Settings default
+    image_model: str = ""  # per-project offline image model (sdxs-512-0.9, sd-turbo); "" = Settings default (image_offline_model)
     style_note: str = ""  # chat direction appended to every image prompt ("cinematic, dramatic lighting")
 
     @field_validator("palette")

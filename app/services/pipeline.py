@@ -209,7 +209,8 @@ class Pipeline:
         sc = next(s for s in plan.scenes if s.id == scene_id)
         n = sum(1 for e in self.db.history(pid) if e.get("event") == "image_generated" and e.get("detail", "").startswith(scene_id))
         row = self.imagegen.generate(prompt.strip() or sc.ai_prompt or sc.search_query or sc.headline, scene_text=sc.narration,
-                                     variation=n + int("".join(c for c in sc.id if c.isdigit()) or 0) * 100, model=model,
+                                     variation=n + int("".join(c for c in sc.id if c.isdigit()) or 0) * 100,
+                                     model=model or self.request(pid).image_model,
                                      style=self.request(pid).image_style)
         sc.media = self.discovery._choice(row, 1.0)
         self.save_plan(pid, plan)
