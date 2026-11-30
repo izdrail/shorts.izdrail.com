@@ -521,11 +521,17 @@ class ChatService:
             self._queue(pid, "image_style", {"style": st}, f"Image style: {st}",
                         f"Switching images to {st} and regenerating them one by one. Narration is reused.\n" + MODEL_STYLE_NOTE.get(model, ""))
         elif k == "style":
-            note = (a.get("note") or STYLES.get(a.get("word", ""), "")).strip()
-            if not note:
-                raise ChatError("Describe the look you want, for example \"more cinematic\" or \"warmer colours\".")
-            self._queue(pid, "style", {"note": note}, f"Restyle images: {a.get('word') or note[:30]}",
-                        f"Regenerating every image with: {note}. Narration is reused.")
+            if a.get("clear"):
+                if not (self.pl.request(pid).style_note or ""):
+                    raise ChatError("There's no extra style note set - the images already follow the normal look.")
+                self._queue(pid, "style", {"note": ""}, "Back to the normal look",
+                            "Clearing the extra style note and regenerating the images. Narration is reused.")
+            else:
+                note = (a.get("note") or STYLES.get(a.get("word", ""), "")).strip()
+                if not note:
+                    raise ChatError("Describe the look you want, for example \"more cinematic\" or \"warmer colours\".")
+                self._queue(pid, "style", {"note": note}, f"Restyle images: {a.get('word') or note[:30]}",
+                            f"Regenerating every image with: {note}. Narration is reused.")
         elif k == "change_intro":
             text = (a.get("text") or "").strip()
             if not text and self.llm is None:
@@ -534,7 +540,8 @@ class ChatService:
             self._queue(pid, "change_intro", {"text": text, "instruction": a.get("instruction", "")}, "Change the introduction",
                         "Only the first scene is redone. The rest is reused.")
         elif k == "project_info":
-            self.db.add_message(pid, "assistant", self._project_info(pid, str(a.get("field") or "")))
+            self.db.add_message(pid, "assistant",
+                                self._project_info(pid, str(a.get("field") or ""), str(a.get("name") or "")))
         elif k == "edit_script":
             text = (a.get("text") or "").strip()
             if not text:
@@ -626,6 +633,31 @@ class ChatService:
         # storing it in the message would re-fire the redirect on every later render of this chat (#18)
         self.db.add_message(pid, "assistant", f"Opening {p['title'] or 'Untitled'}…")
         return f"/chat/{p['id']}"
+
+    def _named_project_status(self, pid: str, name: str) -> str:
+        """Answer "how's the <other> video doing" for a Short that is not the one this chat belongs to."""
+        t = (name or "").strip().lower()
+        matches = [p for p in self.db.list_projects(60) if t and t in (p["title"] or "").lower()]
+        if not matches:
+            raise ChatError(f'I have no Short matching "{name}". Say "list my shorts" to see them.')
+        exact = [p for p in matches if (p["title"] or "").lower() == t]
+        p = (exact or matches)[0]
+        title = p["title"] or "Untitled"
+        if p["id"] == pid:
+            return self._status_text(pid)
+        active = {j["project_id"] for j in self.jobs.active_jobs()}
+        if p["status"] == "done":
+            return f'"{title}" is done. Say "open {name}" to switch to it.'
+        if p["id"] in active or p["status"] == "running":
+            try:
+                plan = self.pl.load_plan(p["id"])
+                photo = [sc for sc in (plan.scenes if plan else [])
+                         if sc.layout in (LayoutType.photo_headline, LayoutType.stat)]
+                made = [sc for sc in photo if sc.media and sc.media.asset_id and Path(sc.media.path).exists()]
+                return f'"{title}" is rendering - {len(made)} of {len(photo)} images done.'
+            except Exception:  # noqa: BLE001 - a broken plan file must not break the answer
+                return f'"{title}" is rendering.'
+        return f'"{title}" is {p["status"]}. Say "open {name}" to switch to it.'
 
     def _download(self, pid: str) -> None:
         p = self.db.get_project(pid)
@@ -1066,7 +1098,9 @@ class ChatService:
                 "music": ("off" if not req.music else (track_title or "on")),
                 "status": p["status"]}
 
-    def _project_info(self, pid: str, field: str) -> str:
+    def _project_info(self, pid: str, field: str, name: str = "") -> str:
+        if field == "project_status":
+            return self._named_project_status(pid, name)
         req = self.pl.request(pid)
         plan = self.pl.load_plan(pid)
         scenes = plan.scenes if plan else []

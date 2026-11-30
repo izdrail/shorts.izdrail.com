@@ -172,6 +172,22 @@ def say(env, pid, text):
     ("make another one about the army goat", "new_project", {"topic": "the army goat"}),
     ("start a new project", "new_project", {"topic": ""}),
     ("make a new short about the royals", "new_project", {"topic": "the royals"}),
+    ("the music is annoying", "music_list", {}),
+    ("less dramatic", "style", {"clear": True}),
+    ("tone it down", "style", {"clear": True}),
+    ("different pictures", "regenerate_images", {}),
+    ("I don't like the images", "regenerate_images", {}),
+    ("60 seconds", "set_duration", {"seconds": 60}),
+    ("show me the goat video", "open_project", {"title": "goat"}),
+    ("how's the goat video doing", "project_info", {"field": "project_status", "name": "goat"}),
+    ("is the goat one done", "project_info", {"field": "project_status", "name": "goat"}),
+    ("anything running", "queue", {}),
+    ("what are you working on", "queue", {}),
+    ("cancel the queue", "stop", {}),
+    ("when will it be done", "status", {}),
+    ("are we there yet", "status", {}),
+    ("start from scratch", "regenerate_all", {}),
+    ("make the whole thing again", "regenerate_all", {}),
 ])
 def test_rule_intents(text, kind, args):
     it = parse_rules(text)
@@ -1574,3 +1590,22 @@ def test_files_route_serves_report_md_as_markdown(env):
     r = c.get(f"/files/{pid}/report.md")
     assert r.status_code == 200
     assert r.headers["content-type"].startswith("text/markdown")
+
+
+def test_clearing_the_style_note_is_honest_when_none_is_set(env):
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    n = len(be.calls)
+    st = say(env, pid, "less dramatic")
+    assert len(be.calls) == n
+    assert "already follow the normal look" in st["messages"][-1]["text"]
+
+
+def test_named_project_status_answers_without_a_job(env):
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    title = ctx.db.get_project(pid)["title"] or "Untitled"
+    n = len(be.calls)
+    st = say(env, pid, f"how's the {title.split()[0].lower()} video doing")
+    assert len(be.calls) == n
+    assert "ready" in st["messages"][-1]["text"]  # same project: falls back to the normal status answer
