@@ -175,16 +175,26 @@ def test_contrast_warning():
     assert not video_warnings({"cream": "#ffffff", "bg_top": "#000000"})
 
 
+def test_default_ui_palette_keeps_aa_contrast():
+    t = ui_theme(None)
+    for fg, bg in (("ink", "bg"), ("ink", "panel"), ("mut", "bg"), ("mut", "panel"), ("gold", "bg"), ("gold", "panel")):
+        assert contrast(t[fg], t[bg]) >= 4.5, f"{fg} on {bg} drops below WCAG AA: {contrast(t[fg], t[bg])}:1"
+    # primary buttons carry --ongold text (color-mix of --bg with black) on the --gold accent
+    h = t["bg"].lstrip("#")
+    ongold = "#" + "".join(f"{int(int(h[i:i + 2], 16) * 0.85):02x}" for i in (0, 2, 4))
+    assert contrast(ongold, t["gold"]) >= 4.5, f"ongold on gold: {contrast(ongold, t['gold'])}:1"
+
+
 def test_ui_theme_ignores_junk_and_serves_css(client):
     assert ui_theme({"gold": "javascript:1", "bg": "#000000", "zzz": "#fff"})["bg"] == "#000000"
-    assert "--gold:#c9a24b" in theme_css(ui_theme({"gold": "nope"}))
+    assert "--gold:#a78bfa" in theme_css(ui_theme({"gold": "nope"}))
     r = client.post("/appearance/ui", data={"bg": "#101010", "gold": "#ff8800"}, follow_redirects=False)
     assert r.status_code == 303
     css = client.get("/theme.css").text
     assert "--bg:#101010" in css and "--gold:#ff8800" in css
     assert client.post("/appearance/ui", data={"bg": "red"}).status_code == 422
     client.post("/appearance/ui", data={"reset": "1"})
-    assert "--bg:#1b0a10" in client.get("/theme.css").text
+    assert "--bg:#0f172a" in client.get("/theme.css").text
     assert client.get("/appearance").status_code == 200
 
 

@@ -8,7 +8,9 @@ import re
 HEX = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 
 VIDEO_KEYS = ["bg_top", "bg_bottom", "panel", "cream", "gold", "gold_dim", "frame_line"]
-UI_KEYS = {"bg": "#1b0a10", "panel": "#2a0f18", "ink": "#f5efe6", "gold": "#c9a24b", "mut": "#b9a99a", "line": "#4a1a28"}
+# Default Studio look: the navy/violet palette shared with funding.izdrail.com. Accent is violet-400 (#a78bfa):
+# it keeps >= 4.5:1 contrast on --bg/--panel for text roles and >= 4.5:1 under dark --ongold text on buttons.
+UI_KEYS = {"bg": "#0f172a", "panel": "#151d38", "ink": "#e2e8f0", "gold": "#a78bfa", "mut": "#94a3b8", "line": "#27314f"}
 
 PRESETS: dict[str, dict[str, str]] = {
     "royal": {"bg_top": "#480d1a", "bg_bottom": "#28040e", "panel": "#480d1a", "cream": "#f5efe6", "gold": "#c9a24b",
