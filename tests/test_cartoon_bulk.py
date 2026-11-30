@@ -127,6 +127,7 @@ def test_delete_one_image_refuses_used_and_removes_free(env):
     page = c.get("/library").text
     assert f"/library/{free['id']}/delete" in page                                # free image offers Delete
     assert f"/library/{used['id']}/delete" not in page                            # used image hides it (plan scan, not the uses counter)
+    assert page.count("used 0x") == 1 and page.count("unused") == 1               # label follows the scan: only the pinned image is "used"
     assert c.post(f"/library/{free['id']}/delete", follow_redirects=False).status_code == 303
     assert ctx.pipeline.lib.get(free["id"]) is None and not Path(free["path"]).exists()
 
