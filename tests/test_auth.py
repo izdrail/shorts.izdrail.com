@@ -111,3 +111,8 @@ def test_pages_carry_no_inline_javascript(raw):
     for path in ("/", "/queue", "/settings", "/voices", "/music", "/library", "/appearance", "/classic"):
         body = raw.get(path).text
         assert "<script>" not in body and "onerror=" not in body and "onclick=" not in body, path
+
+
+def test_static_assets_revalidate_so_deploys_are_not_stale(raw):
+    for path in ("/static/studio.css", "/static/studio.js", "/static/chat.js", "/theme.css"):
+        assert raw.get(path).headers["cache-control"] == "no-cache", path

@@ -110,6 +110,8 @@ def install(api: FastAPI, s: Settings, tpl) -> None:
                                 "base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
         if path == "/login" or resp.status_code in (401, 303):
             resp.headers["Cache-Control"] = "no-store"
+        elif path.startswith(PUBLIC_PREFIX) or path == "/theme.css":
+            resp.headers["Cache-Control"] = "no-cache"  # revalidate every load: a deploy must not leave stale js/css in browsers
         return resp
 
     def page(request: Request, nxt: str, error: str = "", status: int = 200):

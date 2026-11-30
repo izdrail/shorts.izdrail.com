@@ -64,4 +64,4 @@ header nav form{flex:none}input,select,textarea{max-width:100%;min-width:0}}
 .row select,.row input,.row audio,.vacts select,.vacts input{max-width:100%;min-width:0}.row label.chk{flex-wrap:wrap}.vacts{flex-wrap:wrap}
 
 /* Narrow screens: let info tables wrap instead of forcing a sideways scroll (the queue table keeps its scroll). */
-@media (max-width:560px){.tscroll table:not(.queue){min-width:0}.tscroll table:not(.queue) td{overflow-wrap:anywhere}}
+@media (max-width:560px){.tscroll table:not(.queue){min-width:0}.tscroll table:not(.queue) td{overflow-wrap:break-word}.tscroll table:not(.queue) td:last-child{overflow-wrap:anywhere}}
