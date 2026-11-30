@@ -240,6 +240,9 @@ def parse_rules(text: str) -> Intent | None:
     if re.search(r"\b(default|style|normal)\s+(video\s+)?(colou?rs?|palette|theme)\b", t) or \
             re.search(r"\b(colou?rs?|palette|theme)\s+(to\s+)?(default|normal)\b", t):
         return Intent("colours", {"preset": ""})
+    if re.search(r"\b(translat|dub\w*|ubtitle\w* in \w+|in (french|spanish|german|italian|portuguese|romanian|polish))\w*", t) or \
+            re.search(r"\b(french|spanish|german|italian|portuguese|romanian|polish|greek|turkish|dutch|swedish)\s+(subtitles?|captions?|voice|narration|dub)\b", t):
+        return Intent("project_info", {"field": "translate"})
     if re.search(r"\b(subtitles?|captions?)\b", t):
         if re.search(r"\b(bigger|larger|smaller|font|size|bold|colour|color)\b", t):
             return Intent("project_info", {"field": "captions_size"})
@@ -293,6 +296,25 @@ def parse_rules(text: str) -> Intent | None:
         if musicish:
             return Intent("music", {"on": True})
         return None  # "track" without a clear music action: let the LLM judge
+    if re.search(r"\b(voice|narration|narrator|speech|talking)\b", t) and re.search(
+            r"\b(loud|quiet|volume|turn.*(?:up|down))\b", t) or re.fullmatch(r"(louder|quieter)[.!]?", t):
+        return Intent("project_info", {"field": "voice_volume"})
+    if re.search(r"\b(post|publish|upload|share)\b", t) and re.search(r"\b(youtube|tiktok|instagram|shorts|reels|online|social)\b", t) or \
+            re.fullmatch(r"(post|publish|share) (it|this)[.!]?", t):
+        return Intent("project_info", {"field": "publish"})
+    if re.search(r"\b(email|e-mail|send|text|message)\b", t) and re.search(r"\b(it|this|the (video|short)|to)\b", t):
+        return Intent("project_info", {"field": "send"})
+    if re.search(r"\b(logo|watermark|brand it|brand this)\b", t):
+        return Intent("project_info", {"field": "logo"})
+    if re.search(r"\b(loop\s*it|make it loop|a loop|gif)\b", t):
+        return Intent("project_info", {"field": "loop"})
+    if re.search(r"\b(font|typeface|title (size|bigger|smaller)|text (size|bigger|smaller))\b", t):
+        return Intent("project_info", {"field": "font"})
+    if re.search(r"\b(crop|square|landscape|horizontal|16:9|1:1|reformat|aspect)\b", t) or \
+            re.fullmatch(r"make it (square|horizontal|landscape|vertical|portrait)[.!]?", t):
+        return Intent("project_info", {"field": "crop"})
+    if re.search(r"\b(zoom|slow motion|slow-mo|timelapse|time-lapse|playback speed)\b", t):
+        return Intent("project_info", {"field": "effects"})
     if re.search(r"\bhow many scenes\b|\bscene count\b", t):
         return Intent("project_info", {"field": "scenes"})
     if re.search(r"\bhow many (?:images|pictures|videos|clips)\b", t):
@@ -327,6 +349,10 @@ def parse_rules(text: str) -> Intent | None:
         return Intent("shorter")
     if re.search(r"\b(longer|lengthen|extend|expand|too short|add more)\b", t):
         return Intent("longer")
+    if re.search(r"\btoo (dark|dim|murky)\b", t):
+        return Intent("style", {"word": "brighter"})
+    if re.search(r"\btoo (bright|washed out|harsh)\b", t):
+        return Intent("style", {"word": "darker"})
     for w, desc in STYLES.items():
         if re.search(rf"\b{w}\b", t) and re.search(r"\b(more|less|make|look|style|feel|go|add|bit|slightly|much|should be|be)\b", t):
             return Intent("style", {"word": w, "note": desc})

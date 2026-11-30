@@ -1141,6 +1141,28 @@ class ChatService:
         if field == "captions_size":
             return ('Subtitles come in one fixed size and style for now - I can turn them on or off, but not '
                     'resize or restyle them yet. They are ' + ('on.' if req.captions else 'off.'))
+        if field == "voice_volume":
+            return ('The narration level is fixed - the mix normalises the voice for you, so there is no voice '
+                    'volume to turn. I can change the MUSIC volume: "louder music" or "turn the music down".')
+        if field == "translate":
+            return ("I can't translate or dub a short yet - the script, voice and subtitles stay in the language "
+                    "it was written in.")
+        if field == "publish":
+            return ("I can't post or publish anywhere. Say \"download\" and post the MP4 yourself - it is sized "
+                    "for Shorts, Reels and TikTok.")
+        if field == "send":
+            return "I can't send it to anyone. Say \"download\" and share the MP4 yourself."
+        if field == "logo":
+            return "I can't add a logo or watermark yet."
+        if field == "loop":
+            return "I can't make loops or GIFs - the output is a vertical MP4."
+        if field == "font":
+            return "The fonts and text styling come from the video style and can't be changed per short yet."
+        if field == "crop":
+            return "The format is fixed vertical 1080x1920 - I can't crop, rotate or reformat a short yet."
+        if field == "effects":
+            return ("I can't zoom, slow things down or speed the video up. The pace I CAN change is the narration: "
+                    "\"slower narration\" or \"make the voice faster\".")
         if field == "script":
             script = self.pl.load_script(pid)
             if not script or not script.narration:

@@ -751,6 +751,21 @@ def test_revoice_rerecords_with_the_same_voice(env):
     assert len(be.calls) == n_img and ctx.pipeline.request(pid).voice == "en_GB-alan-medium"
 
 
+def test_honest_not_supported_answers(env):
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    for text, frag in [("turn the voice down", "no voice volume to turn"),
+                       ("translate it to french", "can't translate"),
+                       ("post it to youtube", "can't post or publish"),
+                       ("add my logo", "can't add a logo"),
+                       ("make it a gif", "can't make loops or gifs"),
+                       ("crop the video", "fixed vertical")]:
+        st = say(env, pid, text)
+        last = [m for m in st["messages"] if m["role"] == "assistant"][-1]
+        assert frag in (last.get("content") or last.get("text") or "").lower(), text
+        assert not ctx.db.actions(pid), text   # honest answers never queue jobs
+
+
 def test_regenerate_everything_keeps_script_and_makes_new_images(env):
     ctx, c, tts, be, chat = env
     pid = start(env)
@@ -962,6 +977,17 @@ def test_series_brand_still_wins_when_set(settings):
     ("save it", "download", {}),
     ("how many shorts do I have", "list_projects", {}),
     ("re-record the narration", "revoice", {}),
+    ("too dark", "style", {"word": "brighter"}),
+    ("turn the voice down", "project_info", {"field": "voice_volume"}),
+    ("translate it to french", "project_info", {"field": "translate"}),
+    ("french subtitles", "project_info", {"field": "translate"}),
+    ("post it to youtube", "project_info", {"field": "publish"}),
+    ("email it to me", "project_info", {"field": "send"}),
+    ("add my logo", "project_info", {"field": "logo"}),
+    ("make it a gif", "project_info", {"field": "loop"}),
+    ("change the font", "project_info", {"field": "font"}),
+    ("crop the video", "project_info", {"field": "crop"}),
+    ("slow motion", "project_info", {"field": "effects"}),
     ("https://www.youtube.com/watch?v=dQw4w9WgXcQ", "music_youtube", {"video_id": "dQw4w9WgXcQ"}),
     ("use this as the music https://youtu.be/dQw4w9WgXcQ", "music_youtube", {"video_id": "dQw4w9WgXcQ"}),
     ("set the track to https://www.youtube.com/shorts/abcDEF123_- please", "music_youtube", {"video_id": "abcDEF123_-"}),
