@@ -92,14 +92,23 @@ SHOTS = ["wide shot", "close-up detail", "low angle", "macro texture", "dramatic
 
 # Non-visual verbs, prepositions and platform/format words: they draw no picture, they leak the title into
 # the prompt as keywords ("Want Reach Instagram, keep, under, ...") or pull the model to UI screenshots.
+# Platform/format words stay generic on purpose (stories, shorts, views, subscribers, ...), so the blocklist
+# works for every platform, not only Instagram. Platform NAMES (Instagram, TikTok, YouTube) are kept: as
+# topic anchors they are the subject of the video, not junk.
 NONVISUAL = {"want", "wants", "keep", "keeps", "reach", "reaches", "grow", "grows", "growing", "boost", "boosts",
              "involve", "involves", "share", "shares", "follow", "follows", "gain", "gains", "increase", "increases",
              "improve", "improves", "create", "creates", "build", "builds", "drive", "drives", "need", "needs",
              "help", "helps", "learn", "learns", "start", "starts", "stop", "stops", "work", "works", "click",
              "clicks", "watch", "watches", "try", "tries", "become", "becomes", "seem", "seems", "feel", "feels",
              "use", "uses", "post", "posts", "under", "short", "shorts", "reel", "reels", "viral", "algorithm",
-             "week", "weeks", "month", "months", "year", "years", "day", "days", "hour", "hours", "minute", "minutes",
-             "daily", "viewers", "viewer", "people", "things", "thing", "ways", "way"}
+             "take", "takes", "give", "gives", "bring", "brings", "carry", "carries", "come", "comes", "goes",
+             "going", "know", "knows", "think", "thinks", "say", "says", "tell", "tells", "find", "finds",
+             "look", "looks", "looking", "change", "changes", "happen", "happens", "matter", "matters",
+             "story", "stories", "views", "likes", "comments", "followers", "follower", "subscribers", "subscriber",
+             "engagement", "content", "social", "media", "platform", "platforms", "hack", "hacks", "tip", "tips",
+             "trick", "tricks", "hook", "hooks", "scroll", "scrolling", "swipe", "swipes", "feed", "feeds",
+             "week", "weeks", "month", "months", "year", "years", "day", "days", "hour", "hours", "minute",
+             "minutes", "time", "daily", "viewers", "viewer", "people", "things", "thing", "ways", "way"}
 
 
 def image_prompt(title: str, beat: str, ents: list[str] | None = None, index: int = 0) -> str:

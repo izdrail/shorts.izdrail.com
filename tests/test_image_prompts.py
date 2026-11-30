@@ -68,6 +68,20 @@ def test_scene_prompts_drop_title_keywords_and_platform_words():
     assert "viewers" not in q and "watching" not in q and q.startswith("instagram")
 
 
+def test_scene_prompts_are_platform_agnostic():
+    # Not an Instagram-only fix: format/engagement words of every platform are blocked.
+    p = image_prompt("Grow on YouTube", "Shorts and stories keep your subscribers watching to the end.",
+                     ["YouTube"], 0).lower()
+    assert "youtube" in p and "single image" in p
+    for bad in ("shorts", "stories", "subscribers", "watching", "keep"):
+        assert bad not in p.split(", "), (bad, p)
+    q = image_prompt("TikTok Hooks That Work", "Three hooks that stop the scroll and boost watch time.",
+                     ["TikTok"], 1).lower()
+    for bad in ("hooks", "scroll", "boost", "time", "work"):
+        assert bad not in q.split(", "), (bad, q)
+    assert q.startswith("tiktok")
+
+
 def test_scene_prompts_lead_with_the_beat_content():
     p = image_prompt("Witnessing the Moon Demo: A Journey Beyond Earth",
                      "Dynamic footage of rocket launch shows the Apollo 11 landing on the Moon.", ["Apollo 11"], 1)
