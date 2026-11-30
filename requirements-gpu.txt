@@ -1,6 +1,8 @@
 # Local GPU stack (optional, heavy). Install torch first with the CUDA build matching your driver, e.g.
 #   pip install torch --index-url https://download.pytorch.org/whl/cu121
 coqui-tts>=0.24
+kokoro>=0.9  # Kokoro-82M neural TTS (natural voices, CPU-friendly); needs the espeak-ng system package
+misaki[en]>=0.8
 diffusers>=0.30
 peft>=0.10  # LoRA loading for the cartoon model
 transformers

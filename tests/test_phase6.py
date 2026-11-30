@@ -263,14 +263,51 @@ def test_auto_engine_resolution(settings, tmp_path):
     class No:
         def available(self): return False
     t.clones.add("anna", tone_wav(tmp_path / "a.wav", 7), ".wav", consent=True)
-    t.engines.update({"xtts": Yes(), "coqui": Yes(), "piper": Yes()})
+    t.engines.update({"xtts": Yes(), "coqui": Yes(), "kokoro": Yes(), "piper": Yes()})
     assert t.resolve("auto", "anna") == ("xtts", "anna")
+    assert t.resolve("auto", "en_GB-alan-medium") == ("kokoro", settings.kokoro_voice)  # neural voice wins over piper
+    t.engines["kokoro"] = No()
     assert t.resolve("auto", "en_GB-alan-medium") == ("coqui", settings.coqui_speaker)
     t.engines["coqui"] = No()
     assert t.resolve("auto", "en_GB-alan-medium") == ("piper", "en_GB-alan-medium")
     t.engines["piper"] = No()
     assert t.resolve("auto", "x")[0] == "gtts"
     assert t.resolve("piper", "v") == ("piper", "v")  # explicit engine is never rewritten
+
+
+def test_kokoro_engine_mapping_and_postprocess(settings, tmp_path, monkeypatch):
+    import sys, types
+    from app.services.voice.tts import KokoroEngine, KOKORO_VOICES, TTSService
+    calls = {}
+
+    class FakePipeline:
+        def __call__(self, text, voice, speed):
+            calls["voice"] = voice
+            import numpy as np
+            yield None, None, np.zeros(2400, dtype=float)
+
+    fake = types.ModuleType("kokoro")
+    fake.KPipeline = lambda lang_code="a": FakePipeline()
+    monkeypatch.setitem(sys.modules, "kokoro", fake)
+    eng = KokoroEngine()
+    assert eng.available()
+    eng.synth("hello there", "british-man", "en", 1.0, tmp_path / "o.wav")
+    assert calls["voice"] == KOKORO_VOICES["british-man"] == "bm_george"
+    eng.synth("hello there", "no-such-voice", "en", 1.0, tmp_path / "o.wav")
+    assert calls["voice"] == "af_heart"  # unknown names fall back to the default voice
+
+    seen = {}
+    t = TTSService(settings)
+    t.engines["kokoro"] = eng
+    def fake_run(cmd, timeout=120):
+        seen["cmd"] = cmd
+        Path(cmd[-1]).write_bytes(b"RIFF" + b"\x00" * 2000)  # the ffmpeg step writes the output wav
+        return type("R", (), {"returncode": 0, "stderr": ""})()
+    monkeypatch.setattr("app.services.voice.tts.run", fake_run)
+    monkeypatch.setattr(type(t.engines["kokoro"]), "available", lambda self: True)
+    t.speak("a natural sounding voice", engine="kokoro", voice="american-woman")
+    af = seen["cmd"][seen["cmd"].index("-af") + 1]
+    assert "highpass=f=80" in af and "acompressor" in af and "loudnorm" in af  # the naturalness chain
 
 
 def test_gpu_report_never_raises_and_doctor_strict(settings, capsys, monkeypatch):

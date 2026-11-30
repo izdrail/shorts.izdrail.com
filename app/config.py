@@ -15,7 +15,8 @@ class Settings(BaseSettings):
     openai_model: str = ""
     pexels_api_key: str = ""
     pixabay_api_key: str = ""
-    tts_engine: str = "auto"  # auto = XTTS clone, else Coqui XTTS stock voice, else piper, else gtts
+    tts_engine: str = "auto"  # auto = XTTS clone, else Kokoro (neural), else Coqui XTTS stock, else piper, else gtts
+    kokoro_voice: str = "af_heart"  # Kokoro-82M default voice id (needs `pip install kokoro misaki[en]` + espeak-ng)
     coqui_speaker: str = "Claribel Dervla"
     image_backend: str = "auto"  # auto = local GPU (diffusers) first, then IMAGE_API_URL if set | local | remote
     image_api_url: str = ""  # e.g. https://videos.izdrail.com/api/image
