@@ -795,6 +795,23 @@ def test_stray_yes_gets_a_note_not_an_edit(env):
     assert not ctx_actions(env, pid)
 
 
+def test_stray_no_gets_a_note_not_an_edit(env):
+    pid = start(env)
+    st = say(env, pid, "no")
+    assert st["messages"][-1]["text"] == "Nothing needs cancelling right now."
+    assert not ctx_actions(env, pid)
+
+
+def test_ok_confirms_a_pending_delete(env):
+    ctx, c, *_ = env
+    pid = start(env)
+    st = say(env, pid, "delete this short")
+    assert 'Say "yes" to confirm' in st["messages"][-1]["text"]
+    st = say(env, pid, "ok")
+    assert ctx.db.get_project(pid) is None
+    assert c.get(f"/api/chat/{pid}").status_code == 404
+
+
 def test_stop_reports_cancelled_queued_edits(env):
     ctx, c, *_ = env
     pid = start(env)

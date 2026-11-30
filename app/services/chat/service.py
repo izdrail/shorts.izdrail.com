@@ -135,8 +135,11 @@ class ChatService:
         if pend is None and re.fullmatch(r"(yes|y|yeah|yep|sure|confirm|ok|okay|do it|go ahead)[.!]?", " ".join(text.lower().split())):
             self.db.add_message(pid, "assistant", "Nothing needs confirming right now.", "note")
             return
+        if pend is None and re.fullmatch(r"(no|nope|nah|cancel|never ?mind|don'?t|forget it|leave it|no thanks?)[.!]?", " ".join(text.lower().split())):
+            self.db.add_message(pid, "assistant", "Nothing needs cancelling right now.", "note")
+            return
         if pend is not None:
-            if re.fullmatch(r"(yes|y|yeah|yep|sure|confirm|do it|delete it|yes delete it|go ahead)[.!]?", " ".join(text.lower().split())):
+            if re.fullmatch(r"(yes|y|yeah|yep|sure|confirm|ok|okay|do it|delete it|yes delete it|go ahead)[.!]?", " ".join(text.lower().split())):
                 if pend["kind"] == "delete_project":
                     self._delete_confirmed(pid)
                 else:
