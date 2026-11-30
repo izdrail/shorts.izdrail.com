@@ -1138,6 +1138,22 @@ class ChatService:
             if style and gen:
                 ans += f" Style: {style}."
             return ans
+        if field == "title_edit":
+            pr = self.db.get_project(pid)
+            return (f'The title is "{pr["title"] or "Untitled"}". I can only rename it - '
+                    'say "rename it to <new name>".')
+        if field == "scene_text":
+            try:
+                idx = int(name)
+                plan2 = self.pl.load_plan(pid)
+                scenes2 = plan2.scenes if plan2 else []
+                if 1 <= idx <= len(scenes2):
+                    sc = scenes2[idx - 1]
+                    spoken = sc.narration.strip()
+                    return (f'Scene {idx} says: "{spoken}"' if spoken else f"Scene {idx} has no spoken line.")
+                return f"There is no scene {idx} - this short has {len(scenes2)} scene{'s' if len(scenes2) != 1 else ''}."
+            except (ValueError, IndexError):
+                return "I couldn't read that scene just now."
         if field == "undo_info":
             snap = self.pl.undo_info(pid)
             if snap:

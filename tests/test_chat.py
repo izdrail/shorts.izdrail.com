@@ -244,6 +244,22 @@ def say(env, pid, text):
     ("90 seconds please", "set_duration", {"seconds": 90}),
     ("tell me a joke", "project_info", {"field": "out_of_scope"}),
     ("clear the library", "project_info", {"field": "library_delete"}),
+    ("make the music stop", "music", {"on": False}),
+    ("how loud is the music", "music_volume", {}),
+    ("music at 30 percent", "music_volume", {"value": 0.3}),
+    ("make the title shorter", "project_info", {"field": "title_edit"}),
+    ("what's the default voice", "settings_show", {}),
+    ("surprise me", "new_project", {"topic": ""}),
+    ("take me to the library", "library_info", {}),
+    ("what's playing", "project_info", {"field": "music"}),
+    ("next track", "music_list", {}),
+    ("queue status", "queue", {}),
+    ("what videos do I have", "list_projects", {}),
+    ("make one about coffee", "new_project", {"topic": "coffee"}),
+    ("another about the army goat", "new_project", {"topic": "the army goat"}),
+    ("what does scene 2 say", "project_info", {"field": "scene_text", "name": "2"}),
+    ("cheers mate", "smalltalk", {"tone": "thanks"}),
+    ("bye", "smalltalk", {"tone": "ack"}),
 ])
 def test_rule_intents(text, kind, args):
     it = parse_rules(text)
