@@ -75,7 +75,12 @@ class Pipeline:
 
     def save_script(self, pid: str, script: Script) -> None:
         write_text_atomic(self.pdir(pid) / "script.json", script.model_dump_json(indent=2))
-        self.db.update_project(pid, script=script.model_dump(mode="json"), title=script.title)
+        row = self.db.get_project(pid)
+        if row and row["title_locked"]:
+            # a deliberate title (user rename, "... (copy)") survives script saves
+            self.db.update_project(pid, script=script.model_dump(mode="json"))
+        else:
+            self.db.update_project(pid, script=script.model_dump(mode="json"), title=script.title)
 
     def load_plan(self, pid: str) -> ScenePlan | None:
         p = self.pdir(pid) / "scene_plan.json"

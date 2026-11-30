@@ -655,6 +655,29 @@ def test_delete_needs_a_yes_and_then_removes_the_project(env):
     assert c.get(f"/api/chat/{pid}").status_code == 404
 
 
+def test_cancel_word_answers_the_confirmation_and_is_not_a_new_message(env):
+    pid = start(env)
+    st = say(env, pid, "delete this short")
+    assert 'Say "yes" to confirm' in st["messages"][-1]["text"]
+    st = say(env, pid, "no")
+    last = st["messages"][-1]["text"]
+    assert last.startswith("Cancelled") and "Create: paste a script" not in last
+
+
+def test_duplicate_keeps_its_announced_copy_title_and_opens_by_name(env):
+    ctx, c, *_ = env
+    pid = start(env)
+    say(env, pid, "rename this short to QA Copy Src")
+    st = say(env, pid, "duplicate this short")
+    assert 'Made a copy, "QA Copy Src (copy)"' in st["messages"][-1]["text"]
+    copies = [p for p in ctx.db.list_projects(60) if p["id"] != pid]
+    assert len(copies) == 1
+    idle(ctx, copies[0]["id"])  # generation must not rewrite the announced title
+    assert ctx.db.get_project(copies[0]["id"])["title"] == "QA Copy Src (copy)"
+    st = say(env, pid, "open QA Copy Src (copy)")
+    assert "Opening QA Copy Src (copy)" in st["messages"][-1]["text"]
+
+
 def test_regenerate_all_asks_confirmation_before_replacing_images(env):
     ctx, c, _, be, _ = env
     pid = start(env)

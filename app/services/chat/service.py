@@ -143,6 +143,10 @@ class ChatService:
                     self._queue(pid, pend["kind"], pend["args"], pend["summary"], pend["ack"])
                 return
             self.db.add_message(pid, "assistant", "Cancelled — nothing changed.", "note")
+            # a bare cancel word answers the confirmation; it is not a new message to classify
+            if re.fullmatch(r"(no|nope|nah|cancel|never ?mind|don'?t|forget it|leave it|no thanks?)[.!]?",
+                            " ".join(text.lower().split())):
+                return
         # a pasted script is never read as a command, whatever words it contains
         intent = Intent("edit_script", {"text": text}) if looks_like_script(text) else parse_rules(text)
         if intent is None:
@@ -395,7 +399,8 @@ class ChatService:
         matches = [p for p in self.db.list_projects(60) if t and t in (p["title"] or "").lower()]
         if not matches:
             raise ChatError(f'I have no Short matching "{title}". Say "list my shorts" to see them.')
-        p = matches[0]
+        exact = [p for p in matches if (p["title"] or "").lower() == t]
+        p = (exact or matches)[0]  # an exact title wins over a longer one that merely contains it
         self.db.add_message(pid, "assistant", f"Opening {p['title'] or 'Untitled'}…", "text", {"navigate": f"/chat/{p['id']}"})
 
     def _download(self, pid: str) -> None:
@@ -414,6 +419,7 @@ class ChatService:
         if script is not None and script.narration:
             req = req.model_copy(update={"script_text": " ".join(script.narration)})
         new = self.pl.create(req, f"{p['title']} (copy)")
+        self.db.update_project(new, title_locked=1)  # keep the announced name; title-refine and script saves leave it alone
         self.jobs.submit(new, "prepare", {"project_id": new})
         self.db.add_message(pid, "assistant",
                             f"Made a copy, \"{p['title']} (copy)\". It is generating in the background with the same script, voice and settings.",

@@ -131,6 +131,7 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
         if script is not None and script.narration:
             req = req.model_copy(update={"script_text": " ".join(script.narration)})
         new = ctx.pipeline.create(req, f"{p['title']} (copy)")
+        ctx.pipeline.db.update_project(new, title_locked=1)  # the announced "(copy)" name survives generation
         ctx.jobs.submit(new, "prepare", {"project_id": new})
         return RedirectResponse(f"/projects/{new}", 303)
 
