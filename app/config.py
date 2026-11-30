@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     tts_engine: str = "auto"  # auto = XTTS clone, else Kokoro (neural), else Coqui XTTS stock, else piper, else gtts
     kokoro_voice: str = "af_heart"  # Kokoro-82M default voice id (needs `pip install kokoro misaki[en]` + espeak-ng)
     coqui_speaker: str = "Claribel Dervla"
+    xtts_env_python: str = ""  # isolated XTTS interpreter (scripts/make_xtts_env.sh); empty = <data>/xtts-env/bin/python when present
     image_backend: str = "auto"  # auto = local GPU (diffusers) first, then IMAGE_API_URL if set | local | remote
     image_api_url: str = ""  # e.g. https://videos.izdrail.com/api/image
     image_api_key: str = ""

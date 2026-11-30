@@ -21,9 +21,9 @@ class TTSError(RuntimeError):
     pass
 
 
-def run(cmd: list[str], timeout: int = 120) -> subprocess.CompletedProcess:
+def run(cmd: list[str], timeout: int = 120, env: dict | None = None) -> subprocess.CompletedProcess:
     """Argument-list subprocess with timeout; never a shell."""
-    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False, env=env)
 
 
 def audio_duration(path: Path) -> float:
@@ -185,8 +185,8 @@ class TTSService:
             "gtts": GTTSEngine(),
             "kokoro": KokoroEngine(settings.kokoro_voice),
             "videos_repo": VideosRepoEngine(settings.videos_repo_path),
-            "xtts": XTTSEngine(self.clones),
-            "coqui": CoquiEngine(self.clones, speaker=settings.coqui_speaker),
+            "xtts": XTTSEngine(self.clones, env_python=getattr(settings, "xtts_env_python", "")),
+            "coqui": CoquiEngine(self.clones, env_python=getattr(settings, "xtts_env_python", "")),
         }
         self.stats = {"hits": 0, "misses": 0}
         self.last_engine: tuple[str, str] = ("", "")

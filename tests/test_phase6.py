@@ -358,3 +358,66 @@ def test_synth_failure_surfaces_as_tts_error(settings, monkeypatch):
         raise SystemExit("should have raised")
     except TTSError as e:
         assert "model blew up" in str(e)
+
+
+# ----- batch 61: isolated XTTS env -----
+def test_xtts_uses_isolated_env_when_present(tmp_path, monkeypatch):
+    from app.services.voice.clone import VoiceLibrary, XTTSEngine
+    fake_py = tmp_path / "xtts-env" / "bin" / "python"
+    fake_py.parent.mkdir(parents=True)
+    fake_py.write_text("#!fake")
+    lib = VoiceLibrary(tmp_path / "voice_samples")
+    sample_dir = lib.root / "bob"
+    sample_dir.mkdir(parents=True)
+    (sample_dir / "sample.wav").write_bytes(b"wav")
+    eng = XTTSEngine(lib, env_python=str(fake_py))
+    assert eng.available()  # isolated env counts even without local coqui-tts
+    calls = []
+    import app.services.voice.clone as cl
+    class _R:
+        returncode = 0
+        stderr = ""
+        stdout = ""
+    def fake_run(cmd, timeout, env=None):
+        calls.append((cmd, timeout, env))
+        Path(cmd[cmd.index("--out") + 1]).write_bytes(b"wav")
+        return _R()
+    monkeypatch.setattr(cl, "run", fake_run)
+    out = tmp_path / "out.wav"
+    eng.synth("hello there", "bob", "en", 1.0, out)
+    cmd, timeout, env = calls[0]
+    assert cmd[0] == str(fake_py) and cmd[1].endswith("xtts_worker.py")
+    assert "--speaker-wav" in cmd and "bob" in cmd[cmd.index("--speaker-wav") + 1]
+    assert env["COQUI_TOS_AGREED"] == "1" and timeout == 900
+    assert out.read_bytes() == b"wav"
+
+
+def test_xtts_isolated_failure_is_honest_tts_error(tmp_path, monkeypatch):
+    from app.services.voice.clone import VoiceLibrary, XTTSEngine
+    fake_py = tmp_path / "xtts-env" / "bin" / "python"
+    fake_py.parent.mkdir(parents=True)
+    fake_py.write_text("#!fake")
+    lib = VoiceLibrary(tmp_path / "voice_samples")
+    (lib.root / "bob").mkdir(parents=True)
+    (lib.root / "bob" / "sample.wav").write_bytes(b"wav")
+    eng = XTTSEngine(lib, env_python=str(fake_py))
+    import app.services.voice.clone as cl
+    class _R:
+        returncode = 2
+        stderr = "ModuleNotFoundError: No module named 'TTS'"
+        stdout = ""
+    monkeypatch.setattr(cl, "run", lambda *a, **k: _R())
+    from app.services.voice.tts import TTSError
+    try:
+        eng.synth("hello", "bob", "en", 1.0, tmp_path / "out.wav")
+        raise SystemExit("should have raised")
+    except TTSError as e:
+        assert "isolated XTTS failed" in str(e) and "TTS" in str(e)
+
+
+def test_xtts_without_env_falls_back_to_inprocess(tmp_path):
+    from app.services.voice.clone import VoiceLibrary, XTTSEngine
+    lib = VoiceLibrary(tmp_path / "voice_samples")
+    eng = XTTSEngine(lib, env_python=str(tmp_path / "nope" / "python"))
+    # no isolated env: availability depends on a local TTS import (absent in sandbox)
+    assert eng.available() is False
