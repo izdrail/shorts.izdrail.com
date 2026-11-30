@@ -889,6 +889,23 @@ def test_project_info_music_and_colours_answers(env):
     assert "off" in st["messages"][-1]["text"].lower()
 
 
+def test_project_info_music_mentions_a_pending_change(env):
+    ctx, c, *_ = env
+    chat = env[4]
+    pid = start(env)
+    ctx.db.add_action(pid, "music_pick", {"track": "t1", "title": "Ocean Floor"}, "Music: Ocean Floor")
+    chat.post(pid, "what music is this?")  # post() answers questions synchronously, so the queued pick stays queued
+    txt = c.get(f"/api/chat/{pid}").json()["messages"][-1]["text"]
+    assert "ambient bed" in txt and 'Setting "Ocean Floor" is queued.' in txt  # still the bed, but the pick is not lost
+    ctx.db.add_action(pid, "music", {"on": False}, "Remove music")
+    req = ctx.pipeline.request(pid).model_copy(update={"music": True, "music_track": "t1"})
+    ctx.db.update_project(pid, request=req.model_dump(mode="json"))
+    ctx.pipeline.music.list = lambda: [{"id": "t1", "title": "Ocean Floor", "duration_s": 95.0, "licence_status": ""}]
+    chat.post(pid, "what music is this?")
+    txt = c.get(f"/api/chat/{pid}").json()["messages"][-1]["text"]
+    assert "Ocean Floor" in txt and "Turning music off is queued." in txt
+
+
 def test_project_info_engine_reports_actual_provenance(env):
     from app.schemas.models import LayoutType
     ctx, c, *_ = env

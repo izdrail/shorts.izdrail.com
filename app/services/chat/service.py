@@ -780,17 +780,18 @@ class ChatService:
         if field == "media":
             return f"{len(made)} of {total} images are done."
         if field == "music":
+            pending = self._pending_music(pid)
             if not req.music:
-                return 'Music is off for this short. Say "add music" to turn it on.'
+                return 'Music is off for this short. Say "add music" to turn it on.' + pending
             if req.music_track:
                 try:
                     track = next((m for m in self.pl.music.list() if m["id"] == req.music_track), None)
                 except Exception:  # noqa: BLE001 - library read should not break a question
                     track = None
                 if track:
-                    return f'The music is "{track["title"]}". Say "list music" for your tracks or "find music <words>" for more.'
-                return "The music is a track that is no longer in your library."
-            return 'The music is the generated ambient bed. Say "find music <words>" to pick a real track.'
+                    return f'The music is "{track["title"]}". Say "list music" for your tracks or "find music <words>" for more.' + pending
+                return "The music is a track that is no longer in your library." + pending
+            return 'The music is the generated ambient bed. Say "find music <words>" to pick a real track.' + pending
         if field == "colours":
             preset = req.theme_preset or "the style default"
             return f'Video colours: {preset}. Options: royal, midnight, forest, mono, or "default colours".'
@@ -800,6 +801,15 @@ class ChatService:
                 return "It's done. The video is ready to watch or download."
             return (self._status_text(pid) + f" Images: {len(made)} of {total}.").strip()
         return HELP
+
+    def _pending_music(self, pid: str) -> str:
+        """Note a music change that is still queued or running, so the answer does not read as if the command was ignored."""
+        for a in reversed(self.db.actions(pid)):  # newest first: the latest command is the one on its way
+            if a["kind"] == "music_pick":
+                return f' Setting "{a["args"].get("title", "a track")}" is {a["state"]}.'
+            if a["kind"] == "music":
+                return f' Turning music {"on" if a["args"].get("on") else "off"} is {a["state"]}.'
+        return ""
 
     def _status_text(self, pid: str) -> str:
         jobs = self.jobs.active_jobs(pid)
