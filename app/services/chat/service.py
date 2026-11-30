@@ -1138,6 +1138,9 @@ class ChatService:
             if style and gen:
                 ans += f" Style: {style}."
             return ans
+        if field == "music_youtube_info":
+            return ("Yes - paste the YouTube link here and I'll use its audio as the music track. "
+                    'Or say "find music <words>" to search the built-in library.')
         if field == "sfx_upload":
             return ("I can't use custom sound files yet - the only sound effects I have are the built-in "
                     'transition whooshes: "turn on the sound effects". For music you CAN upload a track on the music page.')

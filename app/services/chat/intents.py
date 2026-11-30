@@ -242,13 +242,16 @@ def parse_rules(text: str) -> Intent | None:
            or re.search(r"\bidea for (?:a\s+)?(?:video|short)\s+(?:about|on|for)\s+(.+)$", raw, re.I))
     if mnw:
         return Intent("new_project", {"topic": mnw.group(1).strip(" .")})
+    # a media word only blocks project creation when it IS the whole topic ("make a short about music" is a music
+    # command); a multi-word topic with a media word is content ("make a short about youtube music trends").
+    bare_media = lambda s: re.fullmatch(r"(?:the\s+)?(?:scene|image|picture|photo|voice|music|caption|subtitle)", (s or "").strip().lower())
     mn0 = (re.search(r"\bmake\s+(?:a|an|one|another)\s+(?:short|video|one)?\s*(?:about|on|of)\s+(.+)$", raw, re.I)
            or re.search(r"\banother\s+(?:about|on|of)\s+(.+)$", raw, re.I))
-    if mn0 and not re.search(r"\b(scene|image|picture|photo|voice|music|caption|subtitle)\b", t):
+    if mn0 and not bare_media(mn0.group(1)):
         return Intent("new_project", {"topic": mn0.group(1).strip(" .")})
     mn = re.search(r"\b(?:new|another)\s+(?:short|video|project|one)\b(?:\s+(?:about|on|of)\s+(.+))?$", raw, re.I) or \
          re.search(r"\b(?:start|create|make)\s+(?:a\s+)?(?:new\s+|another\s+)(?:short|video|project|one)\b(?:\s+(?:about|on|of)\s+(.+))?$", raw, re.I)
-    if mn and not re.search(r"\b(scene|image|picture|photo|voice|music|caption|subtitle)\b", t):
+    if mn and not bare_media(mn.group(1)):
         return Intent("new_project", {"topic": (mn.group(1) or "").strip(" .")})
     n = _num_scene(t)
     if n is not None and re.search(r"\b(what does|read me|tell me)\b", t) and \
@@ -360,6 +363,9 @@ def parse_rules(text: str) -> Intent | None:
     if yt and not re.search(r"\b(short|video|project|idea|script|about|make|create|write|generate)\b", t.replace(yt.group(0).lower(), "")) \
             or (yt and re.search(r"\b(music|track|song|audio|soundtrack|tune)\b", t)):
         return Intent("music_youtube", {"video_id": yt.group(1), "url": yt.group(0)})
+    if re.search(r"\b(youtube|yt)\b", t) and re.search(r"\b(music|track|song|audio|soundtrack|tune)\b", t) and \
+            not re.search(r"\b(make|create|write|generate|new|idea|script)\b", t):
+        return Intent("project_info", {"field": "music_youtube_info"})  # no link yet: explain, don't toggle music
     if re.search(r"\bwhat (?:music|track|song)\b|\bwhich (?:music|track|song)\b", t) and re.search(r"\b(this|is|playing|used|current)\b", t):
         return Intent("project_info", {"field": "music"})
     if re.search(r"\bwhat (?:colou?rs?|palette|theme)\b|\bwhich (?:colou?rs?|palette|theme)\b", t):

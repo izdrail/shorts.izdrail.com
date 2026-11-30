@@ -265,6 +265,12 @@ def say(env, pid, text):
     ("revert everything", "project_info", {"field": "undo_info"}),
     ("no sound", "project_info", {"field": "voice_volume"}),
     ("can you add a sound effect from my own file", "project_info", {"field": "sfx_upload"}),
+    ("can you add music from youtube?", "project_info", {"field": "music_youtube_info"}),
+    ("use music from youtube", "project_info", {"field": "music_youtube_info"}),
+    ("is there a way to use a youtube song?", "project_info", {"field": "music_youtube_info"}),
+    ("make a short about youtube music trends", "new_project", {"topic": "youtube music trends"}),
+    ("add music from youtube https://youtu.be/abcdefghijk", "music_youtube",
+     {"video_id": "abcdefghijk", "url": "https://youtu.be/abcdefghijk"}),
     ("add a custom sound effect", "project_info", {"field": "sfx_upload"}),
 ])
 def test_rule_intents(text, kind, args):
