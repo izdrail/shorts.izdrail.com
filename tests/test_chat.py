@@ -903,6 +903,7 @@ def test_project_info_music_mentions_a_pending_change(env):
     ctx, c, *_ = env
     chat = env[4]
     pid = start(env)
+    chat.drain = lambda _pid: None  # keep the hand-staged actions queued: a real drain would execute (and fail) the fake track
     ctx.db.add_action(pid, "music_pick", {"track": "t1", "title": "Ocean Floor"}, "Music: Ocean Floor")
     chat.post(pid, "what music is this?")  # post() answers questions synchronously, so the queued pick stays queued
     txt = c.get(f"/api/chat/{pid}").json()["messages"][-1]["text"]
