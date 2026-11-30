@@ -9,7 +9,7 @@ KINDS = {
     "captions", "music", "style", "image_style", "change_intro", "edit_script", "status", "stop", "retry", "help",
     "queue", "list_projects", "open_project", "download", "duplicate", "list_voices", "preview_voice",
     "music_list", "music_search", "music_pick", "settings_show", "settings_set", "delete_project",
-    "rename", "scene_say", "sfx", "colours", "project_info",
+    "rename", "scene_say", "sfx", "colours", "project_info", "smalltalk", "clarify_edit",
 }
 ORD = {"first": 1, "1st": 1, "second": 2, "2nd": 2, "third": 3, "3rd": 3, "fourth": 4, "4th": 4, "fifth": 5, "5th": 5,
        "sixth": 6, "6th": 6, "seventh": 7, "7th": 7, "eighth": 8, "8th": 8, "ninth": 9, "9th": 9, "tenth": 10, "10th": 10,
@@ -82,8 +82,15 @@ def parse_rules(text: str) -> Intent | None:
         return Intent("stop")
     if re.fullmatch(r"(retry|try again|re-?try (that|it|the failed step)?|run it again)[.!]?", t):
         return Intent("retry")
-    if re.search(r"\b(how('?s| is) it going|status|progress|are you done|is it ready|what('?s| is) happening)\b", t) and len(t) < 60:
+    if re.search(r"\b(how('?s| is) it going|status|progress|are (you|we) (done|finished)|is it (ready|done|finished)( yet)?|"
+                 r"(done|finished|ready) yet|what('?s| is) happening)\b", t) and len(t) < 60:
         return Intent("status")
+    if re.fullmatch(r"(hi|hello|hey|yo|hiya|good (morning|afternoon|evening)|morning|afternoon|evening)[.!]?", t):
+        return Intent("smalltalk", {"tone": "greeting"})
+    if re.fullmatch(r"(thanks|thank you( very much| so much)?|thx|ta|cheers|much appreciated)[.!]?", t):
+        return Intent("smalltalk", {"tone": "thanks"})
+    if re.fullmatch(r"(great|nice|cool|awesome|amazing|perfect|lovely|brilliant|sounds good|got it|understood)[.!]?", t):
+        return Intent("smalltalk", {"tone": "ack"})
     if re.search(r"^(help|what can you do|\?)\b", t):
         return Intent("help")
     if re.fullmatch(r"(what'?s |whats |show |check )?(the )?(queue|job queue)( like)?[.?]?", t) or \
@@ -215,6 +222,12 @@ def parse_rules(text: str) -> Intent | None:
             return Intent("style", {"word": w, "note": desc})
     if re.search(r"\b(style|look|vibe|aesthetic|mood)\b", t) and len(t) > 12:
         return Intent("style", {"word": "", "note": raw})
+    # a vague improvement request with no concrete direction: ask what to change instead of dumping the help wall
+    if re.fullmatch(r"(please )?(can you )?(make|do|get)\s+(it|this|the (short|video|project))\s+"
+                    r"(better|nicer|cooler|prettier|snappier|punchier)( a (bit|little))?[.!?]?", t) or \
+            re.fullmatch(r"(please )?(can you )?(improve|polish|fix up|tidy up|touch up)\s*"
+                         r"(it|this|the (short|video|project))?( a (bit|little))?[.!?]?", t):
+        return Intent("clarify_edit")
     return None
 
 

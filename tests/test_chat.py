@@ -130,6 +130,25 @@ def say(env, pid, text):
     ("stop", "stop", {}),
     ("retry", "retry", {}),
     ("how is it going?", "status", {}),
+    ("are you finished?", "status", {}),
+    ("is it done yet?", "status", {}),
+    ("done yet?", "status", {}),
+    ("is it finished", "status", {}),
+    ("are we done?", "status", {}),
+    ("hello", "smalltalk", {"tone": "greeting"}),
+    ("hi!", "smalltalk", {"tone": "greeting"}),
+    ("good morning", "smalltalk", {"tone": "greeting"}),
+    ("thanks", "smalltalk", {"tone": "thanks"}),
+    ("thank you so much", "smalltalk", {"tone": "thanks"}),
+    ("cheers!", "smalltalk", {"tone": "thanks"}),
+    ("great", "smalltalk", {"tone": "ack"}),
+    ("sounds good", "smalltalk", {"tone": "ack"}),
+    ("got it", "smalltalk", {"tone": "ack"}),
+    ("make it better", "clarify_edit", {}),
+    ("improve it", "clarify_edit", {}),
+    ("can you make this better?", "clarify_edit", {}),
+    ("polish the video", "clarify_edit", {}),
+    ("make it nicer", "clarify_edit", {}),
 ])
 def test_rule_intents(text, kind, args):
     it = parse_rules(text)
@@ -146,6 +165,26 @@ def test_rule_intents(text, kind, args):
 ])
 def test_create_phrases_with_durations_are_not_commands(text):
     assert parse_rules(text) is None, text  # the home page turns these into a new Short
+
+
+def test_smalltalk_and_vague_edits_do_not_get_the_help_wall(env):
+    pid = start(env)
+    st = say(env, pid, "thanks")
+    last = [m for m in st["messages"] if m["role"] == "assistant"][-1]["text"]
+    assert "welcome" in last.lower() and "Create: paste a script" not in last
+    st = say(env, pid, "hello")
+    last = [m for m in st["messages"] if m["role"] == "assistant"][-1]["text"]
+    assert last.lower().startswith("hi") and "Create: paste a script" not in last
+    st = say(env, pid, "make it better")
+    last = [m for m in st["messages"] if m["role"] == "assistant"][-1]["text"]
+    assert "what should I change" in last and "Create: paste a script" not in last
+
+
+def test_real_commands_still_win_over_smalltalk_and_clarify():
+    assert parse_rules("make it shorter").kind == "shorter"
+    assert parse_rules("make it about 45 seconds").kind == "set_duration"
+    assert parse_rules("thanks, but make it shorter").kind == "shorter"
+    assert parse_rules("could you give it a bit of a punchier feel") is None  # still the LLM's call
 
 
 def test_unknown_message_falls_to_llm_which_is_validated():

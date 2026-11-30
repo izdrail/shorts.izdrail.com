@@ -161,6 +161,19 @@ class ChatService:
         k, a = it.kind, it.args
         if k == "help":
             self.db.add_message(pid, "assistant", HELP)
+        elif k == "smalltalk":
+            tone = a.get("tone")
+            if tone == "greeting":
+                msg = "Hi! Tell me what short to make, or ask me to change this one."
+            elif tone == "thanks":
+                msg = "You're welcome! Anything else you'd like changed?"
+            else:
+                msg = "Got it — what next?"
+            self.db.add_message(pid, "assistant", msg)
+        elif k == "clarify_edit":
+            self.db.add_message(pid, "assistant",
+                                "Happy to — what should I change? For example: \"make it shorter\", \"change the voice\", "
+                                "\"replace the second image\", or \"make the colours midnight\".")
         elif k == "status":
             self.db.add_message(pid, "assistant", self._status_text(pid))
         elif k == "stop":
