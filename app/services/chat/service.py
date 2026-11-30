@@ -1138,6 +1138,23 @@ class ChatService:
             if style and gen:
                 ans += f" Style: {style}."
             return ans
+        if field == "duration":
+            secs = int(round(plan.duration if plan else req.duration_s))
+            return f'About {secs} seconds. Say "60 seconds" (or any length) to change it.'
+        if field == "title":
+            pr = self.db.get_project(pid)
+            return f'This short is called "{pr["title"] or "Untitled"}". Say "rename it to <name>" to change it.'
+        if field == "delete_all":
+            return ('I delete Shorts one at a time, on purpose - say "delete the <name> video" and '
+                    "I'll ask you to confirm.")
+        if field == "pause":
+            return ('Jobs can\'t be paused - say "stop" to cancel the current job, and "retry" to start it again.')
+        if field == "platform":
+            return ("Every Short is already a vertical 9:16 MP4, sized for Shorts, Reels and TikTok. "
+                    'Say "download" and post it where you like.')
+        if field == "outro":
+            return ('I can\'t rewrite just the outro yet - say "change the introduction" for the hook, or '
+                    '"regenerate everything" for a fresh take on the whole short.')
         if field == "media":
             return f"{len(made)} of {total} images are done."
         if field == "image_model":
