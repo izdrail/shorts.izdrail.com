@@ -11,7 +11,7 @@ KINDS = {
     "music_list", "music_search", "music_pick", "settings_show", "settings_set", "delete_project",
     "rename", "scene_say", "sfx", "colours", "project_info", "smalltalk", "clarify_edit",
     "music_volume", "library_asset", "library_info", "new_project", "music_youtube", "image_model", "scene_move",
-    "undo",
+    "undo", "voice_speed",
 }
 ORD = {"first": 1, "1st": 1, "second": 2, "2nd": 2, "third": 3, "3rd": 3, "fourth": 4, "4th": 4, "fifth": 5, "5th": 5,
        "sixth": 6, "6th": 6, "seventh": 7, "7th": 7, "eighth": 8, "8th": 8, "ninth": 9, "9th": 9, "tenth": 10, "10th": 10,
@@ -204,8 +204,20 @@ def parse_rules(text: str) -> Intent | None:
         mv = re.search(r"\b(?:to|=)\s*([A-Za-z]{2}_[A-Za-z]{2}[-\w]*)", raw)
         if mv:
             return Intent("settings_set", {"key": "default voice", "value": mv.group(1)})
+    vsn = re.search(r"\b(?:narration|voice|speech)\s+speed\s*(?:to|=|at)?\s*(\d(?:\.\d+)?)\s*(?:x|times)?\b", t)
+    if vsn:
+        return Intent("voice_speed", {"value": max(0.5, min(2.0, float(vsn.group(1))))})
+    if re.search(r"\bwhat(?:'?s| is) the (?:voice|narration) speed\b", t):
+        return Intent("voice_speed", {})
+    vsd = (re.search(r"\b(?:make\s+)?(?:the\s+)?(?:voice|narration|narrator|speech)\s+(slower|faster)\b", t)
+           or re.search(r"\b(slower|faster)\s+(?:voice|narration|narrator|speech)\b", t)
+           or re.search(r"\b(slow|speed)\s+(down|up)\s+(?:the\s+)?(?:voice|narration|narrator)\b", t)
+           or re.search(r"\b(?:speak|talk|read)s?\s+(slower|faster|more slowly|quicker)\b", t))
+    if vsd:
+        w = " ".join(g for g in vsd.groups() if g)
+        return Intent("voice_speed", {"direction": "down" if "slow" in w else "up"})
     if re.search(r"\b(voice|narrator|narration|speaker)\b", t) and re.search(
-            r"\b(change|switch|use|try|make|pick|want|prefer|another|different|more|less|deeper|slower|faster|female|male|woman|man|"
+            r"\b(change|switch|use|try|make|pick|want|prefer|another|different|more|less|deeper|female|male|woman|man|"
             r"british|american|uk|us|warm|calm)\b", t):
         return Intent("change_voice", {"request": raw})
     if re.search(r"\b(sound effects?|sfx|transition sounds?|whoosh\w*)\b", t):
@@ -218,7 +230,9 @@ def parse_rules(text: str) -> Intent | None:
             re.search(r"\b(colou?rs?|palette|theme)\s+(to\s+)?(default|normal)\b", t):
         return Intent("colours", {"preset": ""})
     if re.search(r"\b(subtitles?|captions?)\b", t):
-        # a bare mention ("make the captions bigger", "are captions on?") is a question, not a toggle
+        if re.search(r"\b(bigger|larger|smaller|font|size|bold|colour|color)\b", t):
+            return Intent("project_info", {"field": "captions_size"})
+        # a bare mention ("are captions on?") is a question, not a toggle
         off = re.search(r"\b(remove|no|without|disable|hide|turn off|drop|off|get rid of)\b", t)
         on = re.search(r"\b(add|show|enable|turn on|put|want|give|include|burn)\b", t)
         if off and not on:
@@ -294,6 +308,10 @@ def parse_rules(text: str) -> Intent | None:
         return Intent("set_duration", {"seconds": secs})
     if re.search(r"\b(delete|remove|bin|trash)\b", t) and re.search(r"\b(this|it|short|video|project)\b", t):
         return Intent("delete_project")
+    if re.search(r"\bhalf as long\b|\bhalf the (?:length|duration|time)\b", t):
+        return Intent("set_duration", {"factor": 0.5})
+    if re.search(r"\btwice as long\b|\bdouble the (?:length|duration)\b|\btwo times as long\b", t):
+        return Intent("set_duration", {"factor": 2.0})
     if re.search(r"\b(shorter|shorten|trim|cut it down|cut down|tighter|more concise|too long)\b", t):
         return Intent("shorter")
     if re.search(r"\b(longer|lengthen|extend|expand|too short|add more)\b", t):
@@ -316,6 +334,7 @@ LLM_PROMPT = """You route chat messages for a video editor. Reply with ONE JSON 
 Allowed kinds: {kinds}.
 Arguments: replace_image {{"scene": int, "prompt": str}}; change_voice {{"request": str}}; preview_voice {{"request": str}};
 set_duration {{"seconds": int}}; captions/music {{"on": bool}}; style {{"note": str}} (image prompt words);
+voice_speed {{"direction": "up|down", "value": 0.5-2.0 or omit}} (narration pace; empty args = asking what it is);
 change_intro {{"text": str, "instruction": str}}; open_project {{"title": str}}; music_pick {{"title": str}};
 rename {{"title": str}}; scene_say {{"scene": int, "text": str}} (rewrite ONE scene's spoken line);
 sfx {{"on": bool}} (transition sound effects); colours {{"preset": "royal|midnight|forest|mono|"}} (video colour theme);

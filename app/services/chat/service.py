@@ -363,6 +363,28 @@ class ChatService:
                                 {"links": [{"label": "Open Settings", "url": "/settings"}]})
         elif k == "settings_set":
             self._settings_set(pid, a.get("key", ""), a.get("value", ""))
+        elif k == "voice_speed":
+            req = self.pl.request(pid)
+            cur = round(float(req.voice_speed), 2)
+            value, direction = a.get("value"), str(a.get("direction") or "")
+            if value is None and not direction:
+                self.db.add_message(pid, "assistant",
+                                    f"The narration speed is {int(round(cur * 100))}%. Say \"slower narration\", "
+                                    f"\"make the voice faster\" or \"set narration speed to 1.2\".")
+                return None
+            if value is not None:
+                new = max(0.5, min(2.0, round(float(value), 2)))
+            elif direction == "down":
+                new = max(0.5, round(cur - 0.15, 2))
+            else:
+                new = min(2.0, round(cur + 0.15, 2))
+            if new == cur:
+                edge = " - that is as slow as I go (50%)." if direction == "down" else \
+                       " - that is as fast as I go (200%)." if direction == "up" else "."
+                raise ChatError(f"The narration is already at {int(round(cur * 100))}% speed{edge}")
+            self._queue(pid, "voice_speed", {"speed": new}, f"Narration speed: {int(round(new * 100))}%",
+                        f"Narration speed {int(round(cur * 100))}% to {int(round(new * 100))}%. "
+                        "Re-recording the narration and re-rendering; the images are reused.")
         elif k == "change_voice":
             req = self.pl.request(pid)
             pick, why = self.voices.from_request(a.get("request", ""), req.voice, req.language)
@@ -495,6 +517,8 @@ class ChatService:
             target = max(10, round(cur * 0.75))
         elif kind == "longer":
             target = min(90, round(cur * 1.3))
+        elif a.get("factor"):
+            target = max(10, min(90, round(cur * float(a["factor"]))))
         else:
             target = int(a.get("seconds") or 0)
         if not 10 <= target <= 90:
@@ -865,6 +889,12 @@ class ChatService:
             self._save_req(pid, req)
             plan = pl.voice(pid, pl.load_plan(pid), req, ctx)
             pl.save_plan(pid, plan)
+        elif kind == "voice_speed":
+            self._ensure_prepared(pid, ctx)
+            req = pl.request(pid).model_copy(update={"voice_speed": float(args["speed"])})
+            self._save_req(pid, req)
+            plan = pl.voice(pid, pl.load_plan(pid), req, ctx)
+            pl.save_plan(pid, plan)
         elif kind == "colours":
             self._ensure_prepared(pid, ctx)
             self._save_req(pid, pl.request(pid).model_copy(update={"theme_preset": args["preset"]}))
@@ -983,8 +1013,11 @@ class ChatService:
         total = len(photo)
         made = [s for s in photo if s.media and s.media.asset_id and Path(s.media.path).exists()]
         if field == "voice":
-            return (f'This short is narrated by {req.voice}. Say "list voices" for the options, '
-                    'or "preview voice <name>" to hear one.')
+            ans = (f'This short is narrated by {req.voice}. Say "list voices" for the options, '
+                   'or "preview voice <name>" to hear one.')
+            if abs(req.voice_speed - 1.0) > 0.01:
+                ans += f' Narration speed: {int(round(req.voice_speed * 100))}% - "set narration speed to 1" restores normal.'
+            return ans
         if field == "scenes":
             return f"This short has {len(scenes)} scene{'s' if len(scenes) != 1 else ''}."
         if field == "engine":
@@ -1043,6 +1076,9 @@ class ChatService:
         if field == "captions":
             return ('Subtitles are on. Say "remove the subtitles" to turn them off.' if req.captions
                     else 'Subtitles are off. Say "add subtitles" to turn them on.')
+        if field == "captions_size":
+            return ('Subtitles come in one fixed size and style for now - I can turn them on or off, but not '
+                    'resize or restyle them yet. They are ' + ('on.' if req.captions else 'off.'))
         if field == "script":
             script = self.pl.load_script(pid)
             if not script or not script.narration:

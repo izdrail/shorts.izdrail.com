@@ -122,7 +122,8 @@ class Pipeline:
         d = self.pdir(pid)
         clips = []
         for i, sc in enumerate(plan.scenes):
-            clips.append(self.tts.speak(sc.narration, engine=req.tts_engine, voice=req.voice, language=req.language))
+            clips.append(self.tts.speak(sc.narration, engine=req.tts_engine, voice=req.voice, language=req.language,
+                                        speed=req.voice_speed))
             if ctx:
                 ctx.progress("voice", 0.3 + 0.15 * (i + 1) / len(plan.scenes))
         voice_wav = d / "tmp" / "voice.wav"

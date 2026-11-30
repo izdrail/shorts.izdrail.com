@@ -155,7 +155,7 @@ def say(env, pid, text):
     ("how far are we", "status", {}),
     ("eta?", "status", {}),
     ("how long will it take", "status", {}),
-    ("make the captions bigger", "project_info", {"field": "captions"}),
+    ("make the captions bigger", "project_info", {"field": "captions_size"}),
     ("are captions on?", "project_info", {"field": "captions"}),
     ("turn the music down", "music_volume", {}),
     ("louder music", "music_volume", {}),
@@ -672,6 +672,38 @@ def test_undo_with_nothing_undoable_is_honest(env):
     assert abs(ctx.pipeline.request(pid).music_volume - 0.4) < 1e-6   # the volume change stays; only undo was refused
 
 
+def test_voice_speed_steps_reverb_and_bounds(env):
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    n_vo, n_img = len(tts.calls), len(be.calls)
+    say(env, pid, "slower narration")
+    assert abs(ctx.pipeline.request(pid).voice_speed - 0.85) < 1e-6
+    assert len(tts.calls) > n_vo and len(be.calls) == n_img          # re-recorded, images reused
+    say(env, pid, "what's the voice speed")
+    last = [m for m in st_msgs(env, pid)][-1]
+    assert "85%" in last
+    for _ in range(3):
+        say(env, pid, "slower narration")
+    assert abs(ctx.pipeline.request(pid).voice_speed - 0.5) < 1e-6   # clamped at 50%
+    st = say(env, pid, "slower narration")
+    last = [m for m in st["messages"] if m["role"] == "assistant"][-1]
+    assert "as slow as i go" in (last.get("content") or last.get("text") or "").lower()
+
+
+def st_msgs(env, pid):
+    ctx, c, *_ = env
+    return [(m.get("content") or m.get("text") or "") for m in c.get(f"/api/chat/{pid}").json()["messages"] if m["role"] == "assistant"]
+
+
+def test_caption_size_is_an_honest_not_supported(env):
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    st = say(env, pid, "make the captions bigger")
+    last = [m for m in st["messages"] if m["role"] == "assistant"][-1]
+    body = (last.get("content") or last.get("text") or "").lower()
+    assert "fixed size" in body and "not resize" in body and not ctx.db.actions(pid)
+
+
 def test_regenerate_everything_keeps_script_and_makes_new_images(env):
     ctx, c, tts, be, chat = env
     pid = start(env)
@@ -869,6 +901,12 @@ def test_series_brand_still_wins_when_set(settings):
     ("swap scenes 2 and 4", "scene_move", {"scene": 2, "to": 4, "swap": True}),
     ("undo", "undo", {}),
     ("take that back", "undo", {}),
+    ("slower narration", "voice_speed", {"direction": "down"}),
+    ("make the voice faster", "voice_speed", {"direction": "up"}),
+    ("speak slower", "voice_speed", {"direction": "down"}),
+    ("set narration speed to 1.2", "voice_speed", {"value": 1.2}),
+    ("bigger subtitles", "project_info", {"field": "captions_size"}),
+    ("half as long", "set_duration", {"factor": 0.5}),
     ("https://www.youtube.com/watch?v=dQw4w9WgXcQ", "music_youtube", {"video_id": "dQw4w9WgXcQ"}),
     ("use this as the music https://youtu.be/dQw4w9WgXcQ", "music_youtube", {"video_id": "dQw4w9WgXcQ"}),
     ("set the track to https://www.youtube.com/shorts/abcDEF123_- please", "music_youtube", {"video_id": "abcDEF123_-"}),
