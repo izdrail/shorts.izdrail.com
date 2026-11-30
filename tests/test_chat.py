@@ -979,3 +979,22 @@ def test_title_refine_applies_until_a_rename(env):
     chat.llm = type("L", (), {"complete": lambda self, prompt: "A Nicer Title"})()
     chat._refine_title(pid)
     assert ctx.db.get_project(pid)["title"] == "A Nicer Title"
+
+
+def test_shorter_refuses_when_nothing_can_drop(env, monkeypatch):
+    from app.services.chat import service as chat_mod
+    ctx, c, *_ = env
+    pid = start(env)
+    monkeypatch.setattr(chat_mod.scripting, "shorten", lambda s, f: (s, []))  # a script of only core beats
+    st = say(env, pid, "make it shorter")
+    assert "nothing to drop" in st["messages"][-1]["text"]
+    assert ctx.db.actions(pid) == []  # refused before queueing: no silent identical re-render
+
+
+def test_shorter_ack_names_the_dropped_beats(env):
+    ctx, c, *_ = env
+    pid = start(env)
+    st = say(env, pid, "make it shorter")
+    import re
+    texts = [m["text"] for m in st["messages"]]  # the ack, not the later 'ready' result card
+    assert any(re.search(r"Dropping \d+ closing beat", t) for t in texts), texts

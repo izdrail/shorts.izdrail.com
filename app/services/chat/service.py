@@ -326,9 +326,22 @@ class ChatService:
                             f"I did not change anything. I can shorten it, or you can paste a longer script.")
         if abs(target - cur) <= 2:
             raise ChatError(f"It is already about {round(cur)} seconds.")
+        if target < cur:
+            # dry-run first: a script that is down to its core beats drops nothing, and an ack that
+            # promises dropped beats followed by an identical video reads as if the command was ignored
+            script = self.pl.load_script(pid)
+            if plan and script and script.sections:
+                _trial, dropped = scripting.shorten(script, target / cur)
+                if not dropped:
+                    raise ChatError("It is already down to its core beats - the hook and the closing line stay, "
+                                    "so there is nothing to drop. Paste a shorter script if you want it tighter.")
+                note = f"Dropping {len(dropped)} closing beat{'s' if len(dropped) != 1 else ''} (no sentence is rewritten)"
+            else:
+                note = "Dropping the closing beats (no sentence is rewritten)"
+        else:
+            note = "Writing extra beats"
         self._queue(pid, "duration", {"seconds": target}, f"Make it about {target}s",
-                    ("Dropping the closing beats (no sentence is rewritten)" if target < cur else "Writing extra beats")
-                    + f" to land near {target}s. Scenes that stay keep their images and narration.")
+                    note + f" to land near {target}s. Scenes that stay keep their images and narration.")
 
     def _delete_confirmed(self, pid: str) -> None:
         """The user typed delete and then yes: stop its jobs, remove the folder and rows (same helper as the classic page)."""
