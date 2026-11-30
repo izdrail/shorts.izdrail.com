@@ -264,6 +264,8 @@ def say(env, pid, text):
     ("it's broken", "project_info", {"field": "undo_info"}),
     ("revert everything", "project_info", {"field": "undo_info"}),
     ("no sound", "project_info", {"field": "voice_volume"}),
+    ("can you add a sound effect from my own file", "project_info", {"field": "sfx_upload"}),
+    ("add a custom sound effect", "project_info", {"field": "sfx_upload"}),
 ])
 def test_rule_intents(text, kind, args):
     it = parse_rules(text)

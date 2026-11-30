@@ -1138,6 +1138,9 @@ class ChatService:
             if style and gen:
                 ans += f" Style: {style}."
             return ans
+        if field == "sfx_upload":
+            return ("I can't use custom sound files yet - the only sound effects I have are the built-in "
+                    'transition whooshes: "turn on the sound effects". For music you CAN upload a track on the music page.')
         if field == "title_edit":
             pr = self.db.get_project(pid)
             return (f'The title is "{pr["title"] or "Untitled"}". I can only rename it - '

@@ -307,6 +307,10 @@ def parse_rules(text: str) -> Intent | None:
             r"\b(change|switch|use|try|make|pick|want|prefer|another|different|more|less|deeper|female|male|woman|man|"
             r"british|american|uk|us|warm|calm)\b", t):
         return Intent("change_voice", {"request": raw})
+    if re.search(r"\b(upload|add|use|import)\b.*\b(own|my own|custom)\b.*\b(sound|sfx|effect|audio)\b", t) or \
+            re.search(r"\b(sound effects?|sfx)\b.*\b(from|of)\b.*\b(file|upload|recording)\b", t) or \
+            re.search(r"\b(add|use|upload)\s+(a|an|my)\s+(sound|sfx|sound effect|audio)\b", t):
+        return Intent("project_info", {"field": "sfx_upload"})
     if re.search(r"\b(sound effects?|sfx|transition sounds?|whoosh\w*|background noise|crowd sounds?|street sounds?|rain sounds?|ambient sounds?)\b", t):
         off = re.search(r"\b(remove|no|without|disable|mute|turn off|drop|off|stop|kill)\b", t)
         return Intent("sfx", {"on": not off})
