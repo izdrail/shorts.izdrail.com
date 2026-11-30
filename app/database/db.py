@@ -45,6 +45,8 @@ class Database:
             c.executescript(SCHEMA)
             if "started_at" not in {r[1] for r in c.execute("PRAGMA table_info(jobs)")}:
                 c.execute("ALTER TABLE jobs ADD COLUMN started_at REAL")
+            if "title_locked" not in {r[1] for r in c.execute("PRAGMA table_info(projects)")}:
+                c.execute("ALTER TABLE projects ADD COLUMN title_locked INTEGER DEFAULT 0")
 
     @contextmanager
     def conn(self) -> Iterator[sqlite3.Connection]:
@@ -71,7 +73,8 @@ class Database:
         pid = pid or uuid.uuid4().hex[:12]
         now = time.time()
         with self.conn() as c:
-            c.execute("INSERT INTO projects VALUES(?,?,?,?,?,?,?,?,?,?)",
+            c.execute("INSERT INTO projects(id, title, status, request, script, plan, dir, output, created_at, updated_at)"
+                      " VALUES(?,?,?,?,?,?,?,?,?,?)",
                       (pid, title, "created", json.dumps(request), None, None, project_dir, None, now, now))
         return pid
 

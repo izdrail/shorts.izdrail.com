@@ -99,6 +99,9 @@ class ChatService:
         if not script or not script.narration:
             return
         try:
+            p = self.db.get_project(pid)
+            if p and p["title_locked"]:
+                return  # the user renamed it themselves: keep their title
             t = self._title(" ".join(script.narration))
             if t:
                 self.db.update_project(pid, title=t)
@@ -207,8 +210,7 @@ class ChatService:
             if script:
                 script.title = title[:100]
                 self.pl.save_script(pid, script)
-            else:
-                self.db.update_project(pid, title=title[:100])
+            self.db.update_project(pid, title=title[:100], title_locked=1)  # the row drives every list; the lock keeps title-refine away
             self.db.add_message(pid, "assistant", f'Renamed to "{title[:100]}".')
         elif k == "scene_say":
             n = int(a.get("scene") or 0)

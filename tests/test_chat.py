@@ -959,3 +959,23 @@ def test_sfx_and_colours_change_the_request_and_rerender(env):
     assert ctx.pipeline.request(pid).theme_preset == "midnight"
     say(env, pid, "back to the default colours")
     assert ctx.pipeline.request(pid).theme_preset == ""
+
+
+def test_rename_survives_title_refine(env):
+    ctx, c, *_ = env
+    chat = env[4]
+    pid = start(env)
+    chat.llm = type("L", (), {"complete": lambda self, prompt: "A Nicer Title"})()
+    say(env, pid, "rename this short to My Own Title")
+    assert ctx.db.get_project(pid)["title"] == "My Own Title"  # the row drives the sidebar, script or not
+    chat._refine_title(pid)  # the generation job's title polish must not undo a user rename
+    assert ctx.db.get_project(pid)["title"] == "My Own Title"
+
+
+def test_title_refine_applies_until_a_rename(env):
+    ctx, c, *_ = env
+    chat = env[4]
+    pid = start(env)
+    chat.llm = type("L", (), {"complete": lambda self, prompt: "A Nicer Title"})()
+    chat._refine_title(pid)
+    assert ctx.db.get_project(pid)["title"] == "A Nicer Title"
