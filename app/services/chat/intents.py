@@ -10,7 +10,7 @@ KINDS = {
     "queue", "list_projects", "open_project", "download", "duplicate", "list_voices", "preview_voice",
     "music_list", "music_search", "music_pick", "settings_show", "settings_set", "delete_project",
     "rename", "scene_say", "sfx", "colours", "project_info", "smalltalk", "clarify_edit",
-    "music_volume", "library_asset", "library_info", "new_project", "music_youtube", "image_model",
+    "music_volume", "library_asset", "library_info", "new_project", "music_youtube", "image_model", "scene_move",
 }
 ORD = {"first": 1, "1st": 1, "second": 2, "2nd": 2, "third": 3, "3rd": 3, "fourth": 4, "4th": 4, "fifth": 5, "5th": 5,
        "sixth": 6, "6th": 6, "seventh": 7, "7th": 7, "eighth": 8, "8th": 8, "ninth": 9, "9th": 9, "tenth": 10, "10th": 10,
@@ -160,6 +160,18 @@ def parse_rules(text: str) -> Intent | None:
             r"\bset\b.*\bto\b", t):  # "set image model to X" is the global default, handled by settings_set
         w = imm.group(1)
         return Intent("image_model", {"model": "sd-turbo" if "turbo" in w else "sdxs-512-0.9"})
+    def _pos(word: str) -> int:
+        return int(word) if word.isdigit() else ORD.get(word, 0)
+
+    sw = re.search(r"\bswap\s+scenes?\s+(\w+)\s+(?:and|with|&)\s*(\w+)\b", t) or \
+        re.search(r"\bswap\s+(?:the\s+)?(\w+)\s+(?:and|with|&)\s*(?:the\s+)?(\w+)\s+scenes?\b", t)
+    if sw:
+        return Intent("scene_move", {"scene": _pos(sw.group(1)), "to": _pos(sw.group(2)), "swap": True})
+    mv2 = re.search(r"\bmove\s+scene\s+(\w+)\s+to\s+(?:position\s+|scene\s+|the\s+)?(\w+)\b", t) or \
+        re.search(r"\bmove\s+the\s+(\w+)\s+scene\s+to\s+(?:position\s+|scene\s+|the\s+)?(\w+)\b", t) or \
+        re.search(r"\b(?:put|place)\s+scene\s+(\w+)\s+(first|last)\b", t)
+    if mv2:
+        return Intent("scene_move", {"scene": _pos(mv2.group(1)), "to": _pos(mv2.group(2))})
     mr = (re.search(r"\brename\b(?:\s+(?:this|the|my|it|short|video|project))*\s*(?:to|as|:)\s*(.+)$", raw, re.I)
           or re.search(r"\b(?:change|new)\s+the\s+title\s*(?:to|:)\s*(.+)$", raw, re.I)
           or re.search(r"\bcall\s+it\s+(.+)$", raw, re.I))

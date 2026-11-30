@@ -611,6 +611,39 @@ def test_image_model_already_in_use_and_not_installed_are_honest(env, monkeypatc
     assert "already uses" in (last.get("content") or last.get("text") or "").lower() and len(be.calls) == n
 
 
+def _order(ctx, pid):
+    return [s.narration[:40] for s in ctx.pipeline.load_plan(pid).scenes]
+
+
+def test_scene_move_reorders_and_rerenders_reusing_everything(env):
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    before = _order(ctx, pid)
+    n_img, n_vo = len(be.calls), len(tts.calls)
+    say(env, pid, "move scene 3 to position 1")
+    after = _order(ctx, pid)
+    assert after[0] == before[2] and after[1] == before[0] and after[2] == before[1] and after[3:] == before[3:]
+    plan = ctx.pipeline.load_plan(pid)
+    for i, s in enumerate(plan.scenes):                     # timeline re-laid, words inside their scene
+        assert s.index == i and (i == 0 or s.start >= plan.scenes[i - 1].end - 1e-3)
+        assert all(s.start - 1e-3 <= w.start <= w.end <= s.end + 1e-3 for w in s.words)
+    assert len(be.calls) == n_img and len(tts.calls) == n_vo   # images and narration reused
+    say(env, pid, "swap scenes 1 and 2")
+    assert _order(ctx, pid)[:2] == [after[1], after[0]]
+
+
+def test_scene_move_out_of_range_and_no_op_are_honest(env):
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    total = len(ctx.pipeline.load_plan(pid).scenes)
+    st = say(env, pid, f"move scene {total + 5} to position 1")
+    last = [m for m in st["messages"] if m["role"] == "assistant"][-1]
+    assert f"has {total} scenes" in (last.get("content") or last.get("text") or "") and not ctx.db.actions(pid)
+    st = say(env, pid, "move scene 2 to position 2")
+    last = [m for m in st["messages"] if m["role"] == "assistant"][-1]
+    assert "already in position" in (last.get("content") or last.get("text") or "") and not ctx.db.actions(pid)
+
+
 def test_regenerate_everything_keeps_script_and_makes_new_images(env):
     ctx, c, tts, be, chat = env
     pid = start(env)
@@ -803,6 +836,9 @@ def test_series_brand_still_wins_when_set(settings):
     ("regenerate the images with sd turbo", "image_model", {"model": "sd-turbo"}),
     ("switch the image model to sdxs", "image_model", {"model": "sdxs-512-0.9"}),
     ("what image model is this", "project_info", {"field": "image_model"}),
+    ("move scene 3 to position 1", "scene_move", {"scene": 3, "to": 1}),
+    ("move the last scene to position 2", "scene_move", {"scene": -1, "to": 2}),
+    ("swap scenes 2 and 4", "scene_move", {"scene": 2, "to": 4, "swap": True}),
     ("https://www.youtube.com/watch?v=dQw4w9WgXcQ", "music_youtube", {"video_id": "dQw4w9WgXcQ"}),
     ("use this as the music https://youtu.be/dQw4w9WgXcQ", "music_youtube", {"video_id": "dQw4w9WgXcQ"}),
     ("set the track to https://www.youtube.com/shorts/abcDEF123_- please", "music_youtube", {"video_id": "abcDEF123_-"}),

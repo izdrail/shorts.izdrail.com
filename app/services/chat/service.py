@@ -233,6 +233,25 @@ class ChatService:
                 raise ChatError(f"This video has {total} scenes, so there is no scene {n}.")
             self._queue(pid, "replace_image", {"scene": n, "prompt": a.get("prompt", "")}, f"Replace image {n}",
                         f"Making a new image for scene {n} only. The other scenes and the narration are reused.")
+        elif k == "scene_move":
+            plan = self.pl.load_plan(pid)
+            total = len(plan.scenes) if plan else 0
+            src, dst = int(a.get("scene") or 0), int(a.get("to") or 0)
+            if src == -1:
+                src = total
+            if dst == -1:
+                dst = total
+            if not 1 <= src <= total or not 1 <= dst <= total:
+                raise ChatError(f'This video has {total} scenes - which ones? For example: "move scene 2 to position 1" or "swap scenes 1 and 3".')
+            if src == dst:
+                self.db.add_message(pid, "assistant", f"Scene {src} is already in position {dst}.")
+                return None
+            if a.get("swap"):
+                self._queue(pid, "scene_move", {"scene": src, "to": dst, "swap": True}, f"Swap scenes {src} and {dst}",
+                            f"Swapping scenes {src} and {dst} and re-rendering. Images and narration move with the scenes.")
+            else:
+                self._queue(pid, "scene_move", {"scene": src, "to": dst}, f"Move scene {src} to position {dst}",
+                            f"Moving scene {src} to position {dst} and re-rendering. Images and narration move with the scene.")
         elif k == "rename":
             title = re.sub(r"\s+", " ", str(a.get("title") or "").strip().strip("\"'")).strip()
             if not title:
@@ -846,6 +865,12 @@ class ChatService:
             self._ensure_prepared(pid, ctx)
             self._save_req(pid, pl.request(pid).model_copy(update={"image_model": args["model"]}))
             self._images(pid, ctx)
+        elif kind == "scene_move":
+            self._ensure_prepared(pid, ctx)
+            if args.get("swap"):
+                pl.swap_scenes(pid, int(args["scene"]), int(args["to"]))
+            else:
+                pl.move_scene(pid, int(args["scene"]), int(args["to"]))
         elif kind == "style":
             self._ensure_prepared(pid, ctx)
             self._save_req(pid, pl.request(pid).model_copy(update={"style_note": args["note"]}))

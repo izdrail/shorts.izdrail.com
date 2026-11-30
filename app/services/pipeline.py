@@ -203,6 +203,46 @@ class Pipeline:
         self.db.log_event(pid, "asset_replaced", f"{scene_id}={asset_id}")
         return plan
 
+    def move_scene(self, pid: str, src: int, dst: int) -> ScenePlan:
+        """Move the scene at 1-based position src to position dst. Narration, images and word timings travel
+        with the scene; the timeline is re-laid in the new order and only the video is re-rendered."""
+        plan = self.load_plan(pid)
+        n = len(plan.scenes)
+        if not 1 <= src <= n or not 1 <= dst <= n:
+            raise ValueError(f"scene positions must be 1..{n}")
+        if src != dst:
+            scenes = list(plan.scenes)
+            scenes.insert(dst - 1, scenes.pop(src - 1))
+            plan = plan.model_copy(update={"scenes": self._retime(scenes)})
+            self.save_plan(pid, plan)
+            self.db.log_event(pid, "scene_moved", f"{src}->{dst}")
+        return plan
+
+    def swap_scenes(self, pid: str, a: int, b: int) -> ScenePlan:
+        """Exchange the scenes at 1-based positions a and b, re-laying the timeline like move_scene."""
+        plan = self.load_plan(pid)
+        n = len(plan.scenes)
+        if not 1 <= a <= n or not 1 <= b <= n:
+            raise ValueError(f"scene positions must be 1..{n}")
+        if a != b:
+            scenes = list(plan.scenes)
+            scenes[a - 1], scenes[b - 1] = scenes[b - 1], scenes[a - 1]
+            plan = plan.model_copy(update={"scenes": self._retime(scenes)})
+            self.save_plan(pid, plan)
+            self.db.log_event(pid, "scenes_swapped", f"{a}<->{b}")
+        return plan
+
+    @staticmethod
+    def _retime(scenes: list) -> list:
+        """Re-index and re-place scenes back to back, shifting each scene's word timings by the same delta."""
+        out, t = [], 0.0
+        for i, s in enumerate(scenes):
+            delta = t - s.start
+            words = [w.model_copy(update={"start": round(w.start + delta, 3), "end": round(w.end + delta, 3)}) for w in s.words]
+            out.append(s.model_copy(update={"index": i, "start": round(t, 3), "end": round(t + s.duration, 3), "words": words}))
+            t += s.duration
+        return out
+
     def generate_visual(self, pid: str, scene_id: str, prompt: str = "", model: str = "") -> ScenePlan:
         """Generate a new AI image for one scene (each call with the same prompt gives a new variation)."""
         plan = self.load_plan(pid)
