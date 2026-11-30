@@ -143,14 +143,14 @@ class ChatService:
             raise ChatError("Unknown project")
         self.db.add_message(pid, "user", text)
         pend = self._pending.pop(pid, None)
-        if pend is None and re.fullmatch(r"(yes|y|yeah|yep|sure|confirm|ok|okay|do it|go ahead)[.!]?", " ".join(text.lower().split())):
+        if pend is None and re.fullmatch(r"(yes|y|yeah|yep|sure|confirm|ok|okay|do it|yes please|yep do it|go ahead)[.!]?", " ".join(text.lower().split())):
             self.db.add_message(pid, "assistant", "Nothing needs confirming right now.", "note")
             return
         if pend is None and re.fullmatch(r"(no|nope|nah|cancel|never ?mind|don'?t|forget it|leave it|no thanks?)[.!]?", " ".join(text.lower().split())):
             self.db.add_message(pid, "assistant", "Nothing needs cancelling right now.", "note")
             return
         if pend is not None:
-            if re.fullmatch(r"(yes|y|yeah|yep|sure|confirm|ok|okay|do it|delete it|yes delete it|go ahead)[.!]?", " ".join(text.lower().split())):
+            if re.fullmatch(r"(yes|y|yeah|yep|sure|confirm|ok|okay|do it|yes please|yep do it|delete it|yes delete it|go ahead)[.!]?", " ".join(text.lower().split())):
                 if pend["kind"] == "delete_project":
                     self._delete_confirmed(pid)
                 else:
@@ -1138,6 +1138,19 @@ class ChatService:
             if style and gen:
                 ans += f" Style: {style}."
             return ans
+        if field == "undo_info":
+            snap = self.pl.undo_info(pid)
+            if snap:
+                return (f'The last change was: {snap.get("label", "a change")}. Say "undo" to reverse it - '
+                        'there is only one level, so "undo" again redoes it.')
+            return "There's nothing to undo yet - once I change something, say 'undo' and I'll revert it."
+        if field == "persona":
+            return ("I'm your Shorts assistant - I make vertical videos from a script or an idea. "
+                    'Say "help" for the things I can do.')
+        if field == "out_of_scope":
+            return ('I just make Shorts here - I can\'t do that one. Say "help" for what I can do.')
+        if field == "library_delete":
+            return ("I can't delete library images from chat - open the library and remove the image there.")
         if field == "duration":
             secs = int(round(plan.duration if plan else req.duration_s))
             return f'About {secs} seconds. Say "60 seconds" (or any length) to change it.'

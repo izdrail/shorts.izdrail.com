@@ -94,16 +94,24 @@ def parse_rules(text: str) -> Intent | None:
         return Intent("retry")
     if re.fullmatch(r"(undo|undo that|undo it|undo the last change|revert|revert that|take that back|go back)[.!]?", t):
         return Intent("undo")
+    if re.search(r"\bwhat did (i|you|we) (just )?(change|do)\b", t) or \
+            re.search(r"\bwhat was the last (thing|change)\b", t) or \
+            re.fullmatch(r"(undo twice|undo undo( undo)?)[.!]?", t):
+        return Intent("project_info", {"field": "undo_info"})
     if re.search(r"\b(how('?s| is) it going|status|progress|are (you|we) (done|finished)|"
                  r"is (it|the (video|short)) (ready|done|finished)( yet)?|"
                  r"(done|finished|ready) yet|what('?s| is) happening|how far (are we|along)( are we)?|any update|"
                  r"where are we at|still working|how long (will it take|is left|to go)|eta|when will it be done|are we there yet)\b", t) and len(t) < 60:
         return Intent("status")
+    if re.fullmatch(r"(who are you|what are you|are you a robot|are you an ai|are you human)[.?]?", t):
+        return Intent("project_info", {"field": "persona"})
+    if re.search(r"\b(weather|forecast|news|sports? score|joke)\b", t) and len(t) < 40:
+        return Intent("project_info", {"field": "out_of_scope"})
     if re.fullmatch(r"(hi|hello|hey|yo|hiya|good (morning|afternoon|evening)|morning|afternoon|evening)[.!]?", t):
         return Intent("smalltalk", {"tone": "greeting"})
     if re.fullmatch(r"(thanks( a lot| so much| very much)?|thank you( very much| so much| a lot)?|thx|ta|cheers|much appreciated)[.!]?", t):
         return Intent("smalltalk", {"tone": "thanks"})
-    if re.fullmatch(r"(great|nice|cool|awesome|amazing|perfect|lovely|brilliant|sounds good|got it|understood|love it|this is great|that'?s great|ok(ay)? cool|nice one)[.!]?", t):
+    if re.fullmatch(r"(great|nice|cool|awesome|amazing|perfect|lovely|brilliant|sounds good|got it|understood|love it|this is great|that'?s great|ok(ay)?( cool)?|nice one|yes|yep|yeah|good|no|nope|nah|never mind|forget it|wait|hold on)[.!]?", t):
         return Intent("smalltalk", {"tone": "ack"})
     pst = re.search(r"\b(?:how'?s|is)\s+(?:the\s+|my\s+)?(.+?)\s+(?:doing|going|coming along|done|finished|ready)(?:\s+yet)?[.?!]?$", raw, re.I) or \
         re.search(r"\bhow long (?:left )?(?:on|for|until)\s+(?:the\s+)?(.+?)[.?!]?$", raw, re.I)
@@ -111,6 +119,10 @@ def parse_rules(text: str) -> Intent | None:
         subj = re.sub(r"\s+(video|short|project|one)$", "", pst.group(1).strip().lower())
         if subj not in ("it", "this", "the video", "the short", "video", "short"):
             return Intent("project_info", {"field": "project_status", "name": subj})
+    if re.fullmatch(r"(louder|quieter|softer|turn it up|turn it down|turn the volume up|turn the volume down|volume up|volume down)( please)?[.!]?", t):
+        return Intent("project_info", {"field": "voice_volume"})
+    if re.fullmatch(r"(?:about |around |roughly )?a minute( long)?( please)?[.!]?", t):
+        return Intent("set_duration", {"seconds": 60})
     if re.search(r"^(help|commands|what can you do|\?)\b", t):
         return Intent("help")
     if re.fullmatch(r"(what'?s |whats |show |check )?(the )?(queue|job queue)( like)?[.?]?", t) or \
@@ -122,10 +134,11 @@ def parse_rules(text: str) -> Intent | None:
             re.fullmatch(r"((my|all)\s+)*(shorts|videos|projects)[.?]?", t):
         return Intent("list_projects")
     if re.fullmatch(r"(?:watch|play|see|show(?: me)?|view|save|download|export|preview)(?:\s+(?:it|me|the|this|my|final|video|short|result|file|mp4))*(\s+please)?[.!]?", t) or \
-            re.search(r"\b(give me|send me|i want) (the )?(zip|mp4|file|video)\b", t):
+            re.search(r"\b(give me|send me|i want) (the )?(zip|mp4|file|video)\b", t) or \
+            re.search(r"\bwhere'?s my (video|short|mp4)\b", t):
         return Intent("download")
     mo = re.search(r"\b(?:open|show me|go to)\s+(?:the\s+)?(.+?)[.!]?$", raw, re.I)
-    if mo and len(t) < 60 and not re.search(r"\b(scene|image|picture|photo|script|colou?rs?)\b", t) \
+    if mo and len(t) < 60 and not re.search(r"\b(scene|images?|pictures?|photos?|script|colou?rs?)\b", t) \
             and not re.search(r"\b(library images?|library photos?)\b", t):
         tgt = re.sub(r"\s+(video|short|project|one)$", "", mo.group(1).strip(), flags=re.I)
         if re.search(r"\b(queue|jobs)\b", tgt.lower()):
@@ -149,13 +162,18 @@ def parse_rules(text: str) -> Intent | None:
         return Intent("duplicate")
     if re.search(r"\b(regenerate|redo|remake|recreate|start over|from scratch)\b.*\b(everything|all|whole|entire|video|short)\b", t) \
             or re.search(r"\b(whole thing|all of it|it all)\b.*\bagain\b", t) \
-            or re.fullmatch(r"(regenerate|redo|remake|start over|start from scratch)( it)?[.!]?", t):
+            or re.fullmatch(r"(regenerate|redo|remake|start over|start from scratch|do it again)( it)?[.!]?", t):
         return Intent("regenerate_all")
     if re.search(r"\b(change|edit|rewrite|redo|replace|new)\b.*\b(intro|introduction|opening|hook|beginning)\b", t):
         return Intent("change_intro", {"text": _quoted(raw), "instruction": raw})
     if re.search(r"\blibrary\b", t) and re.search(r"\b(show|list|what|how many|see)\b", t):
         return Intent("library_info")
-    if re.search(r"\blibrary\b", t) and re.search(r"\b(use|place|put|add|set)\b", t) \
+    if re.fullmatch(r"(show|see|view)( me)?( my| the| all)? ?(images|photos|pictures)[.?]?", t):
+        return Intent("library_info")
+    if re.search(r"\b(delete|remove)\b.*\b(library)\b", t) or re.fullmatch(r"(clear|empty)( the)? library[.!]?", t):
+        return Intent("project_info", {"field": "library_delete"})
+    if (re.search(r"\blibrary\b", t) or re.search(r"\b(?:use|place|put|add|set)\s+(?:the\s+|a\s+|an\s+|my\s+)(\w+\s+)?(?:image|photo|picture)\b", t)) \
+            and re.search(r"\b(use|place|put|add|set)\b", t) \
             and re.search(r"\b(scene|image|picture|photo|visual|shot|slide)\b", t):
         args: dict = {"scene": _num_scene(t) or 0}
         aid = re.search(r"\blibrary\s+image\s+([a-z0-9]{6,})\b", t)  # tap-chip follow-up: "use library image <id> for scene N"
@@ -260,7 +278,10 @@ def parse_rules(text: str) -> Intent | None:
         return Intent("voice_speed", {"direction": "down" if "slow" in w else "up"})
     if re.fullmatch(r"(slower|faster|slow down|speed up)( please)?[.!]?", t):
         return Intent("voice_speed", {"direction": "down" if "slow" in t else "up"})
-    if re.search(r"\b(voice|narrator|narration|speaker)\b", t) and re.search(
+    if re.search(r"\b(voice|narration|narrator)\b.*\b(robotic|bad|awful|terrible|hate|don'?t like|do not like|annoying|weird|wrong)\b", t) or \
+            re.search(r"\b(hate|don'?t like|do not like)\b.*\b(voice|narration|narrator)\b", t):
+        return Intent("list_voices")  # a complaint about the voice: offer alternatives
+    if re.search(r"\b(voice|narrator|narration|speaker|accent)\b", t) and re.search(
             r"\b(change|switch|use|try|make|pick|want|prefer|another|different|more|less|deeper|female|male|woman|man|"
             r"british|american|uk|us|warm|calm)\b", t):
         return Intent("change_voice", {"request": raw})
@@ -292,7 +313,8 @@ def parse_rules(text: str) -> Intent | None:
         return Intent("project_info", {"field": "pause"})
     if re.search(r"\b(for|as|format for)\s+(instagram|tiktok|reels|facebook)\b", t):
         return Intent("project_info", {"field": "platform"})
-    if re.search(r"\b(outro|ending|end card)\b.*\b(boring|weak|bad|sucks|lame|better|change|rewrite|redo)\b", t) or \
+    if re.search(r"\b(add|make|create)\s+(an?\s+)?(end card|outro)\b", t) or \
+            re.search(r"\b(outro|ending|end card)\b.*\b(boring|weak|bad|sucks|lame|better|change|rewrite|redo)\b", t) or \
             re.search(r"\b(change|rewrite|redo|fix|improve|make)\b.*\b(outro|ending|end card)\b", t):
         return Intent("project_info", {"field": "outro"})
     if re.search(r"\b(intro|introduction|opening|hook|beginning)\b.*\b(boring|weak|bad|sucks|lame)\b", t):
@@ -316,6 +338,9 @@ def parse_rules(text: str) -> Intent | None:
         return Intent("project_info", {"field": "music"})
     if re.search(r"\bwhat (?:colou?rs?|palette|theme)\b|\bwhich (?:colou?rs?|palette|theme)\b", t):
         return Intent("project_info", {"field": "colours"})
+    mp0 = re.search(r"\bplay\s+(?!it\b|the\s+(?:video|short)\b)(.+)$", raw, re.I)
+    if mp0:
+        return Intent("music_pick", {"title": mp0.group(1).strip(" .")})
     if re.search(r"\b(music|soundtrack|background tracks?|songs?|tracks?)\b", t):
         if re.search(r"\b(annoying|hate|don'?t like|do not like|awful|terrible|sucks|irritating|distracting)\b", t):
             return Intent("music_list")  # a complaint about the track: offer alternatives, don't toggle
@@ -345,7 +370,8 @@ def parse_rules(text: str) -> Intent | None:
         if ms:
             return Intent("music_search", {"query": ms.group(1).strip(" .")})
         mp = (re.search(r"\b(?:use|play|pick|choose|set)\s+(?:the\s+)?(?:track|song|music)\s+(.+)$", raw, re.I)
-              or re.search(r"\bchange\s+the\s+(?:track|song|music)\s+to\s+(.+)$", raw, re.I))
+              or re.search(r"\bchange\s+the\s+(?:track|song|music)\s+to\s+(.+)$", raw, re.I)
+              or (re.search(r"\bplay\s+(.+)$", raw, re.I) if not re.search(r"\bplay\s+(it|the (video|short))\b", t) else None))
         if mp:
             return Intent("music_pick", {"title": mp.group(1).strip(" .")})
         if re.search(r"\b(another|different|change|swap|new)\b", t):
@@ -372,11 +398,16 @@ def parse_rules(text: str) -> Intent | None:
     if re.search(r"\b(crop|square|landscape|horizontal|16:9|1:1|reformat|aspect)\b", t) or \
             re.fullmatch(r"make it (square|horizontal|landscape|vertical|portrait)[.!]?", t):
         return Intent("project_info", {"field": "crop"})
-    if re.search(r"\b(zoom|slow motion|slow-mo|timelapse|time-lapse|playback speed)\b", t):
+    if re.search(r"\b(zoom|slow motion|slow-mo|timelapse|time-lapse|playback speed)\b", t) or \
+            re.search(r"\bmake the (video|short) (slower|faster)\b", t):
         return Intent("project_info", {"field": "effects"})
+    if re.search(r"\bwhat (model|generator) (are|is) (the |my )?(images|pictures|photos)\b", t):
+        return Intent("project_info", {"field": "image_model"})
+    if re.search(r"\bare the (images|pictures|photos) (done|ready|finished)\b", t):
+        return Intent("project_info", {"field": "media"})
     if re.search(r"\bhow many scenes\b|\bscene count\b", t):
         return Intent("project_info", {"field": "scenes"})
-    if re.search(r"\bhow many (?:images|pictures|videos|clips)\b", t):
+    if re.search(r"\bhow many (?:images|pictures|photos|videos|clips)\b", t):
         return Intent("project_info", {"field": "media"})
     if re.search(r"\bwhat voice\b|\bwhich voice\b|\bvoice (?:is|am) (?:this|i)\b", t):
         return Intent("project_info", {"field": "voice"})
@@ -398,7 +429,7 @@ def parse_rules(text: str) -> Intent | None:
     if (secs and re.search(r"\b(make|set|should|be|exactly|aim|cut|trim|extend)\b", t)
             and not re.search(r"\b\d{1,3}\s*(?:-?\s*)(s|sec|secs|second|seconds|m|min|mins|minute|minutes)\s+(?:short|video)\b", t)):
         return Intent("set_duration", {"seconds": secs})
-    if re.fullmatch(r"(?:make it )?\d{1,3}\s*(?:s|sec|secs|second|seconds|m|min|mins|minute|minutes)[.!]?", t) and secs:
+    if re.fullmatch(r"(?:(?:make it|about|around|roughly) )?\d{1,3}\s*(?:s|sec|secs|second|seconds|m|min|mins|minute|minutes)( long)?( please)?[.!]?", t) and secs:
         return Intent("set_duration", {"seconds": secs})
     if re.search(r"\b(delete|remove|bin|trash)\b", t) and re.search(r"\b(this|it|short|video|project)\b", t):
         return Intent("delete_project")
