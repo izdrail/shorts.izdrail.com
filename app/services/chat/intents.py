@@ -199,7 +199,10 @@ def parse_rules(text: str) -> Intent | None:
         return Intent("settings_set", {"key": ms2.group(1).strip().lower(), "value": ms2.group(2).strip()})
     secs = _seconds(t)
     # imperative verbs only: "about/under 30 seconds" inside a create request ("a 30 second short about X") is a topic, not a command
-    if secs and re.search(r"\b(make|set|should|be|exactly|aim|cut|trim|extend)\b", t):
+    # the verb must not come from the topic itself ("how bees make honey") - a duration that directly modifies
+    # "short"/"video" ("a 10 second short about ...") describes the video, it is never a set_duration command
+    if (secs and re.search(r"\b(make|set|should|be|exactly|aim|cut|trim|extend)\b", t)
+            and not re.search(r"\b\d{1,3}\s*(?:-?\s*)(s|sec|secs|second|seconds|m|min|mins|minute|minutes)\s+(?:short|video)\b", t)):
         return Intent("set_duration", {"seconds": secs})
     if re.search(r"\b(delete|remove|bin|trash)\b", t) and re.search(r"\b(this|it|short|video|project)\b", t):
         return Intent("delete_project")

@@ -138,6 +138,16 @@ def test_rule_intents(text, kind, args):
         assert it.args.get(k) == v
 
 
+@pytest.mark.parametrize("text", [
+    "a 10 second short about how bees make honey",       # 'make' belongs to the topic, not a command
+    "a 30 second video about set theory",                # 'set' belongs to the topic
+    "a 10 second short about why the sky is blue at dusk",
+    "a 20 second short about why the sea is blue",
+])
+def test_create_phrases_with_durations_are_not_commands(text):
+    assert parse_rules(text) is None, text  # the home page turns these into a new Short
+
+
 def test_unknown_message_falls_to_llm_which_is_validated():
     class LLM:
         def __init__(self, out): self.out = out
