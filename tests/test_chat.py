@@ -609,7 +609,26 @@ def test_chat_manage_flow(env):
     assert "No track matching" in st["messages"][-1]["text"]
     word = (st["project"]["title"] or "northern").split()[0].lower()
     st = say(env, pid, f"open {word}")
-    assert st["messages"][-1]["data"].get("navigate", "").startswith("/chat/")
+    assert st["messages"][-1]["text"].startswith("Opening")
+
+
+def test_open_navigate_is_a_one_off_response_and_never_stored(env):
+    ctx, c, *_ = env
+    pid = start(env)
+    st = say(env, pid, "list my shorts")
+    word = (st["project"]["title"] or "northern").split()[0].lower()
+    r = c.post(f"/api/chat/{pid}/messages", json={"text": f"open {word}"})
+    assert r.status_code == 200, r.text
+    # the redirect hint comes back once, top-level, in the command's own response
+    assert r.json().get("navigate", "").startswith("/chat/")
+    # nothing navigable is stored in the history the poll endpoint serves (#18)
+    body = c.get(f"/api/chat/{pid}").json()
+    assert "navigate" not in body
+    assert all(not (m.get("data") or {}).get("navigate") for m in body["messages"])
+    # a later, unrelated message does not re-fire the old redirect either
+    st = say(env, pid, "hello")
+    assert "navigate" not in st
+    assert all(not (m.get("data") or {}).get("navigate") for m in st["messages"])
 
 
 @pytest.mark.parametrize("text,kind,args", [

@@ -54,10 +54,13 @@ def install(api: FastAPI, ctx, tpl) -> ChatService:
     def chat_say(pid: str, body: Say):
         known(pid)
         try:
-            chat.post(pid, body.text)
+            nav = chat.post(pid, body.text)
         except ChatError as exc:
             raise HTTPException(422, str(exc)) from exc
-        return chat.state(pid)
+        st = chat.state(pid)
+        if nav:  # an "open <name>" command: one-off redirect hint for this response only, never stored (#18)
+            st["navigate"] = nav
+        return st
 
     @api.get("/api/chat/{pid}")
     def chat_state(pid: str, after: int = 0):

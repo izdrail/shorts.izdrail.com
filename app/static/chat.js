@@ -90,6 +90,7 @@
 
   function render(d) {
     if (d && d.deleted) { location.href = '/'; return; }  // the project was deleted in another tab
+    if (d.navigate && location.pathname !== d.navigate) { location.href = d.navigate; return; }  // one-off "open <name>" ack, never stored in history
     window.__script = d.script || '';
     var p = d.project; $('title').textContent = p.title || 'Short';
     var running = d.job && (d.job.status === 'running' || d.job.status === 'queued');
@@ -115,7 +116,6 @@
         });
         md.appendChild(lk);
       }
-      if (dt.navigate && location.pathname !== dt.navigate) { location.href = dt.navigate; return; }
       stream.appendChild(md);
     });
     if (d.job && (running || d.job.status === 'failed')) stream.appendChild(progressCard(d.job, d.scenes));

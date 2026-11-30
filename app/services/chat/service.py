@@ -124,7 +124,7 @@ class ChatService:
         terms = kw.topic_terms(first)[:3]
         return " ".join(t.capitalize() for t in terms) or " ".join(text.split()[:4])
 
-    def post(self, pid: str, text: str) -> None:
+    def post(self, pid: str, text: str) -> str | None:
         text = text.strip()
         if not text:
             raise ChatError("Say what you'd like to change.")
@@ -159,12 +159,13 @@ class ChatService:
             self.db.add_message(pid, "assistant", f"I'm not sure what to change.{note}\n{HELP}")
             return
         try:
-            self._dispatch(pid, intent)
+            return self._dispatch(pid, intent)
         except ChatError as exc:
             self.db.add_message(pid, "assistant", str(exc), "note")
+        return None
 
     # ------------------------------------------------------------------ intent -> action
-    def _dispatch(self, pid: str, it: Intent) -> None:
+    def _dispatch(self, pid: str, it: Intent) -> str | None:
         k, a = it.kind, it.args
         if k == "help":
             self.db.add_message(pid, "assistant", HELP)
@@ -250,7 +251,7 @@ class ChatService:
         elif k == "list_projects":
             self._reply_projects(pid)
         elif k == "open_project":
-            self._open(pid, a.get("title", ""))
+            return self._open(pid, a.get("title", ""))
         elif k == "download":
             self._download(pid)
         elif k == "duplicate":
@@ -397,14 +398,17 @@ class ChatService:
                             "Your Shorts, newest first:\n" + "\n".join(lines) + "\nSay \"open <name>\" to switch to one.",
                             "text", {"links": [{"label": (p["title"] or "Untitled")[:30], "url": f"/chat/{p['id']}"} for p in ps[:6]]})
 
-    def _open(self, pid: str, title: str) -> None:
+    def _open(self, pid: str, title: str) -> str:
         t = (title or "").strip().lower()
         matches = [p for p in self.db.list_projects(60) if t and t in (p["title"] or "").lower()]
         if not matches:
             raise ChatError(f'I have no Short matching "{title}". Say "list my shorts" to see them.')
         exact = [p for p in matches if (p["title"] or "").lower() == t]
         p = (exact or matches)[0]  # an exact title wins over a longer one that merely contains it
-        self.db.add_message(pid, "assistant", f"Opening {p['title'] or 'Untitled'}…", "text", {"navigate": f"/chat/{p['id']}"})
+        # the navigate target is returned to the caller and sent top-level in the POST response only;
+        # storing it in the message would re-fire the redirect on every later render of this chat (#18)
+        self.db.add_message(pid, "assistant", f"Opening {p['title'] or 'Untitled'}…")
+        return f"/chat/{p['id']}"
 
     def _download(self, pid: str) -> None:
         p = self.db.get_project(pid)
