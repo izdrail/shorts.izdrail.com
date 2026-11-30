@@ -69,16 +69,32 @@ def media_to_candidate(m: Media) -> Candidate | None:
 
 
 class ProviderSet:
+    """Image providers, keyless-first then keyed (mirrors the videos repo's preferred_order)."""
+
     def __init__(self, settings: Settings):
         from app.adapters.vendor.media.internet_archive import InternetArchiveProvider
         from app.adapters.vendor.media.openverse import OpenverseProvider
+        from app.adapters.vendor.media.pexels import PexelsAPI
+        from app.adapters.vendor.media.pixabay import PixabayAPI
+        from app.adapters.vendor.media.searxng import SearXNGAPI
+        from app.adapters.vendor.media.unsplash import UnsplashAPI
         from app.adapters.vendor.media.wikimedia import WikimediaProvider
         self.providers: dict[str, object] = {
+            # keyless / open first, as in the videos repo's preferred_order
             "wikimedia": WikimediaProvider(),
             "openverse": OpenverseProvider(),
+            "searxng": SearXNGAPI(base_url=settings.searxng_base_url),
             "internet_archive": InternetArchiveProvider(),
         }
-        self.keyed = {"pexels": settings.pexels_api_key, "pixabay": settings.pixabay_api_key}
+        self.keyed = {"pexels": settings.pexels_api_key, "pixabay": settings.pixabay_api_key,
+                      "unsplash": settings.unsplash_access_key}
+        # keyed photo search activates only when a key is configured
+        if settings.pexels_api_key:
+            self.providers["pexels"] = PexelsAPI(settings.pexels_api_key)
+        if settings.pixabay_api_key:
+            self.providers["pixabay"] = PixabayAPI(settings.pixabay_api_key)
+        if settings.unsplash_access_key:
+            self.providers["unsplash"] = UnsplashAPI(settings.unsplash_access_key)
 
     def search(self, query: str, limit: int = 8) -> list[Candidate]:
         out: list[Candidate] = []

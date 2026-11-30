@@ -7,7 +7,7 @@ Provides access to Pexels video library
 import os
 from typing import List, Dict, Optional
 from pathlib import Path
-from .base import BaseMediaAPI
+from .base import BaseMediaAPI, Media, MediaType
 
 
 class PexelsAPI(BaseMediaAPI):
@@ -88,6 +88,57 @@ class PexelsAPI(BaseMediaAPI):
 
         except Exception as e:
             print(f"[PexelsAPI] Search error: {e}")
+            return []
+
+    def search(
+        self,
+        query: str,
+        media_type: MediaType = MediaType.ANY,
+        limit: int = 20,
+    ) -> List[Media]:
+        """Photo search (Pexels /v1/search). Videos use :meth:`search_videos`."""
+        if media_type == MediaType.AUDIO or not self.api_key:
+            return []
+        cache_key = f"px_photo_{query}_{limit}"
+        if cache_key in self.search_cache:
+            return self.search_cache[cache_key]
+        try:
+            response = self.session.get(
+                "https://api.pexels.com/v1/search",
+                params={"query": query, "orientation": "portrait",
+                        "per_page": min(limit, 80), "page": 1},
+                timeout=10,
+            )
+            response.raise_for_status()
+            data = response.json()
+            results: List[Media] = []
+            for photo in data.get("photos", []) or []:
+                src = photo.get("src") or {}
+                url = src.get("large2x") or src.get("large") or src.get("original")
+                if not url:
+                    continue
+                results.append(
+                    Media(
+                        url=url,
+                        title=photo.get("alt"),
+                        creator=photo.get("photographer"),
+                        thumbnail_url=src.get("small"),
+                        license="Pexels License",
+                        license_url="https://www.pexels.com/license/",
+                        width=photo.get("width"),
+                        height=photo.get("height"),
+                        ext=".jpg",
+                        provider="Pexels",
+                        media_type=MediaType.IMAGE,
+                        source="Pexels",
+                    )
+                )
+                if len(results) >= limit:
+                    break
+            self.search_cache[cache_key] = results
+            return results
+        except Exception as e:
+            print(f"[PexelsAPI] Photo search error: {e}")
             return []
 
     def download_video(self, video_url: str, output_path: Path) -> bool:

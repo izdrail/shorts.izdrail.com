@@ -7,7 +7,7 @@ Provides access to Pixabay video library
 import os
 from typing import List, Dict, Optional
 from pathlib import Path
-from .base import BaseMediaAPI
+from .base import BaseMediaAPI, Media, MediaType
 
 
 class PixabayAPI(BaseMediaAPI):
@@ -87,6 +87,57 @@ class PixabayAPI(BaseMediaAPI):
 
         except Exception as e:
             print(f"[PixabayAPI] Search error: {e}")
+            return []
+
+    def search(
+        self,
+        query: str,
+        media_type: MediaType = MediaType.ANY,
+        limit: int = 20,
+    ) -> List[Media]:
+        """Photo search (pixabay.com/api with image_type=photo)."""
+        if media_type == MediaType.AUDIO or not self.api_key:
+            return []
+        cache_key = f"pb_photo_{query}_{limit}"
+        if cache_key in self.search_cache:
+            return self.search_cache[cache_key]
+        try:
+            response = self.session.get(
+                "https://pixabay.com/api/",
+                params={"key": self.api_key, "q": query, "image_type": "photo",
+                        "orientation": "vertical", "per_page": min(max(limit, 3), 200),
+                        "safesearch": "true", "page": 1},
+                timeout=10,
+            )
+            response.raise_for_status()
+            data = response.json()
+            results: List[Media] = []
+            for hit in data.get("hits", []) or []:
+                url = hit.get("largeImageURL") or hit.get("webformatURL")
+                if not url:
+                    continue
+                results.append(
+                    Media(
+                        url=url,
+                        title=hit.get("tags"),
+                        creator=hit.get("user"),
+                        thumbnail_url=hit.get("previewURL"),
+                        license="Pixabay Content License",
+                        license_url="https://pixabay.com/service/license-summary/",
+                        width=hit.get("imageWidth"),
+                        height=hit.get("imageHeight"),
+                        ext=".jpg",
+                        provider="Pixabay",
+                        media_type=MediaType.IMAGE,
+                        source="Pixabay",
+                    )
+                )
+                if len(results) >= limit:
+                    break
+            self.search_cache[cache_key] = results
+            return results
+        except Exception as e:
+            print(f"[PixabayAPI] Photo search error: {e}")
             return []
 
     def download_video(self, video_url: str, output_path: Path) -> bool:
