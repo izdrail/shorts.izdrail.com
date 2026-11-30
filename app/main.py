@@ -25,6 +25,8 @@ log = logging.getLogger(__name__)
 
 BASE = Path(__file__).resolve().parent
 ALLOWED_PREVIEW = {".mp4", ".jpg", ".jpeg", ".png", ".json", ".srt", ".md", ".wav", ".html"}
+# text-ish previews get an explicit type so they do not depend on the host's mime database (#19)
+PREVIEW_TYPES = {".md": "text/markdown; charset=utf-8", ".srt": "text/plain; charset=utf-8", ".json": "application/json"}
 
 STAGES = ["script", "plan", "voice", "captions", "media", "compose", "check", "qa", "render", "finalize"]
 
@@ -350,7 +352,8 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
             raise HTTPException(400, "bad path")
         if not f.is_file() or f.suffix.lower() not in ALLOWED_PREVIEW:
             raise HTTPException(404)
-        return FileResponse(f)
+        mt = PREVIEW_TYPES.get(f.suffix.lower())
+        return FileResponse(f, media_type=mt) if mt else FileResponse(f)
 
     @api.get("/media/{asset_id}")
     def media(asset_id: str):

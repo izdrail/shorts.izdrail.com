@@ -1098,3 +1098,14 @@ def test_shorter_ack_names_the_dropped_beats(env):
     import re
     texts = [m["text"] for m in st["messages"]]  # the ack, not the later 'ready' result card
     assert any(re.search(r"Dropping \d+ closing beat", t) for t in texts), texts
+
+
+def test_files_route_serves_report_md_as_markdown(env):
+    ctx, c, *_ = env
+    pid = start(env)
+    p = ctx.db.get_project(pid)
+    from pathlib import Path
+    Path(p["dir"], "report.md").write_text("# QA report\n", encoding="utf-8")
+    r = c.get(f"/files/{pid}/report.md")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/markdown")
