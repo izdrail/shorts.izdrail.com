@@ -249,7 +249,7 @@ class Pipeline:
                     ctx.progress("compose", 0.80, warning)
         hf = b.build(self.pdir(pid), plan, script, voice_wav=Path(plan.voice_path), cache_dir=self.s.cache_dir,
                      music=req.music, sfx=req.sfx, captions=req.captions, series=req.series_title, lang=req.language,
-                     palette=palette, music_file=music_file)
+                     palette=palette, music_file=music_file, music_volume=req.music_volume)
         if ctx:
             ctx.progress("compose", 0.82, "HyperFrames project written")
         return hf

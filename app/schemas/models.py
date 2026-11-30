@@ -36,6 +36,7 @@ class GenerationRequest(BaseModel):
     series_title: str = "Weekly Brief"
     offline: bool = False
     music_track: str = ""  # id of a track in the music library; empty = generated ambient bed
+    music_volume: float = Field(0.6, ge=0.0, le=1.0)  # music bed loudness in the render
     theme_preset: str = ""  # royal | midnight | forest | mono | "" (style profile colours)
     palette: dict[str, str] = {}  # per-key hex overrides of the video palette
     image_style: str = ""  # per-project image style (photorealistic, cinematic, illustration, cartoon, photo, custom); "" = Settings default

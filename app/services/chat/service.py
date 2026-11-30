@@ -25,7 +25,8 @@ HELP = ("Create: paste a script, or tell me what video to make.\n"
         "or paste a new script.\n"
         "Look: \"more cinematic\", \"make the images cartoon\", \"replace the third image\".\n"
         "Sound: \"change the voice to a woman\", \"list voices\", \"preview voice ryan\", \"add subtitles\", "
-        "\"list music\", \"use music Funkorama\", \"find music jazz\", \"remove the music\", \"turn off sound effects\".\n"
+        "\"list music\", \"use music Funkorama\", \"find music jazz\", \"remove the music\", \"turn the music down\", "
+        "\"turn off sound effects\".\n"
         "Colours: \"make the colours midnight\" (royal, midnight, forest, mono, or default).\n"
         "Manage: \"what's in the queue\", \"list my shorts\", \"open <name>\", \"rename this short to …\", "
         "\"duplicate this short\", \"new short about …\", \"download\", \"delete this short\".\n"
@@ -331,9 +332,27 @@ class ChatService:
                 self._queue(pid, k, {"on": on}, f"{'Add' if on else 'Remove'} {label}",
                             "Only the video is re-rendered. Images and narration are reused.")
         elif k == "music_volume":
-            self.db.add_message(pid, "assistant",
-                                "The music volume is fixed for now - I can turn the music off (\"no music\") or swap the track "
-                                "(\"list music\", then \"use track <name>\").")
+            req = self.pl.request(pid)
+            if not req.music:
+                raise ChatError('The music is off. Say "add music" to turn it on first.')
+            cur = round(float(req.music_volume), 2)
+            value, direction = a.get("value"), str(a.get("direction") or "")
+            if value is None and not direction:
+                self.db.add_message(pid, "assistant",
+                                    f"The music volume is {int(round(cur * 100))}%. Say \"turn the music down\", \"louder music\" "
+                                    f"or \"set music volume to 40%\".")
+                return None
+            if value is not None:
+                new = max(0.0, min(1.0, round(float(value), 2)))
+            elif direction == "up":
+                new = min(1.0, round(cur + 0.2, 2))
+            else:
+                new = max(0.05, round(cur - 0.2, 2))
+            if new == cur:
+                raise ChatError(f"The music volume is already {int(round(cur * 100))}%.")
+            self._queue(pid, "music_volume", {"volume": new}, f"Music volume: {int(round(new * 100))}%",
+                        f"Music volume {int(round(cur * 100))}% to {int(round(new * 100))}%. "
+                        "Only the video is re-rendered; images and narration are reused.")
         elif k == "library_asset":
             self.db.add_message(pid, "assistant",
                                 "I can't place a library image into a scene from chat yet. In the classic editor, open the scene and pick "
@@ -750,6 +769,9 @@ class ChatService:
             self._ensure_prepared(pid, ctx)
             req = pl.request(pid)
             self._save_req(pid, req.model_copy(update={kind: bool(args["on"])}))
+        elif kind == "music_volume":
+            self._ensure_prepared(pid, ctx)
+            self._save_req(pid, pl.request(pid).model_copy(update={"music_volume": float(args["volume"])}))
         elif kind == "image_style":
             self._ensure_prepared(pid, ctx)
             self._save_req(pid, pl.request(pid).model_copy(update={"image_style": args["style"]}))

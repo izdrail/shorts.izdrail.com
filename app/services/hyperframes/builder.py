@@ -84,7 +84,7 @@ class HyperframesBuilder:
     def build(self, project_dir: Path, plan: ScenePlan, script: Script, *, voice_wav: Path, cache_dir: Path,
               music: bool = True, sfx: bool = True, captions: bool = False, series: str = "Weekly Brief",
               lang: str = "en", date_text: str | None = None, palette: dict | None = None,
-              music_file: Path | None = None) -> Path:
+              music_file: Path | None = None, music_volume: float = 0.6) -> Path:
         hf = project_dir / "hf"
         if hf.exists():
             shutil.rmtree(hf)
@@ -192,7 +192,7 @@ class HyperframesBuilder:
         ]
         index = self.env.get_template("index.html.j2").render(
             **{**base, "lang": lang, "variables": json.dumps(variables), "duration": plan.duration, "hosts": hosts,
-               "voice_dur": round(voice_dur, 3), "music": music_on, "music_volume": 0.6,
+               "voice_dur": round(voice_dur, 3), "music": music_on, "music_volume": music_volume,
                "music_fade": 2.0, "sfx": sfx_clips})
         (hf / "index.html").write_text(index, "utf-8")
         write_text_atomic(hf / "hyperframes.json", json.dumps({

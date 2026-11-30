@@ -203,7 +203,19 @@ def parse_rules(text: str) -> Intent | None:
         musicish = bool(re.search(r"\b(music|soundtrack|songs?)\b", t))  # bare "track(s)" alone is not a music toggle
         if re.search(r"\b(louder|quieter|softer|volume|too loud|too quiet)\b", t) or \
                 re.search(r"\bturn\b.*\b(up|down)\b", t):
-            return Intent("music_volume")
+            num = re.search(r"\bvolume\s*(?:to|=|at)?\s*(0?\.\d+|\d{1,3})\s*(%|per\s*cent|percent)?\b", t)
+            if num:
+                v = float(num.group(1))
+                if num.group(2) or v > 1:
+                    v = v / 100
+                return Intent("music_volume", {"value": max(0.0, min(1.0, v))})
+            down = re.search(r"\b(down|quieter|softer|lower|reduce|decrease|too loud)\b", t)
+            up = re.search(r"\b(up|louder|higher|raise|increase|too quiet)\b", t)
+            if down and not up:
+                return Intent("music_volume", {"direction": "down"})
+            if up and not down:
+                return Intent("music_volume", {"direction": "up"})
+            return Intent("music_volume")  # no direction: the user is asking what it is
         off = re.search(r"\b(remove|no|without|disable|mute|turn off|drop|off)\b", t)
         if off and not re.search(r"\b(find|search|list|show|use|play|pick)\b", t):
             return Intent("music", {"on": False})
@@ -272,7 +284,7 @@ set_duration {{"seconds": int}}; captions/music {{"on": bool}}; style {{"note": 
 change_intro {{"text": str, "instruction": str}}; open_project {{"title": str}}; music_pick {{"title": str}};
 rename {{"title": str}}; scene_say {{"scene": int, "text": str}} (rewrite ONE scene's spoken line);
 sfx {{"on": bool}} (transition sound effects); colours {{"preset": "royal|midnight|forest|mono|"}} (video colour theme);
-music_search {{"query": str}}; settings_set {{"key": str, "value": str}};\nmusic_volume {{}} (music too loud/quiet, turn it up/down: volume is NOT adjustable);\nlibrary_asset {{}} (place a library image in a scene: NOT possible from chat); library_info {{}} (the image library itself);
+music_search {{"query": str}}; settings_set {{"key": str, "value": str}};\nmusic_volume {{"direction": "up|down", "value": 0.0-1.0 or omit}} (adjust the music volume; empty args = asking what it is);\nlibrary_asset {{}} (place a library image in a scene: NOT possible from chat); library_info {{}} (the image library itself);
 new_project {{"topic": str}} (start a DIFFERENT, new short from inside this chat; topic may be empty);\nproject_info {{"field": "voice|scenes|engine|media|music|colours|progress|captions|script"}} (questions about THIS short).
 If the message is not an edit or management request, answer {{"kind": "help"}}.
 Message: {msg}

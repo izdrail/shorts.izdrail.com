@@ -381,13 +381,41 @@ def test_caption_questions_do_not_toggle(env):
     assert ctx.pipeline.request(pid).captions is False and not ctx.db.actions(pid)
 
 
-def test_music_volume_gets_an_honest_answer(env):
+def test_music_volume_steps_down_and_only_rerenders(env):
+    from pathlib import Path as P
     ctx, c, tts, be, chat = env
     pid = start(env)
+    n, spoke = len(be.calls), len(tts.calls)
+    assert ctx.pipeline.request(pid).music_volume == 0.6
+    say(env, pid, "turn the music down")
+    assert ctx.pipeline.request(pid).music_volume == 0.4
+    assert (len(be.calls), len(tts.calls)) == (n, spoke)                    # re-render only: images and narration reused
+    assert 'data-volume="0.4"' in (P(ctx.db.get_project(pid)["dir"]) / "hf/index.html").read_text()
+
+
+def test_music_volume_explicit_percent(env):
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    say(env, pid, "set music volume to 25%")
+    assert ctx.pipeline.request(pid).music_volume == 0.25
+
+
+def test_music_volume_question_answers_without_a_job(env):
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    st = say(env, pid, "what's the music volume")
+    last = [m for m in st["messages"] if m["role"] == "assistant"][-1]["text"]
+    assert "60%" in last and not ctx.db.actions(pid)
+
+
+def test_music_volume_with_the_music_off_is_refused(env):
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    say(env, pid, "no music")
+    acts = len(ctx.db.actions(pid))
     st = say(env, pid, "turn the music down")
     last = [m for m in st["messages"] if m["role"] == "assistant"][-1]["text"]
-    assert "volume" in last and not ctx.db.actions(pid)
-    assert ctx.pipeline.request(pid).music is True                          # untouched
+    assert "music is off" in last.lower() and len(ctx.db.actions(pid)) == acts
 
 
 def test_script_is_readable_from_chat(env):
