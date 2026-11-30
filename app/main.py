@@ -524,7 +524,7 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
         return RedirectResponse("/settings#prompts", 303)
 
     @api.post("/settings/images")
-    def save_image_settings(image_offline_enabled: str = Form(""), image_offline_model: str = Form("sdxs-512-0.9"),
+    def save_image_settings(image_offline_enabled: str = Form(""), image_offline_model: str = Form("sd-turbo"),
                             image_offline_steps: int = Form(0), image_offline_threads: int = Form(4), image_offline_nice: int = Form(15)):
         if image_offline_model not in OFFLINE_MODELS:
             raise HTTPException(400, "unknown offline model")

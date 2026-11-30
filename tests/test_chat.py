@@ -674,6 +674,7 @@ def test_image_model_switch_regenerates_with_the_new_model(env, monkeypatch):
     ctx, c, tts, be, chat = env
     pid = start(env)
     _fake_models(monkeypatch)
+    ctx.pipeline.s.image_offline_model = "sdxs-512-0.9"      # pin the starting default so the switch is real
     seen = []
     orig = ctx.pipeline.imagegen.generate
     monkeypatch.setattr(ctx.pipeline.imagegen, "generate",
@@ -693,6 +694,7 @@ def test_image_model_already_in_use_and_not_installed_are_honest(env, monkeypatc
     ctx, c, tts, be, chat = env
     pid = start(env)
     _fake_models(monkeypatch, installed=("sdxs-512-0.9",))   # sd-turbo NOT on the server
+    ctx.pipeline.s.image_offline_model = "sdxs-512-0.9"      # this test pins the old default explicitly
     n = len(be.calls)
     st = say(env, pid, "use sd-turbo for the images")
     last = [m for m in st["messages"] if m["role"] == "assistant"][-1]

@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     image_negative: str = "text, watermark, logo, caption, deformed, blurry, low quality, collage, grid, multiple panels, split screen, tiled, mosaic"
     default_transition: str = "circle"  # between scenes: see TRANSITIONS in app/services/hyperframes/builder.py
     image_offline_enabled: bool = True  # offline-images (SDXS / sd-turbo, CPU, offline) is the first image source once a model is installed
-    image_offline_model: str = "sdxs-512-0.9"  # sdxs-512-0.9 (about 5 s per image) | sd-turbo (about 23 s per image)
+    image_offline_model: str = "sd-turbo"  # sd-turbo (about 23 s per image, better quality) | sdxs-512-0.9 (about 5 s per image)
     image_offline_steps: int = 0  # 0 = the model's default (SDXS is fixed at 1)
     image_offline_threads: int = 4  # CPU threads for generation; keep below the host's core count so other services keep running
     image_offline_nice: int = 15  # process priority for generation (higher = politer)
