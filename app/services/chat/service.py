@@ -28,7 +28,7 @@ HELP = ("Create: paste a script, or tell me what video to make.\n"
         "\"list music\", \"use music Funkorama\", \"find music jazz\", \"remove the music\", \"turn off sound effects\".\n"
         "Colours: \"make the colours midnight\" (royal, midnight, forest, mono, or default).\n"
         "Manage: \"what's in the queue\", \"list my shorts\", \"open <name>\", \"rename this short to …\", "
-        "\"duplicate this short\", \"download\", \"delete this short\".\n"
+        "\"duplicate this short\", \"new short about …\", \"download\", \"delete this short\".\n"
         "Settings: \"show settings\", \"set default voice to en_GB-cori-medium\", \"set image model to sd-turbo\".\n"
         "Say \"stop\" to cancel the running job and \"retry\" after a failure.\n"
         "Ask: \"what voice is this?\", \"what music is this?\", \"what colours?\", \"how many scenes?\", \"what's left?\", "
@@ -58,9 +58,15 @@ class ChatService:
         if not text:
             raise ChatError("Paste your script or tell me what video to make.")
         # short command-like texts never become projects; long pastes are scripts even if a line matches a rule
-        if parse_rules(text) is not None and len(text.split()) < 25:
-            raise ChatError("That's something I do inside a Short — pick one of yours on the left and ask me there. "
-                            "Or paste a script (or an idea) here to make a new one.")
+        it = parse_rules(text)
+        if it is not None and len(text.split()) < 25:
+            if it.kind != "new_project":
+                raise ChatError("That's something I do inside a Short — pick one of yours on the left and ask me there. "
+                                "Or paste a script (or an idea) here to make a new one.")
+            # "make a new short about X" on the home chat is simply a create: use the subject as the topic
+            text = (it.args.get("topic") or "").strip()
+            if not text:
+                raise ChatError('Tell me the subject: "new short about the army goat".')
         script_mode = looks_like_script(text)
         if not script_mode and self.llm is None:
             raise ChatError("To write a script from a short idea I need the writing model, and it is not configured here. "
@@ -257,6 +263,23 @@ class ChatService:
             self._download(pid)
         elif k == "duplicate":
             self._duplicate(pid)
+        elif k == "new_project":
+            topic = str(a.get("topic") or "").strip()
+            if not topic:
+                self.db.add_message(pid, "assistant",
+                                    'Tell me the subject: "new short about the army goat". I will make it a separate short with its own chat.')
+                return None
+            try:
+                new_pid = self.start(topic)
+            except ChatError:
+                raise ChatError("I need the writing model to turn an idea into a script, and it is not reachable right now. "
+                                "Open the home chat and paste a finished script there to start a new short.") from None
+            p = self.db.get_project(new_pid)
+            title = (p["title"] or "Untitled") if p else "Untitled"
+            self.db.add_message(pid, "assistant",
+                                f'Started "{title}" as a new short - it is generating in the background. Opening its chat; this one stays as it is.',
+                                "text", {"links": [{"label": f'Open "{title}"', "url": f"/chat/{new_pid}"}]})
+            return f"/chat/{new_pid}"  # one-off redirect, like "open <name>"
         elif k == "list_voices":
             self._reply_voices(pid)
         elif k == "preview_voice":

@@ -168,6 +168,10 @@ def say(env, pid, text):
     ("show me the library images", "library_info", {}),
     ("show me the script", "project_info", {"field": "script"}),
     ("what's the script", "project_info", {"field": "script"}),
+    ("new short about tides", "new_project", {"topic": "tides"}),
+    ("make another one about the army goat", "new_project", {"topic": "the army goat"}),
+    ("start a new project", "new_project", {"topic": ""}),
+    ("make a new short about the royals", "new_project", {"topic": "the royals"}),
 ])
 def test_rule_intents(text, kind, args):
     it = parse_rules(text)
@@ -392,6 +396,61 @@ def test_script_is_readable_from_chat(env):
     st = say(env, pid, "show me the script")
     last = [m for m in st["messages"] if m["role"] == "assistant"][-1]["text"]
     assert "1." in last and SCRIPT.split()[0] in last
+
+
+def test_home_new_short_phrase_creates_with_the_subject(env):
+    ctx, c, _, _, chat = env
+
+    class LLM:
+        def complete(self, p, json_mode=False):
+            return "Three Hearts, One Octopus"
+
+    chat.llm = LLM()
+    r = c.post("/api/chat", json={"text": "make a new short about why octopuses have three hearts"})
+    assert r.status_code == 200, r.text
+    pid = r.json()["project_id"]
+    idle(ctx, pid)
+    assert ctx.pipeline.request(pid).topic == "why octopuses have three hearts"
+
+
+def test_home_new_short_without_a_subject_asks(env):
+    ctx, c, _, _, chat = env
+    r = c.post("/api/chat", json={"text": "start a new project"})
+    assert r.status_code == 422 and "subject" in r.json()["detail"]
+    assert ctx.db.list_projects() == []
+
+
+def test_new_short_from_chat_creates_a_separate_project(env):
+    ctx, c, tts, be, chat = env
+
+    class LLM:
+        def complete(self, p, json_mode=False):
+            return "The tide comes in at dusk. It pulls back before dark. The sand keeps the shape of both."
+
+    chat.llm = LLM()
+    pid = start(env)
+    before = {p["id"] for p in ctx.db.list_projects(60)}
+    r = c.post(f"/api/chat/{pid}/messages", json={"text": "new short about the tides at dusk"})
+    assert r.status_code == 200, r.text
+    nav = r.json().get("navigate", "")                                        # one-off redirect to the new chat
+    assert nav.startswith("/chat/") and not nav.endswith(pid)
+    new_pid = nav.rsplit("/", 1)[-1]
+    idle(ctx, new_pid)
+    assert new_pid not in before and ctx.db.get_project(new_pid)               # a real separate project
+    assert ctx.pipeline.request(new_pid).topic == "the tides at dusk"
+    assert ctx.pipeline.request(pid).topic != "the tides at dusk"             # the original is untouched
+    body = c.get(f"/api/chat/{pid}").json()                                   # nothing navigable stored in history (#18)
+    assert "navigate" not in body
+
+
+def test_new_short_without_a_topic_asks_for_one(env):
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    before = len(ctx.db.list_projects(60))
+    st = say(env, pid, "start a new project")
+    last = [m for m in st["messages"] if m["role"] == "assistant"][-1]["text"]
+    assert "new short about" in last and "navigate" not in st
+    assert len(ctx.db.list_projects(60)) == before                             # nothing created
 
 
 def test_library_image_request_is_not_an_image_style(env):
