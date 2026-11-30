@@ -57,6 +57,23 @@ def test_photo_queries_are_topic_based_and_off_topic_hits_rejected():
     assert MediaDiscovery.on_topic(mk(), "anything")
 
 
+def test_scene_prompts_drop_title_keywords_and_platform_words():
+    # Stefan's live-render example: the title leaked in as keywords and junk verbs filled the rest.
+    p = image_prompt("Want Reach Instagram", "Want to keep your reach growing? Post three reels a week.",
+                     ["Instagram"], 2).lower()
+    assert "instagram" in p and "single image" in p
+    for bad in ("want", "reach", "keep", "under", "reels", "short", "week", "growing"):
+        assert bad not in p.split(", "), (bad, p)
+    q = image_prompt("Want Reach Instagram", "Short reels keep viewers watching to the end.", [], 4).lower()
+    assert "viewers" not in q and "watching" not in q and q.startswith("instagram")
+
+
+def test_scene_prompts_lead_with_the_beat_content():
+    p = image_prompt("Witnessing the Moon Demo: A Journey Beyond Earth",
+                     "Dynamic footage of rocket launch shows the Apollo 11 landing on the Moon.", ["Apollo 11"], 1)
+    assert p.startswith("Apollo 11")  # the beat's own subject leads, the topic only anchors
+
+
 def test_prompts_drop_abstract_words_and_vary_shot_per_scene():
     t = "Witnessing the Moon Demo: Scale Unlocked"
     a = image_prompt(t, "The next step is already underway.", [], index=7)

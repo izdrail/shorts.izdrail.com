@@ -83,23 +83,32 @@ ABSTRACT_SUFFIX = ("tion", "ous", "ful", "ive", "able", "ible", "ing", "ed", "ly
 def concrete(word: str) -> bool:
     """Heuristic: adjectives, verbs and adverbs draw no picture ("meticulous", "testing", "rigorous", "ensures")."""
     w = word.lower()
-    return (w not in ABSTRACT and w not in JUNK_TERMS and "'" not in w and len(w) >= 4 and not w.endswith(ABSTRACT_SUFFIX)
+    return (w not in ABSTRACT and w not in JUNK_TERMS and w not in NONVISUAL and "'" not in w and len(w) >= 4
+            and not w.endswith(ABSTRACT_SUFFIX)
             and not (w.endswith("s") and w[:-1] in ABSTRACT))
 
 
 SHOTS = ["wide shot", "close-up detail", "low angle", "macro texture", "dramatic side lighting", "symmetrical composition"]
 
+# Non-visual verbs, prepositions and platform/format words: they draw no picture, they leak the title into
+# the prompt as keywords ("Want Reach Instagram, keep, under, ...") or pull the model to UI screenshots.
+NONVISUAL = {"want", "wants", "keep", "keeps", "reach", "reaches", "grow", "grows", "growing", "boost", "boosts",
+             "involve", "involves", "share", "shares", "follow", "follows", "gain", "gains", "increase", "increases",
+             "improve", "improves", "create", "creates", "build", "builds", "drive", "drives", "need", "needs",
+             "help", "helps", "learn", "learns", "start", "starts", "stop", "stops", "work", "works", "click",
+             "clicks", "watch", "watches", "try", "tries", "become", "becomes", "seem", "seems", "feel", "feels",
+             "use", "uses", "post", "posts", "under", "short", "shorts", "reel", "reels", "viral", "algorithm",
+             "week", "weeks", "month", "months", "year", "years", "day", "days", "hour", "hours", "minute", "minutes",
+             "daily", "viewers", "viewer", "people", "things", "thing", "ways", "way"}
+
 
 def image_prompt(title: str, beat: str, ents: list[str] | None = None, index: int = 0) -> str:
-    """Subject-based prompt for image generation: the video's topic plus what this beat is about.
-    Stage directions from the script ("Dynamic footage of ...") are never used, they produce generic pictures."""
-    subject = " ".join([w for w in re.findall(r"[A-Za-z0-9'-]+", title) if w.lower() not in STOP | DIRECTION_WORDS | ABSTRACT
-                       and w.lower() not in {"demo", "journey", "beyond", "witnessing", "exploring", "discovering", "guide"}][:4])
-    own = [e for e in (ents or [])[:2]] + [k for k in extract_keywords(beat, 10) if concrete(k)][:2]
+    """Scene prompt for image generation: what THIS beat shows, with the topic as anchor only.
+    Stage directions ("Dynamic footage of ..."), non-visual verbs and platform words never reach the model."""
+    scene = [k for k in extract_keywords(beat, 12) if concrete(k) and k not in DIRECTION_WORDS]
     parts: list[str] = []
-    for w in [subject, *own]:
-        w = w.strip() if isinstance(w, str) else " ".join(w)
-        if w and w.lower() not in {p.lower() for p in parts} and w.lower() not in DIRECTION_WORDS:
+    for w in [*(e.strip() for e in (ents or [])), *topic_terms(title)[:1], *scene]:
+        if w and w.lower() not in {p.lower() for p in parts} and w.lower() not in DIRECTION_WORDS | NONVISUAL:
             parts.append(w)
     return ", ".join([*parts[:4], SHOTS[index % len(SHOTS)], "single image"])  # guidance-0 models ignore negatives, so say it positively
 
