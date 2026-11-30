@@ -31,7 +31,8 @@ HELP = ("Create: paste a script, or tell me what video to make.\n"
         "\"duplicate this short\", \"download\", \"delete this short\".\n"
         "Settings: \"show settings\", \"set default voice to en_GB-cori-medium\", \"set image model to sd-turbo\".\n"
         "Say \"stop\" to cancel the running job and \"retry\" after a failure.\n"
-        "Ask: \"what voice is this?\", \"what music is this?\", \"what colours?\", \"how many scenes?\", \"what's left?\".")
+        "Ask: \"what voice is this?\", \"what music is this?\", \"what colours?\", \"how many scenes?\", \"what's left?\", "
+        "\"show me the script\".")
 
 
 class ChatError(Exception):
@@ -295,8 +296,33 @@ class ChatService:
         elif k in ("captions", "music", "sfx"):
             on = bool(a.get("on", True))
             label = {"captions": "subtitles", "music": "music", "sfx": "sound effects"}[k]
-            self._queue(pid, k, {"on": on}, f"{'Add' if on else 'Remove'} {label}",
-                        "Only the video is re-rendered. Images and narration are reused.")
+            req = self.pl.request(pid)
+            if {"captions": req.captions, "music": req.music, "sfx": req.sfx}[k] == on:
+                # already in the desired state: say so instead of burning a no-op re-render
+                verb = "is" if k == "music" else "are"
+                back = {"captions": 'Say "remove the subtitles" to turn them off.' if on else 'Say "add subtitles" to turn them on.',
+                        "music": 'Say "no music" to turn it off.' if on else 'Say "add music" to turn it on.',
+                        "sfx": 'Say "turn off the sound effects" to turn them off.' if on else 'Say "turn on the sound effects" to turn them on.'}[k]
+                self.db.add_message(pid, "assistant", f"{label.capitalize()} {verb} already {'on' if on else 'off'}. {back}")
+            else:
+                self._queue(pid, k, {"on": on}, f"{'Add' if on else 'Remove'} {label}",
+                            "Only the video is re-rendered. Images and narration are reused.")
+        elif k == "music_volume":
+            self.db.add_message(pid, "assistant",
+                                "The music volume is fixed for now - I can turn the music off (\"no music\") or swap the track "
+                                "(\"list music\", then \"use track <name>\").")
+        elif k == "library_asset":
+            self.db.add_message(pid, "assistant",
+                                "I can't place a library image into a scene from chat yet. In the classic editor, open the scene and pick "
+                                "the image there - or tell me what to generate, for example \"replace image 2 with a goat on a bridge\".",
+                                "text", {"links": [{"label": "Open the classic editor", "url": f"/projects/{pid}"}]})
+        elif k == "library_info":
+            try:
+                n = len(self.pl.lib.all())
+            except Exception:  # noqa: BLE001 - a library hiccup should not break chat
+                n = None
+            msg = f"Your library has {n} image{'s' if n != 1 else ''}." if n is not None else "I couldn't read the library just now."
+            self.db.add_message(pid, "assistant", msg, "text", {"links": [{"label": "Open the library", "url": "/library"}]})
         elif k == "image_style":
             from app.services.media.imagegen import MODEL_STYLE_NOTE, STYLE_CHOICES
             st = a.get("style", "")
@@ -841,6 +867,14 @@ class ChatService:
             if p and p["status"] == "done":
                 return "It's done. The video is ready to watch or download."
             return (self._status_text(pid) + f" Images: {len(made)} of {total}.").strip()
+        if field == "captions":
+            return ('Subtitles are on. Say "remove the subtitles" to turn them off.' if req.captions
+                    else 'Subtitles are off. Say "add subtitles" to turn them on.')
+        if field == "script":
+            script = self.pl.load_script(pid)
+            if not script or not script.narration:
+                return "There is no script yet - it is written while the short generates."
+            return "The script:\n" + "\n".join(f"{i + 1}. {line}" for i, line in enumerate(script.narration))
         return HELP
 
     def _pending_music(self, pid: str) -> str:

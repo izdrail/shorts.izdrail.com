@@ -149,6 +149,25 @@ def say(env, pid, text):
     ("can you make this better?", "clarify_edit", {}),
     ("polish the video", "clarify_edit", {}),
     ("make it nicer", "clarify_edit", {}),
+    ("is the video ready", "status", {}),
+    ("any update?", "status", {}),
+    ("still working on it?", "status", {}),
+    ("how far are we", "status", {}),
+    ("eta?", "status", {}),
+    ("how long will it take", "status", {}),
+    ("make the captions bigger", "project_info", {"field": "captions"}),
+    ("are captions on?", "project_info", {"field": "captions"}),
+    ("turn the music down", "music_volume", {}),
+    ("louder music", "music_volume", {}),
+    ("use a different song", "music_list", {}),
+    ("pick another track", "music_list", {}),
+    ("change the music", "music_list", {}),
+    ("change the music to midnight run", "music_pick", {"title": "midnight run"}),
+    ("use the library photo of the goat for scene 2", "library_asset", {}),
+    ("open the library", "library_info", {}),
+    ("show me the library images", "library_info", {}),
+    ("show me the script", "project_info", {"field": "script"}),
+    ("what's the script", "project_info", {"field": "script"}),
 ])
 def test_rule_intents(text, kind, args):
     it = parse_rules(text)
@@ -336,6 +355,52 @@ def test_change_intro_uses_given_text_verbatim(env):
     say(env, pid, 'change the introduction to "Nobody warns you how cold it gets."')
     assert ctx.pipeline.load_script(pid).hook == "Nobody warns you how cold it gets."
     assert len(be.calls) <= n + 1                                          # only the new first scene may need an image
+
+
+def test_toggle_in_desired_state_does_not_rerender(env):
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    say(env, pid, "add subtitles")
+    assert ctx.pipeline.request(pid).captions is True
+    acts = len(ctx.db.actions(pid))
+    st = say(env, pid, "add subtitles")
+    last = [m for m in st["messages"] if m["role"] == "assistant"][-1]["text"]
+    assert "already on" in last and len(ctx.db.actions(pid)) == acts      # no job, no re-render
+
+
+def test_caption_questions_do_not_toggle(env):
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    st = say(env, pid, "make the captions bigger")
+    last = [m for m in st["messages"] if m["role"] == "assistant"][-1]["text"]
+    assert "subtitles are off" in last.lower()
+    assert ctx.pipeline.request(pid).captions is False and not ctx.db.actions(pid)
+
+
+def test_music_volume_gets_an_honest_answer(env):
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    st = say(env, pid, "turn the music down")
+    last = [m for m in st["messages"] if m["role"] == "assistant"][-1]["text"]
+    assert "volume" in last and not ctx.db.actions(pid)
+    assert ctx.pipeline.request(pid).music is True                          # untouched
+
+
+def test_script_is_readable_from_chat(env):
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    st = say(env, pid, "show me the script")
+    last = [m for m in st["messages"] if m["role"] == "assistant"][-1]["text"]
+    assert "1." in last and SCRIPT.split()[0] in last
+
+
+def test_library_image_request_is_not_an_image_style(env):
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    n = len(be.calls)
+    st = say(env, pid, "use the library photo of the goat for scene 2")
+    last = [m for m in st["messages"] if m["role"] == "assistant"][-1]["text"]
+    assert "library" in last.lower() and len(be.calls) == n                # nothing regenerated
 
 
 def test_regenerate_everything_keeps_script_and_makes_new_images(env):

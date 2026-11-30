@@ -10,6 +10,7 @@ KINDS = {
     "queue", "list_projects", "open_project", "download", "duplicate", "list_voices", "preview_voice",
     "music_list", "music_search", "music_pick", "settings_show", "settings_set", "delete_project",
     "rename", "scene_say", "sfx", "colours", "project_info", "smalltalk", "clarify_edit",
+    "music_volume", "library_asset", "library_info",
 }
 ORD = {"first": 1, "1st": 1, "second": 2, "2nd": 2, "third": 3, "3rd": 3, "fourth": 4, "4th": 4, "fifth": 5, "5th": 5,
        "sixth": 6, "6th": 6, "seventh": 7, "7th": 7, "eighth": 8, "8th": 8, "ninth": 9, "9th": 9, "tenth": 10, "10th": 10,
@@ -82,8 +83,10 @@ def parse_rules(text: str) -> Intent | None:
         return Intent("stop")
     if re.fullmatch(r"(retry|try again|re-?try (that|it|the failed step)?|run it again)[.!]?", t):
         return Intent("retry")
-    if re.search(r"\b(how('?s| is) it going|status|progress|are (you|we) (done|finished)|is it (ready|done|finished)( yet)?|"
-                 r"(done|finished|ready) yet|what('?s| is) happening)\b", t) and len(t) < 60:
+    if re.search(r"\b(how('?s| is) it going|status|progress|are (you|we) (done|finished)|"
+                 r"is (it|the (video|short)) (ready|done|finished)( yet)?|"
+                 r"(done|finished|ready) yet|what('?s| is) happening|how far (are we|along)( are we)?|any update|"
+                 r"where are we at|still working|how long (will it take|is left|to go)|eta)\b", t) and len(t) < 60:
         return Intent("status")
     if re.fullmatch(r"(hi|hello|hey|yo|hiya|good (morning|afternoon|evening)|morning|afternoon|evening)[.!]?", t):
         return Intent("smalltalk", {"tone": "greeting"})
@@ -111,7 +114,12 @@ def parse_rules(text: str) -> Intent | None:
             return Intent("music_list")
         if re.search(r"\bvoices?\b", tgt):
             return Intent("list_voices")
+        if re.search(r"\blibrary\b", tgt):
+            return Intent("library_info")
         return Intent("open_project", {"title": mo.group(1).strip()})
+    if re.search(r"\b(show|read|what'?s|whats|see|view|export|tell me)\b", t) and \
+            re.search(r"\b(the )?(script|narration|voice ?-?over)\b", t) and len(t) < 60:
+        return Intent("project_info", {"field": "script"})
     if re.search(r"\b(download|export)\b", t) and len(t) < 60:
         return Intent("download")
     if re.search(r"\b(duplicate|make a copy|clone)\b", t) and re.search(r"\b(this|it|short|video|project)\b", t):
@@ -121,10 +129,15 @@ def parse_rules(text: str) -> Intent | None:
         return Intent("regenerate_all")
     if re.search(r"\b(change|edit|rewrite|redo|replace|new)\b.*\b(intro|introduction|opening|hook|beginning)\b", t):
         return Intent("change_intro", {"text": _quoted(raw), "instruction": raw})
+    if re.search(r"\blibrary\b", t) and re.search(r"\b(show|list|what|how many|see)\b", t):
+        return Intent("library_info")
+    if re.search(r"\blibrary\b", t) and re.search(r"\b(use|place|put|add|set)\b", t) \
+            and re.search(r"\b(scene|image|picture|photo|visual|shot|slide)\b", t):
+        return Intent("library_asset")
     ms = re.search(r"\b(photo ?realistic|realistic|photograph(?:ic|s)?|photos?|cinematic|illustrat\w+|cartoon\w*)\b", t)
     if ms and re.search(r"\b(images?|pictures?|visuals?|photos?|scenes?|look|style)\b", t) and re.search(
             r"\b(make|change|switch|use|set|want|prefer|go|turn|should|be|instead|not)\b", t) \
-            and not re.search(r"\b(voice|music|captions?)\b", t) and not re.search(r"\bdefault\b", t):
+            and not re.search(r"\b(voice|music|captions?)\b", t) and not re.search(r"\b(default|library)\b", t):
         w = ms.group(1)
         key = ("photorealistic" if w.startswith(("photo real", "photoreal", "realistic", "photograph")) else "photo" if w.startswith("photo")
                else "cinematic" if w.startswith("cinemat") else "illustration" if w.startswith("illustrat") else "cartoon")
@@ -168,25 +181,40 @@ def parse_rules(text: str) -> Intent | None:
             re.search(r"\b(colou?rs?|palette|theme)\s+(to\s+)?(default|normal)\b", t):
         return Intent("colours", {"preset": ""})
     if re.search(r"\b(subtitles?|captions?)\b", t):
-        off = re.search(r"\b(remove|no|without|disable|hide|turn off|drop|off)\b", t)
-        return Intent("captions", {"on": not off})
+        # a bare mention ("make the captions bigger", "are captions on?") is a question, not a toggle
+        off = re.search(r"\b(remove|no|without|disable|hide|turn off|drop|off|get rid of)\b", t)
+        on = re.search(r"\b(add|show|enable|turn on|put|want|give|include|burn)\b", t)
+        if off and not on:
+            return Intent("captions", {"on": False})
+        if on and not off:
+            return Intent("captions", {"on": True})
+        return Intent("project_info", {"field": "captions"})
     if re.search(r"\bwhat (?:music|track|song)\b|\bwhich (?:music|track|song)\b", t) and re.search(r"\b(this|is|playing|used|current)\b", t):
         return Intent("project_info", {"field": "music"})
     if re.search(r"\bwhat (?:colou?rs?|palette|theme)\b|\bwhich (?:colou?rs?|palette|theme)\b", t):
         return Intent("project_info", {"field": "colours"})
-    if re.search(r"\b(music|soundtrack|background tracks?|songs?)\b", t):
+    if re.search(r"\b(music|soundtrack|background tracks?|songs?|tracks?)\b", t):
+        musicish = bool(re.search(r"\b(music|soundtrack|songs?)\b", t))  # bare "track(s)" alone is not a music toggle
+        if re.search(r"\b(louder|quieter|softer|volume|too loud|too quiet)\b", t) or \
+                re.search(r"\bturn\b.*\b(up|down)\b", t):
+            return Intent("music_volume")
         off = re.search(r"\b(remove|no|without|disable|mute|turn off|drop|off)\b", t)
         if off and not re.search(r"\b(find|search|list|show|use|play|pick)\b", t):
             return Intent("music", {"on": False})
         ms = re.search(r"\b(?:find|search(?: for)?|look for)\s+(?:music\s+|a\s+(?:track|song)\s+(?:for|of)\s+)?(.+)$", raw, re.I)
         if ms:
             return Intent("music_search", {"query": ms.group(1).strip(" .")})
-        mp = re.search(r"\b(?:use|play|pick|choose|set)\s+(?:the\s+)?(?:track|song|music)\s+(.+)$", raw, re.I)
+        mp = (re.search(r"\b(?:use|play|pick|choose|set)\s+(?:the\s+)?(?:track|song|music)\s+(.+)$", raw, re.I)
+              or re.search(r"\bchange\s+the\s+(?:track|song|music)\s+to\s+(.+)$", raw, re.I))
         if mp:
             return Intent("music_pick", {"title": mp.group(1).strip(" .")})
+        if re.search(r"\b(another|different|change|swap|new)\b", t):
+            return Intent("music_list")
         if re.search(r"\b(list|show|what)\b", t):
             return Intent("music_list")
-        return Intent("music", {"on": True})
+        if musicish:
+            return Intent("music", {"on": True})
+        return None  # "track" without a clear music action: let the LLM judge
     if re.search(r"\bhow many scenes\b|\bscene count\b", t):
         return Intent("project_info", {"field": "scenes"})
     if re.search(r"\bhow many (?:images|pictures|videos|clips)\b", t):
@@ -238,7 +266,7 @@ set_duration {{"seconds": int}}; captions/music {{"on": bool}}; style {{"note": 
 change_intro {{"text": str, "instruction": str}}; open_project {{"title": str}}; music_pick {{"title": str}};
 rename {{"title": str}}; scene_say {{"scene": int, "text": str}} (rewrite ONE scene's spoken line);
 sfx {{"on": bool}} (transition sound effects); colours {{"preset": "royal|midnight|forest|mono|"}} (video colour theme);
-music_search {{"query": str}}; settings_set {{"key": str, "value": str}};\nproject_info {{"field": "voice|scenes|engine|media|music|colours|progress"}} (questions about THIS short).
+music_search {{"query": str}}; settings_set {{"key": str, "value": str}};\nmusic_volume {{}} (music too loud/quiet, turn it up/down: volume is NOT adjustable);\nlibrary_asset {{}} (place a library image in a scene: NOT possible from chat); library_info {{}} (the image library itself);\nproject_info {{"field": "voice|scenes|engine|media|music|colours|progress|captions|script"}} (questions about THIS short).
 If the message is not an edit or management request, answer {{"kind": "help"}}.
 Message: {msg}
 JSON:"""
