@@ -354,10 +354,39 @@ class ChatService:
                         f"Music volume {int(round(cur * 100))}% to {int(round(new * 100))}%. "
                         "Only the video is re-rendered; images and narration are reused.")
         elif k == "library_asset":
-            self.db.add_message(pid, "assistant",
-                                "I can't place a library image into a scene from chat yet. In the classic editor, open the scene and pick "
-                                "the image there - or tell me what to generate, for example \"replace image 2 with a goat on a bridge\".",
-                                "text", {"links": [{"label": "Open the classic editor", "url": f"/projects/{pid}"}]})
+            plan = self.pl.load_plan(pid)
+            total = len(plan.scenes) if plan else 0
+            n = int(a.get("scene") or 0)
+            if total and n == -1:
+                n = total
+            if not 1 <= n <= total:
+                raise ChatError(f'Which scene? This video has {total} scenes: "use the library photo of <what> for scene <n>".')
+            aid = str(a.get("asset_id") or "").strip()
+            query = str(a.get("query") or "").strip()
+            if not aid and not query:
+                raise ChatError("Describe the library image, for example: \"use the library photo of the goat for scene 2\".")
+            if aid:
+                asset = self.pl.lib.get(aid)
+                if not asset:
+                    raise ChatError("That library image is gone - pick another, or describe what to generate.")
+                title = asset["title"] or aid
+            else:
+                try:
+                    hits = self.pl.lib.search(query, limit=4)
+                except Exception:  # noqa: BLE001 - a library hiccup should not break chat
+                    hits = []
+                if not hits:
+                    raise ChatError(f'No library image matches "{query}". Say "replace image {n} with {query}" and I will generate one.')
+                if len(hits) > 1 and hits[0][0] < 2 * hits[1][0]:
+                    self.db.add_message(pid, "assistant",
+                                        f"A few library images match \"{query}\" - tap one for scene {n}, or say "
+                                        f"\"replace image {n} with {query}\" to generate a new one.",
+                                        "text", {"links": [{"label": (h[1]["title"] or h[1]["id"])[:36],
+                                                            "fill": f"use library image {h[1]['id']} for scene {n}"} for h in hits]})
+                    return None
+                aid, title = hits[0][1]["id"], (hits[0][1]["title"] or hits[0][1]["id"])
+            self._queue(pid, "library_asset", {"scene": n, "asset_id": aid}, f"Scene {n}: library image",
+                        f"Scene {n} will use \"{title}\" from your library. The video is re-rendered; every other scene is reused.")
         elif k == "library_info":
             try:
                 n = len(self.pl.lib.all())
@@ -772,6 +801,9 @@ class ChatService:
         elif kind == "music_volume":
             self._ensure_prepared(pid, ctx)
             self._save_req(pid, pl.request(pid).model_copy(update={"music_volume": float(args["volume"])}))
+        elif kind == "library_asset":
+            plan = self._ensure_prepared(pid, ctx)
+            pl.replace_asset(pid, plan.scenes[int(args["scene"]) - 1].id, args["asset_id"])
         elif kind == "image_style":
             self._ensure_prepared(pid, ctx)
             self._save_req(pid, pl.request(pid).model_copy(update={"image_style": args["style"]}))

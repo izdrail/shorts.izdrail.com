@@ -133,7 +133,16 @@ def parse_rules(text: str) -> Intent | None:
         return Intent("library_info")
     if re.search(r"\blibrary\b", t) and re.search(r"\b(use|place|put|add|set)\b", t) \
             and re.search(r"\b(scene|image|picture|photo|visual|shot|slide)\b", t):
-        return Intent("library_asset")
+        args: dict = {"scene": _num_scene(t) or 0}
+        aid = re.search(r"\blibrary\s+image\s+([a-z0-9]{6,})\b", t)  # tap-chip follow-up: "use library image <id> for scene N"
+        if aid:
+            args["asset_id"] = aid.group(1)
+        else:
+            mq = re.search(r"\blibrary\s+(?:image|photo|picture)s?\s+(?:of\s+)?(.+?)(?:\s+(?:for|in|as)\s+(?:scene|image|picture|shot|slide)\b|\s*$)", raw, re.I)
+            q = re.sub(r"^(?:of|for|in|as)\s+", "", mq.group(1).strip(" .")) if mq else ""
+            if q and not re.match(r"^(scene|image|picture|shot|slide)\b", q):
+                args["query"] = q
+        return Intent("library_asset", args)
     ms = re.search(r"\b(photo ?realistic|realistic|photograph(?:ic|s)?|photos?|cinematic|illustrat\w+|cartoon\w*)\b", t)
     if ms and re.search(r"\b(images?|pictures?|visuals?|photos?|scenes?|look|style)\b", t) and re.search(
             r"\b(make|change|switch|use|set|want|prefer|go|turn|should|be|instead|not)\b", t) \
@@ -284,7 +293,7 @@ set_duration {{"seconds": int}}; captions/music {{"on": bool}}; style {{"note": 
 change_intro {{"text": str, "instruction": str}}; open_project {{"title": str}}; music_pick {{"title": str}};
 rename {{"title": str}}; scene_say {{"scene": int, "text": str}} (rewrite ONE scene's spoken line);
 sfx {{"on": bool}} (transition sound effects); colours {{"preset": "royal|midnight|forest|mono|"}} (video colour theme);
-music_search {{"query": str}}; settings_set {{"key": str, "value": str}};\nmusic_volume {{"direction": "up|down", "value": 0.0-1.0 or omit}} (adjust the music volume; empty args = asking what it is);\nlibrary_asset {{}} (place a library image in a scene: NOT possible from chat); library_info {{}} (the image library itself);
+music_search {{"query": str}}; settings_set {{"key": str, "value": str}};\nmusic_volume {{"direction": "up|down", "value": 0.0-1.0 or omit}} (adjust the music volume; empty args = asking what it is);\nlibrary_asset {{"scene": int, "query": str}} (use an image FROM THE IMAGE LIBRARY in a scene); library_info {{}} (the image library itself);
 new_project {{"topic": str}} (start a DIFFERENT, new short from inside this chat; topic may be empty);\nproject_info {{"field": "voice|scenes|engine|media|music|colours|progress|captions|script"}} (questions about THIS short).
 If the message is not an edit or management request, answer {{"kind": "help"}}.
 Message: {msg}

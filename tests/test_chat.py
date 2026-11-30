@@ -481,13 +481,50 @@ def test_new_short_without_a_topic_asks_for_one(env):
     assert len(ctx.db.list_projects(60)) == before                             # nothing created
 
 
-def test_library_image_request_is_not_an_image_style(env):
+def test_library_asset_by_id_swaps_the_scene_image(env):
     ctx, c, tts, be, chat = env
     pid = start(env)
+    plan = ctx.pipeline.load_plan(pid)
+    photo = [i for i, s in enumerate(plan.scenes) if s.media]
+    src, dst = photo[1], photo[0]
+    aid = plan.scenes[src].media.asset_id
     n = len(be.calls)
-    st = say(env, pid, "use the library photo of the goat for scene 2")
+    say(env, pid, f"use library image {aid} for scene {dst + 1}")
+    assert ctx.pipeline.load_plan(pid).scenes[dst].media.asset_id == aid
+    assert len(be.calls) == n                                               # re-render only, nothing generated
+
+
+def test_library_asset_search_single_match_swaps_directly(env):
+    ctx, c, tts, be, chat = env
+    pid = start(env)                                                        # generation fills the library with SCRIPT images
+    n = len(be.calls)
+    st = say(env, pid, "use the library photo of the northern lights for scene 2")   # one library hit
+    msgs = [m for m in st["messages"] if m["role"] == "assistant"]
+    ack = next(m for m in msgs if "from your library" in (m.get("content") or m.get("text") or ""))
+    assert not (ack.get("data") or {}).get("links")                        # no tap chips on a single match
+    assert msgs[-1]["content" if "content" in msgs[-1] else "text"].startswith("Your Short is ready")  # re-rendered
+    assert len(be.calls) == n                                               # nothing generated
+
+
+def test_library_asset_search_offers_tap_chips_when_ambiguous(env):
+    ctx, c, tts, be, chat = env
+    pid = start(env)                                                        # generation fills the library with SCRIPT images
+    n = len(be.calls)
+    st = say(env, pid, "use the library photo of Year Millions People for scene 2")   # matches every SCRIPT image
+    msgs = [m for m in st["messages"] if m["role"] == "assistant"]
+    last = msgs[-1]
+    fills = [(l or {}).get("fill", "") for l in (last.get("data") or {}).get("links", [])]
+    assert fills and all(f.startswith("use library image ") and f.endswith(" for scene 2") for f in fills)
+    assert not ctx.db.actions(pid)                                          # no job until a chip is tapped
+    assert len(be.calls) == n                                               # nothing generated
+
+
+def test_library_asset_without_a_match_says_so(env):
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    st = say(env, pid, "use the library photo of a purple elephant for scene 2")
     last = [m for m in st["messages"] if m["role"] == "assistant"][-1]["text"]
-    assert "library" in last.lower() and len(be.calls) == n                # nothing regenerated
+    assert "no library image matches" in last.lower() and not ctx.db.actions(pid)
 
 
 def test_regenerate_everything_keeps_script_and_makes_new_images(env):
