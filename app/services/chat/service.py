@@ -25,13 +25,14 @@ WPM = 124
 HELP = ("Create: paste a script, or tell me what video to make.\n"
         "Edit: \"make it shorter\", \"make it 45 seconds\", \"scene 3 should say …\", \"change the introduction\", "
         "or paste a new script.\n"
-        "Look: \"more cinematic\", \"make the images cartoon\", \"replace the third image\".\n"
+        "Look: \"more cinematic\", \"make the images cartoon\", \"replace the third image\", \"use sd-turbo for the images\", "
+        "\"move scene 3 to position 1\", \"swap scenes 1 and 2\".\n"
         "Sound: \"change the voice to a woman\", \"list voices\", \"preview voice ryan\", \"add subtitles\", "
         "\"list music\", \"use music Funkorama\", \"find music jazz\", \"remove the music\", \"turn the music down\", "
         "\"turn off sound effects\", or paste a YouTube link to use its audio.\n"
         "Colours: \"make the colours midnight\" (royal, midnight, forest, mono, or default).\n"
         "Manage: \"what's in the queue\", \"list my shorts\", \"open <name>\", \"rename this short to …\", "
-        "\"duplicate this short\", \"new short about …\", \"download\", \"delete this short\".\n"
+        "\"duplicate this short\", \"new short about …\", \"download\", \"delete this short\", \"undo\".\n"
         "Settings: \"show settings\", \"set default voice to en_GB-cori-medium\", \"set image model to sd-turbo\".\n"
         "Say \"stop\" to cancel the running job and \"retry\" after a failure.\n"
         "Ask: \"what voice is this?\", \"what music is this?\", \"what colours?\", \"how many scenes?\", \"what's left?\", "
@@ -233,6 +234,14 @@ class ChatService:
                 raise ChatError(f"This video has {total} scenes, so there is no scene {n}.")
             self._queue(pid, "replace_image", {"scene": n, "prompt": a.get("prompt", "")}, f"Replace image {n}",
                         f"Making a new image for scene {n} only. The other scenes and the narration are reused.")
+        elif k == "undo":
+            snap = self.pl.undo_info(pid)
+            if not snap:
+                raise ChatError(
+                    "Nothing I can undo. I remember the most recent change to the images, music, colours, volume "
+                    "or scene order; voice and script edits can't be undone, and anything older is already replaced.")
+            self._queue(pid, "undo", {}, "Undo the last change",
+                        f"Undoing the last change ({snap['label']}) and re-rendering. Say \"undo\" again to re-do it.")
         elif k == "scene_move":
             plan = self.pl.load_plan(pid)
             total = len(plan.scenes) if plan else 0
@@ -813,8 +822,20 @@ class ChatService:
         plan = self.pl.media(pid, plan, req, ctx)
         self.pl.save_plan(pid, plan)
 
+    # kinds whose effect is fully captured by a request+plan snapshot and can be rolled back with "undo"
+    UNDOABLE = {"music_pick", "music_volume", "captions", "music", "sfx", "image_model", "image_style", "style",
+                "colours", "scene_move", "library_asset", "replace_image", "regenerate_all"}
+
     def execute(self, pid: str, kind: str, args: dict, ctx: JobContext) -> None:
         pl = self.pl
+        if kind in self.UNDOABLE and kind != "undo":
+            pl.save_undo(pid, {"music_pick": "music track", "music_volume": "music volume", "captions": "subtitles",
+                               "music": "music on/off", "sfx": "sound effects", "image_model": "image model",
+                               "image_style": "image style", "style": "image direction", "colours": "colours",
+                               "scene_move": "scene order", "library_asset": "scene image", "replace_image": "scene image",
+                               "regenerate_all": "new images"}.get(kind, kind))
+        elif kind != "undo":
+            pl.clear_undo(pid)  # a change undo cannot roll back replaces the snapshot
         if kind == "generate":
             pl.prepare(pid, ctx)
             self._refine_title(pid)
@@ -871,6 +892,10 @@ class ChatService:
                 pl.swap_scenes(pid, int(args["scene"]), int(args["to"]))
             else:
                 pl.move_scene(pid, int(args["scene"]), int(args["to"]))
+        elif kind == "undo":
+            self._ensure_prepared(pid, ctx)
+            snap = pl.restore_undo(pid)
+            ctx.log(f"undo: {snap['label']}")
         elif kind == "style":
             self._ensure_prepared(pid, ctx)
             self._save_req(pid, pl.request(pid).model_copy(update={"style_note": args["note"]}))

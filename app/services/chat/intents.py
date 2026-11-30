@@ -11,6 +11,7 @@ KINDS = {
     "music_list", "music_search", "music_pick", "settings_show", "settings_set", "delete_project",
     "rename", "scene_say", "sfx", "colours", "project_info", "smalltalk", "clarify_edit",
     "music_volume", "library_asset", "library_info", "new_project", "music_youtube", "image_model", "scene_move",
+    "undo",
 }
 ORD = {"first": 1, "1st": 1, "second": 2, "2nd": 2, "third": 3, "3rd": 3, "fourth": 4, "4th": 4, "fifth": 5, "5th": 5,
        "sixth": 6, "6th": 6, "seventh": 7, "7th": 7, "eighth": 8, "8th": 8, "ninth": 9, "9th": 9, "tenth": 10, "10th": 10,
@@ -83,6 +84,8 @@ def parse_rules(text: str) -> Intent | None:
         return Intent("stop")
     if re.fullmatch(r"(retry|try again|re-?try (that|it|the failed step)?|run it again)[.!]?", t):
         return Intent("retry")
+    if re.fullmatch(r"(undo|undo that|undo it|undo the last change|revert|revert that|take that back|go back)[.!]?", t):
+        return Intent("undo")
     if re.search(r"\b(how('?s| is) it going|status|progress|are (you|we) (done|finished)|"
                  r"is (it|the (video|short)) (ready|done|finished)( yet)?|"
                  r"(done|finished|ready) yet|what('?s| is) happening|how far (are we|along)( are we)?|any update|"

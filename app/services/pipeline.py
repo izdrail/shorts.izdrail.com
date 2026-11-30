@@ -203,6 +203,34 @@ class Pipeline:
         self.db.log_event(pid, "asset_replaced", f"{scene_id}={asset_id}")
         return plan
 
+    # ---------- undo: single-level snapshot of request + plan ----------
+    def save_undo(self, pid: str, label: str) -> None:
+        plan = self.load_plan(pid)
+        write_text_atomic(self.pdir(pid) / "undo.json", json.dumps({
+            "req": self.request(pid).model_dump(mode="json"),
+            "plan": plan.model_dump(mode="json") if plan else None, "label": label}, indent=2))
+
+    def undo_info(self, pid: str) -> dict | None:
+        p = self.pdir(pid) / "undo.json"
+        return read_json_tolerant(p) if p.exists() else None
+
+    def clear_undo(self, pid: str) -> None:
+        (self.pdir(pid) / "undo.json").unlink(missing_ok=True)
+
+    def restore_undo(self, pid: str) -> dict:
+        snap = self.undo_info(pid)
+        if snap is None:
+            raise ValueError("nothing to undo")
+        plan = self.load_plan(pid)
+        current = {"req": self.request(pid).model_dump(mode="json"),
+                   "plan": plan.model_dump(mode="json") if plan else None, "label": snap["label"]}
+        self.db.update_project(pid, request=snap["req"])
+        if snap.get("plan"):
+            self.save_plan(pid, ScenePlan.model_validate(snap["plan"]))
+        write_text_atomic(self.pdir(pid) / "undo.json", json.dumps(current, indent=2))  # undo again re-does it
+        self.db.log_event(pid, "undo", snap["label"])
+        return snap
+
     def move_scene(self, pid: str, src: int, dst: int) -> ScenePlan:
         """Move the scene at 1-based position src to position dst. Narration, images and word timings travel
         with the scene; the timeline is re-laid in the new order and only the video is re-rendered."""

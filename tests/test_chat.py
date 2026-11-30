@@ -644,6 +644,34 @@ def test_scene_move_out_of_range_and_no_op_are_honest(env):
     assert "already in position" in (last.get("content") or last.get("text") or "") and not ctx.db.actions(pid)
 
 
+def test_undo_reverts_and_redoes_the_last_change(env):
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    say(env, pid, "turn the music down")                    # 0.6 -> 0.4, snapshot saved
+    assert abs(ctx.pipeline.request(pid).music_volume - 0.4) < 1e-6
+    say(env, pid, "undo")
+    assert abs(ctx.pipeline.request(pid).music_volume - 0.6) < 1e-6
+    say(env, pid, "undo")                                    # toggles back
+    assert abs(ctx.pipeline.request(pid).music_volume - 0.4) < 1e-6
+    say(env, pid, "add subtitles")                           # another undoable change replaces the snapshot
+    say(env, pid, "undo")
+    assert not ctx.pipeline.request(pid).captions and abs(ctx.pipeline.request(pid).music_volume - 0.4) < 1e-6
+
+
+def test_undo_with_nothing_undoable_is_honest(env):
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    st = say(env, pid, "undo")
+    last = [m for m in st["messages"] if m["role"] == "assistant"][-1]
+    assert "nothing i can undo" in (last.get("content") or last.get("text") or "").lower() and not ctx.db.actions(pid)
+    say(env, pid, "turn the music down")                    # undoable, then a script edit clears the snapshot
+    say(env, pid, "scene 2 should say the aurora dances over the ice")
+    st = say(env, pid, "undo")
+    last = [m for m in st["messages"] if m["role"] == "assistant"][-1]
+    assert "nothing i can undo" in (last.get("content") or last.get("text") or "").lower()
+    assert abs(ctx.pipeline.request(pid).music_volume - 0.4) < 1e-6   # the volume change stays; only undo was refused
+
+
 def test_regenerate_everything_keeps_script_and_makes_new_images(env):
     ctx, c, tts, be, chat = env
     pid = start(env)
@@ -839,6 +867,8 @@ def test_series_brand_still_wins_when_set(settings):
     ("move scene 3 to position 1", "scene_move", {"scene": 3, "to": 1}),
     ("move the last scene to position 2", "scene_move", {"scene": -1, "to": 2}),
     ("swap scenes 2 and 4", "scene_move", {"scene": 2, "to": 4, "swap": True}),
+    ("undo", "undo", {}),
+    ("take that back", "undo", {}),
     ("https://www.youtube.com/watch?v=dQw4w9WgXcQ", "music_youtube", {"video_id": "dQw4w9WgXcQ"}),
     ("use this as the music https://youtu.be/dQw4w9WgXcQ", "music_youtube", {"video_id": "dQw4w9WgXcQ"}),
     ("set the track to https://www.youtube.com/shorts/abcDEF123_- please", "music_youtube", {"video_id": "abcDEF123_-"}),
