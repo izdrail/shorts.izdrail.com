@@ -37,8 +37,11 @@ def test_rerank_excludes_used_urls(monkeypatch):
     assert [i["url"] for i in out] == ["https://x.example/u2.jpg"]
 
 
-def test_neuron_extractor_imports_without_optional_deps():
-    # sandbox has no spacy/numpy/brian2: construction must still work with local signals off
+def test_neuron_extractor_imports_without_optional_deps(monkeypatch):
+    # Simulate no spacy/brian2 (the image now ships them): construction must still work with local signals off
+    from app.adapters.vendor.nlp import neuron_extractor as nx
+    monkeypatch.setattr(nx, "spacy", None)
+    monkeypatch.setattr(nx, "SNN_AVAILABLE", False)
     ne = NeuronExtractor(url="http://127.0.0.1:1/api/generate")
     assert ne.nlp is None and ne.brain_simulator is None
     assert ne._compute_signals("moon landing", "crater") is None  # no spacy -> no local signals
