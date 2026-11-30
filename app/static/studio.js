@@ -75,7 +75,9 @@ document.addEventListener('submit', function (e) {
   function apply() {
     var q = box.value.trim().toLowerCase();
     cards.forEach(function (c) {
-      var ok = (st === 'all' || c.dataset.status === st) && (!q || c.dataset.title.indexOf(q) >= 0);
+      var status = c.dataset.status;
+      if (st === 'running' && status === 'created') status = 'running';  // in-flight projects sit at 'created' until ready/done
+      var ok = (st === 'all' || status === st) && (!q || c.dataset.title.indexOf(q) >= 0);
       c.style.display = ok ? '' : 'none';
     });
   }
