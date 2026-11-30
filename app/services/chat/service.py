@@ -10,6 +10,7 @@ from pathlib import Path
 from app.context import App
 from app.jobs.manager import JobContext
 from app.schemas.models import GenerationRequest, LayoutType, ScenePlan, VisualSource
+from app.services.audio.library import MusicError
 from app.services.chat import scripting
 from app.services.chat.intents import Intent, STYLES, looks_like_script, parse_llm, parse_rules, spoken_seconds
 from app.services.chat.voices import VoicePick, VoiceSelector
@@ -26,7 +27,7 @@ HELP = ("Create: paste a script, or tell me what video to make.\n"
         "Look: \"more cinematic\", \"make the images cartoon\", \"replace the third image\".\n"
         "Sound: \"change the voice to a woman\", \"list voices\", \"preview voice ryan\", \"add subtitles\", "
         "\"list music\", \"use music Funkorama\", \"find music jazz\", \"remove the music\", \"turn the music down\", "
-        "\"turn off sound effects\".\n"
+        "\"turn off sound effects\", or paste a YouTube link to use its audio.\n"
         "Colours: \"make the colours midnight\" (royal, midnight, forest, mono, or default).\n"
         "Manage: \"what's in the queue\", \"list my shorts\", \"open <name>\", \"rename this short to …\", "
         "\"duplicate this short\", \"new short about …\", \"download\", \"delete this short\".\n"
@@ -289,6 +290,17 @@ class ChatService:
             self._reply_tracks(pid)
         elif k == "music_search":
             self._music_search(pid, a.get("query", ""))
+        elif k == "music_youtube":
+            try:
+                track = self.pl.music.add_from_youtube_video(str(a.get("video_id") or ""))
+            except MusicError as exc:
+                raise ChatError(f"I could not use that YouTube link: {exc}") from exc
+            note = (" It came from a pasted YouTube link, not the Audio Library: use it only if the video is yours "
+                    "or its licence allows reuse.")
+            self._queue(pid, "music_pick", {"track": track["id"], "title": track["title"], "download": False},
+                        f"Music: {track['title'][:40]}",
+                        f"Setting the music to \"{track['title']}\" from your YouTube link and re-rendering. "
+                        f"Images and narration are reused.{note}")
         elif k == "music_pick":
             track = self._resolve_track(a.get("title", ""))
             dl = not any(m["id"] == track["id"] for m in self.pl.music.list())

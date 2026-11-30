@@ -4,6 +4,7 @@ import json
 import subprocess
 import wave
 import pytest
+from pathlib import Path
 from fastapi.testclient import TestClient
 from PIL import Image
 
@@ -153,6 +154,34 @@ def test_music_verify_route_needs_checkbox(client):
     assert m["licence_status"] == "user-declared"
     assert client.get("/music").status_code == 200
     assert client.post(f"/music/{m['id']}/verify", data={"attribution_required": "no"}).status_code == 422
+
+
+def test_music_add_from_youtube_video(settings, tmp_path, monkeypatch):
+    import app.services.audio.library as audiolib
+    lib = make_music(settings, tmp_path)
+    src = tmp_path / "yt.mp3"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=f=440:d=3", str(src)], check=True)
+    calls = []
+    def fake_run(cmd, timeout=120):
+        calls.append(cmd)
+        if "--get-title" in cmd:
+            return subprocess.CompletedProcess(cmd, 0, stdout="My Own Track\n", stderr="")
+        out = Path(cmd[cmd.index("-o") + 1].replace("%(ext)s", "mp3"))
+        out.write_bytes(src.read_bytes())
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+    monkeypatch.setattr(audiolib, "run", fake_run)
+    m = lib.add_from_youtube_video("dQw4w9WgXcQ")
+    assert m["id"] == "ytdQw4w9WgXcQ" and m["title"] == "My Own Track" and m["source"] == "youtube-video"
+    assert m["licence_status"] == "unverified" and m["duration_s"] > 2
+    assert lib.add_from_youtube_video("dQw4w9WgXcQ")["id"] == m["id"]   # cached, no second download
+    assert sum("--get-title" in c for c in calls) == 1
+    with pytest.raises(MusicError):
+        lib.add_from_youtube_video("not a real id!!")
+    def dead(cmd, timeout=120):
+        return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="ERROR")
+    monkeypatch.setattr(audiolib, "run", dead)
+    with pytest.raises(MusicError, match="could not reach"):
+        lib.add_from_youtube_video("ABCDEFGH123")
 
 
 # ----- colours -----

@@ -23,6 +23,9 @@ LICENSE_NOTE = ("YouTube Audio Library: standard licence (YouTube videos) or CC 
                 "Which one applies to this track is not in the index; check it in YouTube Studio > Audio Library.")
 MAX_BYTES = 40 * 1024 * 1024
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{10,80}$")
+YT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
+YT_VIDEO_NOTE = ("Audio from a pasted YouTube link, not the YouTube Audio Library. Rights belong to the uploader: "
+                 "use it only if the video is your own or its licence allows reuse. Check before publishing.")
 
 
 class MusicError(RuntimeError):
@@ -150,6 +153,43 @@ class MusicLibrary:
         meta = {"id": tid, "title": title or "Uploaded track", "path": str(out), "duration_s": round(dur, 1), "source": "upload",
                 "licence_status": "user-declared", "attribution_required": "yes" if attribution else "no",
                 "licence_note": f"User-declared licence: {licence[:200]}", "attribution": attribution[:300], "added": time.time()}
+        self._meta(tid).write_text(json.dumps(meta, indent=2))
+        return meta
+
+    def add_from_youtube_video(self, video_id: str, title: str = "") -> dict:
+        """Audio from an arbitrary YouTube link pasted in chat. NOT the YouTube Audio Library: rights belong to
+        the uploader, so the track is stored unverified and the user must confirm rights before publishing."""
+        if not YT_ID_RE.match(video_id):
+            raise MusicError("that does not look like a YouTube video id")
+        tid = "yt" + video_id
+        if self._meta(tid).exists():
+            return self.get(tid)
+        url = f"https://www.youtube.com/watch?v={video_id}"
+        try:
+            p = run(["yt-dlp", "--no-playlist", "--get-title", url], 60)
+        except FileNotFoundError as exc:
+            raise MusicError("yt-dlp is not installed on the server") from exc
+        if p.returncode != 0:
+            raise MusicError("could not reach that YouTube video (private, removed, or region-locked?)")
+        name = title or (p.stdout.strip().splitlines() or [""])[0].strip()[:120] or f"YouTube {video_id}"
+        base = self.dir / tid
+        try:
+            p = run(["yt-dlp", "--no-playlist", "-x", "--audio-format", "mp3", "--audio-quality", "192k",
+                     "-o", str(base) + ".%(ext)s", url], 600)
+            out = self.dir / f"{tid}.mp3"
+            if p.returncode != 0 or not out.exists():
+                raise MusicError("the audio download failed - YouTube may be blocking this server")
+            if out.stat().st_size > MAX_BYTES:
+                raise MusicError("that video's audio is too large for a music bed")
+            dur = audio_duration(out)
+            if dur > 30 * 60:
+                raise MusicError("that video is over 30 minutes - pick a shorter track")
+        finally:
+            for ext in (".download", ".webm", ".m4a", ".opus", ".part"):
+                (self.dir / f"{tid}{ext}").unlink(missing_ok=True)
+        meta = {"id": tid, "title": name, "path": str(out), "duration_s": round(dur, 1), "source": "youtube-video",
+                "licence_status": "unverified", "attribution_required": "unknown", "licence_note": YT_VIDEO_NOTE,
+                "source_url": url, "sha256": hashlib.sha256(out.read_bytes()).hexdigest(), "added": time.time()}
         self._meta(tid).write_text(json.dumps(meta, indent=2))
         return meta
 

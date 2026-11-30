@@ -527,6 +527,48 @@ def test_library_asset_without_a_match_says_so(env):
     assert "no library image matches" in last.lower() and not ctx.db.actions(pid)
 
 
+def test_music_youtube_link_sets_the_track(env, monkeypatch, tmp_path):
+    import subprocess as sp
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    src = tmp_path / "yt.mp3"
+    sp.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=f=440:d=4", str(src)], check=True)
+    def fake_add(vid, title=""):
+        meta = {"id": "yt" + vid, "title": "Never Gonna Give You Up", "path": str(src), "duration_s": 4.0,
+                "source": "youtube-video", "licence_status": "unverified", "attribution_required": "unknown",
+                "licence_note": "x", "added": time.time()}
+        (ctx.pipeline.music.dir / ("yt" + vid + ".json")).write_text(json.dumps(meta))
+        return meta
+    monkeypatch.setattr(ctx.pipeline.music, "add_from_youtube_video", fake_add)
+    n = len(be.calls)
+    st = say(env, pid, "use this as the music https://youtu.be/dQw4w9WgXcQ")
+    assert len(be.calls) == n  # re-render reuses every image; nothing new generated
+    req = ctx.pipeline.request(pid)
+    assert req.music and req.music_track == "ytdQw4w9WgXcQ"
+    msgs = "\n".join((m.get("content") or m.get("text") or "") for m in st["messages"] if m["role"] == "assistant")
+    assert "youtube link" in msgs.lower() and "licence" in msgs.lower()
+
+
+def test_music_youtube_link_failure_is_honest(env, monkeypatch):
+    from app.services.audio.library import MusicError
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    def boom(vid, title=""):
+        raise MusicError("could not reach that YouTube video (private, removed, or region-locked?)")
+    monkeypatch.setattr(ctx.pipeline.music, "add_from_youtube_video", boom)
+    st = say(env, pid, "https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+    last = [m for m in st["messages"] if m["role"] == "assistant"][-1]
+    body = (last.get("content") or last.get("text") or "").lower()
+    assert "could not use that youtube link" in body and not ctx.db.actions(pid)
+    assert not ctx.pipeline.request(pid).music_track
+
+
+def test_make_a_short_about_a_youtube_link_is_not_music(env):
+    from app.services.chat.intents import parse_rules
+    i = parse_rules("make a short about https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+    assert i is None or i.kind != "music_youtube"
+
+
 def test_regenerate_everything_keeps_script_and_makes_new_images(env):
     ctx, c, tts, be, chat = env
     pid = start(env)
@@ -715,6 +757,9 @@ def test_series_brand_still_wins_when_set(settings):
     ("list music", "music_list", {}),
     ("find music jazz", "music_search", {"query": "jazz"}),
     ("use music Funkorama", "music_pick", {"title": "Funkorama"}),
+    ("https://www.youtube.com/watch?v=dQw4w9WgXcQ", "music_youtube", {"video_id": "dQw4w9WgXcQ"}),
+    ("use this as the music https://youtu.be/dQw4w9WgXcQ", "music_youtube", {"video_id": "dQw4w9WgXcQ"}),
+    ("set the track to https://www.youtube.com/shorts/abcDEF123_- please", "music_youtube", {"video_id": "abcDEF123_-"}),
     ("show settings", "settings_show", {}),
     ("set default transition to circle", "settings_set", {"key": "default transition", "value": "circle"}),
     ("set default voice to en_GB-cori-medium", "settings_set", {"key": "default voice", "value": "en_GB-cori-medium"}),

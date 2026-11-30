@@ -10,7 +10,7 @@ KINDS = {
     "queue", "list_projects", "open_project", "download", "duplicate", "list_voices", "preview_voice",
     "music_list", "music_search", "music_pick", "settings_show", "settings_set", "delete_project",
     "rename", "scene_say", "sfx", "colours", "project_info", "smalltalk", "clarify_edit",
-    "music_volume", "library_asset", "library_info", "new_project",
+    "music_volume", "library_asset", "library_info", "new_project", "music_youtube",
 }
 ORD = {"first": 1, "1st": 1, "second": 2, "2nd": 2, "third": 3, "3rd": 3, "fourth": 4, "4th": 4, "fifth": 5, "5th": 5,
        "sixth": 6, "6th": 6, "seventh": 7, "7th": 7, "eighth": 8, "8th": 8, "ninth": 9, "9th": 9, "tenth": 10, "10th": 10,
@@ -204,6 +204,10 @@ def parse_rules(text: str) -> Intent | None:
         if on and not off:
             return Intent("captions", {"on": True})
         return Intent("project_info", {"field": "captions"})
+    yt = re.search(r"(?:https?://)?(?:www\.|m\.)?(?:youtube\.com/(?:watch\?[^\s]*v=|shorts/|live/)|youtu\.be/)([A-Za-z0-9_-]{11})", raw, re.I)
+    if yt and not re.search(r"\b(short|video|project|idea|script|about|make|create|write|generate)\b", t.replace(yt.group(0).lower(), "")) \
+            or (yt and re.search(r"\b(music|track|song|audio|soundtrack|tune)\b", t)):
+        return Intent("music_youtube", {"video_id": yt.group(1), "url": yt.group(0)})
     if re.search(r"\bwhat (?:music|track|song)\b|\bwhich (?:music|track|song)\b", t) and re.search(r"\b(this|is|playing|used|current)\b", t):
         return Intent("project_info", {"field": "music"})
     if re.search(r"\bwhat (?:colou?rs?|palette|theme)\b|\bwhich (?:colou?rs?|palette|theme)\b", t):
