@@ -53,11 +53,19 @@ def detect_tone(text: str) -> str:
 
 
 def gender_of(voice: str) -> str | None:
+    if re.fullmatch(r"[a-z]{2}_[a-z]+", voice or ""):  # kokoro id: af_/bf_ female, am_/bm_ male (second letter)
+        return {"f": "female", "m": "male"}.get(voice[1])
     name = voice.split("-")[1] if "-" in voice else voice
     return "female" if name in FEMALE else "male" if name in MALE else None
 
 
+KOKORO_LOC = {"a": "en_US", "b": "en_GB", "e": "es_ES", "f": "fr_FR", "i": "it_IT",
+              "p": "pt_PT", "j": "ja_JP", "z": "zh_CN", "h": "hi_IN"}
+
+
 def _loc(voice: str) -> str:
+    if re.fullmatch(r"[a-z]{2}_[a-z]+", voice or ""):  # kokoro id
+        return KOKORO_LOC.get(voice[0], "")
     return voice.split("-")[0] if "-" in voice else ""
 
 
@@ -72,14 +80,25 @@ class VoiceSelector:
         self.tts = tts
 
     def _engine(self) -> str:
+        # Kokoro (neural, natural) first: the metallic Piper sound is the fallback, not the default.
+        if self.tts.engines.get("kokoro") and self.tts.engines["kokoro"].available():
+            return "kokoro"
         if self.tts.engines["piper"].available():
             return "piper"
         if self.tts.engines["gtts"].available():
             return "gtts"
         return "auto"
 
+    KOKORO_LANG = {"en": ("af_", "am_", "bf_", "bm_"), "es": ("es_",), "fr": ("ff_",), "it": ("if_", "im_"),
+                   "pt": ("pf_", "pm_"), "ja": ("jf_", "jm_"), "zh": ("zf_", "zm_"), "hi": ("hf_", "hm_")}
+
     def candidates(self, language: str) -> list[str]:
         eng = self._engine()
+        if eng == "kokoro":
+            prefixes = self.KOKORO_LANG.get(language)
+            if not prefixes:  # kokoro has no voices for this language: fall back to piper's list
+                return [v for v in self.tts.voices("piper") if v.startswith(f"{language}_")] or                     [v for v in self.tts.voices("kokoro") if v.startswith(self.KOKORO_LANG["en"])]
+            return [v for v in self.tts.voices("kokoro") if v.startswith(prefixes)]
         if eng != "piper":
             return ["default"]
         vs = [v for v in self.tts.voices("piper") if v.startswith(f"{language}_")]
@@ -90,6 +109,14 @@ class VoiceSelector:
         tone = detect_tone(text)
         _w, gender, why = TONES[tone]
         eng = self._engine()
+        if eng == "kokoro" and self.KOKORO_LANG.get(lang):
+            cands = [v for v in self.candidates(lang) if v != exclude]
+            pref = "b" if lang == "en" else ""  # British kokoro ids start with b, American with a
+            ranked = sorted(cands, key=lambda v: (gender_of(v) == gender, v.startswith(pref or "a")), reverse=True)
+            v = ranked[0]
+            g = gender_of(v)
+            desc = f"{_loc(v)} {g or ''}".strip()
+            return VoicePick("kokoro", v, lang, f"{v} ({desc}, neural): the script {why}")
         if eng != "piper":
             return VoicePick(eng, "default", lang, f"no local voice models are installed, so I used the {eng} engine")
         cands = [v for v in self.candidates(lang) if v != exclude]
@@ -106,16 +133,17 @@ class VoiceSelector:
     def from_request(self, request: str, current: str, language: str = "en") -> tuple[VoicePick | None, str]:
         """Understand 'use a woman', 'more British', 'try Ryan', 'deeper'. Returns (pick, explanation) or (None, why not)."""
         t = request.lower()
+        eng = self._engine()
         cands = self.candidates(language)
-        if self._engine() != "piper" or not cands:
+        if eng not in ("piper", "kokoro") or not cands:
             return None, "Only one voice is available on this server right now, so there is nothing to switch to."
         for v in cands:  # an explicit voice name
-            name = v.split("-")[1] if "-" in v else v
+            name = v.split("-")[1] if "-" in v else (v.split("_", 1)[1] if "_" in v else v)
             if re.search(rf"\b{re.escape(name.replace('_', ' '))}\b", t) or re.search(rf"\b{re.escape(name)}\b", t):
                 if v != current or True:
-                    best = [c for c in cands if c.split("-")[1] == name]
+                    best = [c for c in cands if (c.split("-")[1] if "-" in c else c.split("_", 1)[-1]) == name]
                     best.sort(key=_quality, reverse=True)
-                    return VoicePick("piper", best[0], language, f"switched to {best[0]} as you asked"), ""
+                    return VoicePick(eng, best[0], language, f"switched to {best[0]} as you asked"), ""
         gender = "female" if re.search(r"\b(female|woman|women|girl|lady|feminine)\b", t) else \
             "male" if re.search(r"\b(male|man|men|guy|masculine)\b", t) else None
         loc = "en_GB" if re.search(r"\b(british|uk|english accent|london)\b", t) else \
@@ -134,4 +162,4 @@ class VoiceSelector:
         pool.sort(key=lambda v: (_quality(v) == 2, _quality(v)), reverse=True)
         v = pool[0]
         bits = " ".join(b for b in (loc.replace("_", "-"), gender, "deeper" if deeper else "") if b)
-        return VoicePick("piper", v, language, f"switched to {v}" + (f" ({bits})" if bits else "")), ""
+        return VoicePick(eng, v, language, f"switched to {v}" + (f" ({bits})" if bits else "")), ""

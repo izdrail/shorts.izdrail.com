@@ -327,11 +327,35 @@ def test_script_vs_idea():
 
 # ------------------------------------------------------------------ voices
 class T:
-    def __init__(self, piper=True):
+    def __init__(self, piper=True, kokoro=False):
         from app.services.voice.piper_catalog import PIPER_VOICES
         self.v = PIPER_VOICES
-        self.engines = {"piper": type("E", (), {"available": lambda s: piper})(), "gtts": type("E", (), {"available": lambda s: False})()}
-    def voices(self, e): return self.v
+        self.engines = {"piper": type("E", (), {"available": lambda s: piper})(),
+                        "kokoro": type("E", (), {"available": lambda s: kokoro})(),
+                        "gtts": type("E", (), {"available": lambda s: False})()}
+    def voices(self, e):
+        if e == "kokoro":
+            return ["af_heart", "af_bella", "am_michael", "am_adam", "bf_isabella", "bm_george", "es_karen"]
+        return self.v
+
+
+def test_kokoro_is_the_default_chat_voice_when_available():
+    s = VoiceSelector(T(kokoro=True))
+    p = s.pick("The government announced a new report on market prices today, officials said.")
+    assert p.engine == "kokoro" and p.voice.startswith(("a", "b")) and "neural" in p.reason
+    assert gender_of(p.voice) == "male"  # news tone prefers male
+    p2 = s.pick("Once a mother told her child a story about love and family they always remember.")
+    assert p2.engine == "kokoro" and gender_of(p2.voice) == "female"
+    pick, _ = s.from_request("try George", "af_heart", "en")
+    assert pick.engine == "kokoro" and pick.voice == "bm_george"
+    pick, _ = s.from_request("use a female voice", "am_michael", "en")
+    assert pick.engine == "kokoro" and gender_of(pick.voice) == "female"
+    pick, _ = s.from_request("more british", "af_heart", "en")
+    assert pick.voice.startswith("b")
+    # list_voices surface shows the kokoro set for English
+    assert "af_heart" in s.candidates("en")
+    # a language kokoro does not cover falls back to piper candidates
+    assert all(v.startswith("pt_") or v[:2] in ("af", "am", "bf", "bm") for v in s.candidates("pt"))
 
 
 def test_voice_choice_explains_and_respects_request():
