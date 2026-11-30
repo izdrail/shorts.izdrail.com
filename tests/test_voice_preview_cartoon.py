@@ -96,3 +96,4 @@ def test_upload_voice_intent_and_answer():
     # selection phrasing still routes to change_voice, listing to list_voices
     assert rule_intents("use my voice").kind == "change_voice"
     assert rule_intents("what voices do you have").kind == "list_voices"
+

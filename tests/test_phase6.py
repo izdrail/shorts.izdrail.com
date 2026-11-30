@@ -335,3 +335,26 @@ def test_demo_script_follows_series_title_default_weekly_brief():
     sc = svc._offline(GenerationRequest(topic="moon demo"))
     assert "Weekly Brief" in sc.hook and "Weekly Brief" in sc.cta
     assert "Space Brief" in svc._offline(GenerationRequest(topic="moon", series_title="Space Brief")).hook
+
+
+def test_kokoro_listed_on_voices_pages(client):
+    # batch 55 papercut: kokoro engine registered but missing from the dropdown lists
+    r = client.get("/voices")
+    assert r.status_code == 200 and ">kokoro</option>" in r.text
+    r = client.get("/classic")
+    assert r.status_code == 200 and ">kokoro</option>" in r.text
+
+
+def test_synth_failure_surfaces_as_tts_error(settings, monkeypatch):
+    from app.services.voice.tts import TTSError, TTSService
+    tts = TTSService(settings)
+    class _Boom:
+        name = "xtts"
+        def available(self): return True
+        def synth(self, *a, **k): raise RuntimeError("model blew up")
+    monkeypatch.setitem(tts.engines, "xtts", _Boom())
+    try:
+        tts.speak("hello there", engine="xtts", voice="someclone")
+        raise SystemExit("should have raised")
+    except TTSError as e:
+        assert "model blew up" in str(e)

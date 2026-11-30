@@ -91,7 +91,7 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
             p["has_thumb"] = (Path(p["dir"]) / "thumbnail.jpg").exists()
             p["active"] = p["id"] in active
         saved = ctx.db.get_settings()
-        engines = ["auto", "xtts", "coqui", "piper", "gtts", "videos_repo"]
+        engines = ["auto", "xtts", "coqui", "kokoro", "piper", "gtts", "videos_repo"]
         return tpl.TemplateResponse(request, "index.html", {
             "projects": projects, "voices": ctx.pipeline.tts.voices("auto"), "engines": engines,
             "voices_by_engine": {e: ctx.pipeline.tts.voices(e) for e in engines},
@@ -593,9 +593,9 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
     def voices_page(request: Request, msg: str = ""):
         eng = ctx.pipeline.tts.engines["xtts"]
         return tpl.TemplateResponse(request, "voices.html", {"voices": ctx.pipeline.tts.clones.list(), "xtts_ok": eng.available(),
-                                                             "msg": msg, "engines": ["piper", "gtts", "coqui", "xtts", "videos_repo"],
+                                                             "msg": msg, "engines": ["piper", "gtts", "coqui", "xtts", "kokoro", "videos_repo"],
                                                              "voices_by_engine": {e: ctx.pipeline.tts.voices(e) for e in
-                                                                                  ["piper", "gtts", "coqui", "xtts", "videos_repo"]}})
+                                                                                  ["piper", "gtts", "coqui", "xtts", "kokoro", "videos_repo"]}})
 
     @api.post("/voices")
     async def add_voice(name: str = Form(...), consent: bool = Form(False), note: str = Form(""), language: str = Form("en"),

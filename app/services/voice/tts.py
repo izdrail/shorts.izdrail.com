@@ -242,7 +242,12 @@ class TTSService:
         if eng is None or not eng.available():
             raise TTSError(f"TTS engine '{engine}' is not available")
         tmp = out.with_suffix(".tmp.wav")
-        eng.synth(text, voice, language, speed, tmp)
+        try:
+            eng.synth(text, voice, language, speed, tmp)
+        except TTSError:
+            raise
+        except Exception as exc:  # honest 503 (engine error), never a bare 500
+            raise TTSError(f"TTS engine '{engine}' failed: {exc}") from exc
         # trim leading/trailing silence so beat timings reflect speech, then the videos.izdrail.com
         # cleanup chain (high-pass rumble, gentle compression, 20 ms fade-in, peak-normalized 24 kHz mono)
         # so neural voices sound natural instead of metallic.
