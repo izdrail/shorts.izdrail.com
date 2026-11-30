@@ -260,6 +260,10 @@ def say(env, pid, text):
     ("what does scene 2 say", "project_info", {"field": "scene_text", "name": "2"}),
     ("cheers mate", "smalltalk", {"tone": "thanks"}),
     ("bye", "smalltalk", {"tone": "ack"}),
+    ("that didn't work", "project_info", {"field": "undo_info"}),
+    ("it's broken", "project_info", {"field": "undo_info"}),
+    ("revert everything", "project_info", {"field": "undo_info"}),
+    ("no sound", "project_info", {"field": "voice_volume"}),
 ])
 def test_rule_intents(text, kind, args):
     it = parse_rules(text)

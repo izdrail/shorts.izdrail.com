@@ -94,6 +94,11 @@ def parse_rules(text: str) -> Intent | None:
         return Intent("retry")
     if re.fullmatch(r"(undo|undo that|undo it|undo the last change|revert|revert that|take that back|go back)[.!]?", t):
         return Intent("undo")
+    if re.search(r"\b(that didn'?t work|it'?s broken|still broken|that looks wrong|this isn'?t right|that'?s not right)\b", t) or \
+            re.fullmatch(r"(undo that twice|revert everything|bring back the old version)[.!]?", t):
+        return Intent("project_info", {"field": "undo_info"})  # offering the undo is the useful honest answer
+    if re.fullmatch(r"(no sound|there'?s no sound|can'?t hear anything|can'?t hear it|no audio)[.!]?", t):
+        return Intent("project_info", {"field": "voice_volume"})  # narration level is fixed; music volume is adjustable
     if re.search(r"\bwhat did (i|you|we) (just )?(change|do)\b", t) or \
             re.search(r"\bwhat was the last (thing|change)\b", t) or \
             re.fullmatch(r"(undo twice|undo undo( undo)?)[.!]?", t):
