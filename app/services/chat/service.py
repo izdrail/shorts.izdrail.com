@@ -9,7 +9,7 @@ from pathlib import Path
 
 from app.context import App
 from app.jobs.manager import JobContext
-from app.schemas.models import GenerationRequest, LayoutType, ScenePlan, VisualSource
+from app.schemas.models import Beat, GenerationRequest, LayoutType, ScenePlan, VisualSource
 from app.services.audio.library import MusicError
 from app.services.media.imagegen import offline_models_status
 from app.services.chat import scripting
@@ -284,6 +284,40 @@ class ChatService:
                 raise ChatError(f"What should scene {n} say?")
             self._queue(pid, "scene_say", {"scene": n, "text": text}, f"Rewrite scene {n}",
                         f"Rewriting scene {n} only. Its line, image and narration are redone; every other scene is reused.")
+        elif k == "scene_remove":
+            plan = self.pl.load_plan(pid)
+            total = len(plan.scenes) if plan else 0
+            n = int(a.get("scene") or 0)
+            if n == -1:
+                n = total
+            if not 1 <= n <= total:
+                raise ChatError(f"This video has {total} scenes, so there is no scene {n}.")
+            if total <= 1:
+                raise ChatError("That is the only scene - a short needs at least one. Delete the short instead?")
+            line = (plan.scenes[n - 1].narration or "").strip()
+            snippet = (line[:60] + "…") if len(line) > 60 else line
+            self._pending[pid] = {"kind": "scene_remove", "args": {"scene": n}, "summary": f"Remove scene {n}",
+                                  "ack": f"Removing scene {n} and re-rendering. The other scenes, their images and the music stay."}
+            self.db.add_message(pid, "assistant",
+                                f'Remove scene {n} ("{snippet}") for good? The video is re-rendered without it. Say "yes" to confirm.')
+        elif k == "scene_add":
+            text = str(a.get("text") or "").strip()
+            if not text:
+                raise ChatError('What should the new scene say? For example: "add a scene saying the aurora dances over the ice".')
+            plan = self.pl.load_plan(pid)
+            total = len(plan.scenes) if plan else 0
+            after = int(a.get("after") or 0)
+            if after == -1:
+                after = total
+            if after > total:
+                raise ChatError(f"This video has {total} scenes - say \"after scene {total}\" or leave it at the end.")
+            where = f"after scene {after}" if after else "at the end"
+            self._queue(pid, "scene_add", {"text": text, "after": after}, "Add a scene",
+                        f'Adding a scene {where}: "{text[:60]}". Its line, narration and image are made; every other scene is reused.')
+        elif k == "revoice":
+            req = self.pl.request(pid)
+            self._queue(pid, "revoice", {}, "Re-record the narration",
+                        f"Re-recording the narration with the same voice ({req.voice}) and re-rendering. Images are reused.")
         elif k == "queue":
             self.db.add_message(pid, "assistant", self._queue_text())
         elif k == "list_projects":
@@ -895,6 +929,34 @@ class ChatService:
             self._save_req(pid, req)
             plan = pl.voice(pid, pl.load_plan(pid), req, ctx)
             pl.save_plan(pid, plan)
+        elif kind == "revoice":
+            self._ensure_prepared(pid, ctx)
+            req = pl.request(pid)
+            plan = pl.load_plan(pid)
+            pl.tts.forget([s.narration for s in plan.scenes], engine=req.tts_engine, voice=req.voice,
+                          language=req.language, speed=req.voice_speed)
+            plan = pl.voice(pid, plan, req, ctx)
+            pl.save_plan(pid, plan)
+        elif kind == "scene_remove":
+            self._ensure_prepared(pid, ctx)
+            script = pl.load_script(pid)
+            n = int(args["scene"])
+            if n == 1 and script.hook and script.sections:
+                script.hook = ""        # drop the intro; sections carry the story
+            elif n == 1:
+                script.sections.pop(0)
+            elif n <= 1 + len(script.sections):
+                script.sections.pop(n - 2)
+            else:
+                script.cta = ""
+            self._rebuild_script(pid, ctx, script)
+        elif kind == "scene_add":
+            self._ensure_prepared(pid, ctx)
+            script = pl.load_script(pid)
+            after = int(args.get("after") or 0)
+            pos = max(0, min(after - 1, len(script.sections))) if after else len(script.sections)
+            script.sections.insert(pos, Beat(text=args["text"]))
+            self._rebuild_script(pid, ctx, script)
         elif kind == "colours":
             self._ensure_prepared(pid, ctx)
             self._save_req(pid, pl.request(pid).model_copy(update={"theme_preset": args["preset"]}))

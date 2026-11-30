@@ -704,6 +704,53 @@ def test_caption_size_is_an_honest_not_supported(env):
     assert "fixed size" in body and "not resize" in body and not ctx.db.actions(pid)
 
 
+def test_scene_say_without_text_asks(env):
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    st = say(env, pid, "change what scene 2 says")
+    last = [m for m in st["messages"] if m["role"] == "assistant"][-1]
+    assert "what should scene 2 say" in (last.get("content") or last.get("text") or "").lower() and not ctx.db.actions(pid)
+
+
+def test_scene_remove_asks_then_removes_reusing_everything(env):
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    before = _order(ctx, pid)
+    n_img, n_vo = len(be.calls), len(tts.calls)
+    st = say(env, pid, "remove scene 3")
+    last = [m for m in st["messages"] if m["role"] == "assistant"][-1]
+    assert "remove scene 3" in (last.get("content") or last.get("text") or "").lower() and "yes" in (last.get("content") or last.get("text") or "").lower()
+    assert len(ctx.pipeline.load_plan(pid).scenes) == len(before)      # nothing until confirmed
+    say(env, pid, "yes")
+    after = _order(ctx, pid)
+    assert after == before[:2] + before[3:] and len(after) == len(before) - 1
+    assert len(be.calls) == n_img and len(tts.calls) == n_vo           # images and narration reused
+
+
+def test_scene_add_makes_only_the_new_scene(env):
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    before = _order(ctx, pid)
+    n_img, n_vo = len(be.calls), len(tts.calls)
+    say(env, pid, "add a scene saying the aurora dances over the ice")
+    after = _order(ctx, pid)
+    assert len(after) == len(before) + 1 and "aurora dances" in after[-2]  # new content goes before the CTA
+    assert after[-1] == before[-1]                                          # the CTA stays last
+    assert len(be.calls) == n_img + 1 and len(tts.calls) == n_vo + 1   # only the new scene is made
+    st = say(env, pid, "add a scene")
+    last = [m for m in st["messages"] if m["role"] == "assistant"][-1]
+    assert "what should the new scene say" in (last.get("content") or last.get("text") or "").lower()
+
+
+def test_revoice_rerecords_with_the_same_voice(env):
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    n_img, n_vo = len(be.calls), len(tts.calls)
+    say(env, pid, "re-record the narration")
+    assert len(tts.calls) == n_vo + len(ctx.pipeline.load_plan(pid).scenes)   # cache evicted: every scene re-synths
+    assert len(be.calls) == n_img and ctx.pipeline.request(pid).voice == "en_GB-alan-medium"
+
+
 def test_regenerate_everything_keeps_script_and_makes_new_images(env):
     ctx, c, tts, be, chat = env
     pid = start(env)
@@ -907,6 +954,14 @@ def test_series_brand_still_wins_when_set(settings):
     ("set narration speed to 1.2", "voice_speed", {"value": 1.2}),
     ("bigger subtitles", "project_info", {"field": "captions_size"}),
     ("half as long", "set_duration", {"factor": 0.5}),
+    ("change what scene 2 says", "scene_say", {"scene": 2, "text": ""}),
+    ("remove scene 3", "scene_remove", {"scene": 3}),
+    ("cut the last scene", "scene_remove", {"scene": -1}),
+    ("add a scene saying the aurora dances", "scene_add", {"text": "the aurora dances", "after": 0}),
+    ("watch it", "download", {}),
+    ("save it", "download", {}),
+    ("how many shorts do I have", "list_projects", {}),
+    ("re-record the narration", "revoice", {}),
     ("https://www.youtube.com/watch?v=dQw4w9WgXcQ", "music_youtube", {"video_id": "dQw4w9WgXcQ"}),
     ("use this as the music https://youtu.be/dQw4w9WgXcQ", "music_youtube", {"video_id": "dQw4w9WgXcQ"}),
     ("set the track to https://www.youtube.com/shorts/abcDEF123_- please", "music_youtube", {"video_id": "abcDEF123_-"}),

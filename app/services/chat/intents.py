@@ -11,7 +11,7 @@ KINDS = {
     "music_list", "music_search", "music_pick", "settings_show", "settings_set", "delete_project",
     "rename", "scene_say", "sfx", "colours", "project_info", "smalltalk", "clarify_edit",
     "music_volume", "library_asset", "library_info", "new_project", "music_youtube", "image_model", "scene_move",
-    "undo", "voice_speed",
+    "undo", "voice_speed", "scene_remove", "scene_add", "revoice",
 }
 ORD = {"first": 1, "1st": 1, "second": 2, "2nd": 2, "third": 3, "3rd": 3, "fourth": 4, "4th": 4, "fifth": 5, "5th": 5,
        "sixth": 6, "6th": 6, "seventh": 7, "7th": 7, "eighth": 8, "8th": 8, "ninth": 9, "9th": 9, "tenth": 10, "10th": 10,
@@ -103,9 +103,11 @@ def parse_rules(text: str) -> Intent | None:
             (re.search(r"\b(queue|jobs)\b", t) and re.search(r"\b(running|queued|active|show|list|what|how many|left)\b", t)
              and len(t) < 60):
         return Intent("queue")
-    if re.search(r"\b(list|show|what are)\b.*\b(shorts|videos|projects)\b", t) or \
+    if re.search(r"\b(list|show|what are|how many)\b.*\b(shorts|videos|projects)\b", t) or \
             re.fullmatch(r"(my |all )?(shorts|videos|projects)[.?]?", t):
         return Intent("list_projects")
+    if re.fullmatch(r"(?:watch|play|see|show(?: me)?|view|save|download|export)(?:\s+(?:it|me|the|this|my|final|video|short|result|file|mp4))*(\s+please)?[.!]?", t):
+        return Intent("download")
     mo = re.search(r"\bopen\s+(?:the\s+)?(.+?)[.!]?$", raw, re.I)
     if mo and len(t) < 60 and not re.search(r"\b(scene|image|picture|photo)\b", t):
         tgt = mo.group(1).strip().lower()
@@ -188,9 +190,16 @@ def parse_rules(text: str) -> Intent | None:
         return Intent("new_project", {"topic": (mn.group(1) or "").strip(" .")})
     n = _num_scene(t)
     if n is not None and re.search(r"\b(say|says|said|read|reads|text|wording|narration)\b", t):
-        m = re.search(r"\b(?:to\s+(?:say|read|be)|say|read)\s*[:\-]?\s*[\"']?(.+?)[\"']?\s*$", raw, re.I)
-        if m:
-            return Intent("scene_say", {"scene": n, "text": m.group(1).strip()})
+        m = re.search(r"\b(?:to\s+(?:say|read|be)|say|read)\b\s*[:\-]?\s*[\"']?(.+?)[\"']?\s*$", raw, re.I)
+        return Intent("scene_say", {"scene": n, "text": m.group(1).strip() if m else ""})
+    if re.search(r"\b(?:remove|delete|drop|cut)\s+(?:the\s+)?(?:\w+\s+)?scene\b", t) and n is not None:
+        return Intent("scene_remove", {"scene": n})
+    sa = re.search(r"\b(?:add|new|another|extra)\s+(?:a\s+)?scene\b", t)
+    if sa:
+        txt = re.search(r"\b(?:saying|that says|which says|to say)\s+[\"']?(.+?)[\"']?\s*$", raw, re.I)
+        aft = re.search(r"\bafter scene\s+(\d+|last|final)\b", t)
+        return Intent("scene_add", {"text": txt.group(1).strip() if txt else "",
+                                    "after": int(aft.group(1)) if aft and aft.group(1).isdigit() else (-1 if aft else 0)})
     if n is not None and re.search(r"\b(replace|change|swap|redo|regenerate|new|different|another|remake)\b", t):
         m = re.search(r"\b(?:with|to show|showing|of)\s+(.+)$", raw, re.I)
         return Intent("replace_image", {"scene": n, "prompt": m.group(1).strip(" .") if m else ""})
@@ -204,6 +213,8 @@ def parse_rules(text: str) -> Intent | None:
         mv = re.search(r"\b(?:to|=)\s*([A-Za-z]{2}_[A-Za-z]{2}[-\w]*)", raw)
         if mv:
             return Intent("settings_set", {"key": "default voice", "value": mv.group(1)})
+    if re.search(r"\b(re-?record|redo|remake|regenerate|repeat)\b", t) and re.search(r"\b(voice|narration|narrator)\b", t):
+        return Intent("revoice")
     vsn = re.search(r"\b(?:narration|voice|speech)\s+speed\s*(?:to|=|at)?\s*(\d(?:\.\d+)?)\s*(?:x|times)?\b", t)
     if vsn:
         return Intent("voice_speed", {"value": max(0.5, min(2.0, float(vsn.group(1))))})

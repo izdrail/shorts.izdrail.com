@@ -161,6 +161,20 @@ class TTSService:
             return "piper", voice if not " " in voice and voice.count("-") >= 2 else self.s.piper_voice
         return "gtts", "default"
 
+    def forget(self, texts: list[str], *, engine: str, voice: str, language: str = "en", speed: float = 1.0) -> int:
+        """Drop cached clips (a re-record must not be served the same file). Returns how many were removed."""
+        engine, voice = self.resolve(engine, voice)
+        gone = 0
+        for text in texts:
+            text = " ".join(text.split())
+            if not text:
+                continue
+            p = self.cache / f"{self.key(text, engine, voice, language, speed)}.wav"
+            if p.exists():
+                p.unlink()
+                gone += 1
+        return gone
+
     def speak(self, text: str, *, engine: str, voice: str, language: str = "en", speed: float = 1.0) -> Path:
         engine, voice = self.resolve(engine, voice)
         self.last_engine = (engine, voice)
