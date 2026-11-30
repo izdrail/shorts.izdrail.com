@@ -104,6 +104,10 @@ def install(api: FastAPI, s: Settings, tpl) -> None:
         resp.headers.setdefault("X-Content-Type-Options", "nosniff")
         resp.headers.setdefault("X-Frame-Options", "DENY")
         resp.headers.setdefault("Referrer-Policy", "same-origin")
+        resp.headers.setdefault("Content-Security-Policy",
+                                "default-src 'self'; img-src 'self' data:; media-src 'self' blob:; "
+                                "style-src 'self' 'unsafe-inline'; script-src 'self'; "
+                                "base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
         if path == "/login" or resp.status_code in (401, 303):
             resp.headers["Cache-Control"] = "no-store"
         return resp

@@ -25,13 +25,13 @@ HELP = ("Create: paste a script, or tell me what video to make.\n"
         "or paste a new script.\n"
         "Look: \"more cinematic\", \"make the images cartoon\", \"replace the third image\".\n"
         "Sound: \"change the voice to a woman\", \"list voices\", \"preview voice ryan\", \"add subtitles\", "
-        "\"use music Funkorama\", \"find music jazz\", \"remove the music\", \"turn off sound effects\".\n"
+        "\"list music\", \"use music Funkorama\", \"find music jazz\", \"remove the music\", \"turn off sound effects\".\n"
         "Colours: \"make the colours midnight\" (royal, midnight, forest, mono, or default).\n"
         "Manage: \"what's in the queue\", \"list my shorts\", \"open <name>\", \"rename this short to …\", "
         "\"duplicate this short\", \"download\", \"delete this short\".\n"
         "Settings: \"show settings\", \"set default voice to en_GB-cori-medium\", \"set image model to sd-turbo\".\n"
         "Say \"stop\" to cancel the running job and \"retry\" after a failure.\n"
-        "Ask: \"what voice is this?\", \"how many scenes?\", \"what's left?\".")
+        "Ask: \"what voice is this?\", \"what music is this?\", \"what colours?\", \"how many scenes?\", \"what's left?\".")
 
 
 class ChatError(Exception):

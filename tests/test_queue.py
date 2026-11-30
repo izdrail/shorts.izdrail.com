@@ -218,3 +218,13 @@ def test_stopped_render_keeps_previous_final(env):
     finally:
         part.unlink(missing_ok=True)
     assert not part.exists() and (d / "final.mp4").read_bytes() == b"x" * 2048
+
+
+def test_queue_page_marks_active_count_for_the_js_reloader(env):
+    ctx, c, gate, _ = env
+    pid, _d = mk_project(ctx)
+    run = ctx.jobs.submit(pid, "slow", {})
+    wait_status(ctx, run, "running")
+    html = c.get("/queue").text
+    assert 'data-active="1"' in html            # studio.js reloads the page while this is > 0
+    assert "<script>" not in html               # the reload lives in studio.js, not an inline script

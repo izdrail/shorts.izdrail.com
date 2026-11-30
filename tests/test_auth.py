@@ -96,3 +96,18 @@ def test_env_example_lists_every_setting():
     names = set(re.findall(r"^#?\s*([A-Z][A-Z0-9_]+)=", text, re.M))
     missing = [f.upper() for f in Settings.model_fields if f.upper() not in names]
     assert not missing, missing
+
+
+def test_security_headers_include_a_csp(raw):
+    r = raw.get("/login")
+    csp = r.headers["content-security-policy"]
+    assert "default-src 'self'" in csp and "script-src 'self'" in csp
+    assert r.headers["x-frame-options"] == "DENY" and r.headers["x-content-type-options"] == "nosniff"
+
+
+def test_pages_carry_no_inline_javascript(raw):
+    from tests.conftest import TEST_PASSWORD
+    raw.post("/login", data={"username": "admin", "password": TEST_PASSWORD})
+    for path in ("/", "/queue", "/settings", "/voices", "/music", "/library", "/appearance", "/classic"):
+        body = raw.get(path).text
+        assert "<script>" not in body and "onerror=" not in body and "onclick=" not in body, path

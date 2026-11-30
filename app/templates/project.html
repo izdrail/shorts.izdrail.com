@@ -33,7 +33,7 @@
 <p class="muted">{{ plan.scenes | length }} scenes, {{ plan.duration }} s. Edits rebuild only the affected beat.</p>
 <div class="story">{% for s in plan.scenes %}
 <article class="scene" id="{{ s.id }}">
- <div class="thumb">{% if s.media %}<img src="/media/{{ s.media.asset_id }}" onerror="this.style.display='none'" alt="">{% else %}<div class="ph">{{ s.layout.value }}</div>{% endif %}</div>
+ <div class="thumb">{% if s.media %}<img src="/media/{{ s.media.asset_id }}" alt="">{% else %}<div class="ph">{{ s.layout.value }}</div>{% endif %}</div>
  <div class="meta"><b>{{ s.id }} · {{ s.layout.value }}</b> <small>{{ '%.2f' % s.start }}s to {{ '%.2f' % s.end }}s ({{ '%.1f' % s.duration }}s)</small>
  {% if s.media and s.media.source == 'ai-generated' %}<span class="tag ok">AI image, generated offline</span>{% endif %}
  {% if s.media %}<small class="muted">{{ s.media.source }}: {{ s.media.title[:60] }} {{ s.media.license }}</small>{% elif s.layout.value in ('photo_headline','stat') %}<small class="err">needs a visual</small>{% endif %}

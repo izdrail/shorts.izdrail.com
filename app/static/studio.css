@@ -62,3 +62,6 @@ header nav form{flex:none}input,select,textarea{max-width:100%;min-width:0}}
 /* per-row inline controls wrap instead of overflowing */
 .inline{flex-wrap:wrap;max-width:100%;min-width:0}.row>*{min-width:0;max-width:100%}.row>b{min-width:0;flex:1 1 180px;overflow-wrap:anywhere}
 .row select,.row input,.row audio,.vacts select,.vacts input{max-width:100%;min-width:0}.row label.chk{flex-wrap:wrap}.vacts{flex-wrap:wrap}
+
+/* Narrow screens: let info tables wrap instead of forcing a sideways scroll (the queue table keeps its scroll). */
+@media (max-width:560px){.tscroll table:not(.queue){min-width:0}.tscroll table:not(.queue) td{overflow-wrap:anywhere}}

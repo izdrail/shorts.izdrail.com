@@ -20,5 +20,4 @@
  </td></tr>{% endfor %}</tbody></table></div>
 <form method="post" action="/queue/clear-finished" class="clear"><button>Clear finished jobs</button></form>{% endif %}
 </section>
-{% if active %}<script>setTimeout(function(){location.reload()},4000)</script>{% endif %}
 {% endblock %}

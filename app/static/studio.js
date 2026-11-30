@@ -80,3 +80,14 @@ document.addEventListener('submit', function (e) {
     });
   });
 })();
+
+// Queue page reloads itself while jobs are active (the table carries the count in data-active).
+(function(){
+  var t=document.querySelector('table.queue[data-active]');
+  if(t && (+t.dataset.active)>0) setTimeout(function(){location.reload();},4000);
+})();
+
+// A scene image that fails to load hides itself instead of showing a broken frame.
+document.addEventListener('error',function(e){
+  var t=e.target; if(t && t.tagName==='IMG') t.style.display='none';
+},true);
