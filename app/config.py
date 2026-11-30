@@ -16,6 +16,9 @@ class Settings(BaseSettings):
     pexels_api_key: str = ""
     pixabay_api_key: str = ""
     unsplash_access_key: str = ""  # https://unsplash.com/developers (free); powers Unsplash photo search
+    ollama_api_url: str = ""  # SNN neuron extractor endpoint; empty = OLLAMA_API_URL env or https://ai.izdrail.com/api/generate
+    ollama_model: str = "gemma4:e2b"  # SNN neuron extractor model (videos repo default)
+    neural_rerank: bool = True  # CLIP/SNN media rerank (degrades to heuristic order when torch/open_clip are absent)
     searxng_base_url: str = "https://search.izdrail.com"  # SearXNG instance for open-web image search (keyless)
     tts_engine: str = "auto"  # auto = XTTS clone, else Kokoro (neural), else Coqui XTTS stock, else piper, else gtts
     kokoro_voice: str = "af_heart"  # Kokoro-82M default voice id (needs `pip install kokoro misaki[en]` + espeak-ng)

@@ -7,3 +7,6 @@ diffusers>=0.30
 peft>=0.10  # LoRA loading for the cartoon model
 transformers
 accelerate
+open-clip-torch>=2.24  # CLIP media rerank (media_scoring, videos repo 1:1); ViT-B-32 weights download once
+spacy>=3.7  # SNN neuron extractor local signals; then: python -m spacy download en_core_web_md
+brian2>=2.5  # SNN brain simulator (optional; extractor falls back to decision-score without it)

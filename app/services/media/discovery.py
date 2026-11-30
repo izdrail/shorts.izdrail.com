@@ -166,6 +166,41 @@ class MediaDiscovery:
         self._download = downloader or self._http_download
         self.dl_dir = settings.cache_dir / "media"
         self.dl_dir.mkdir(parents=True, exist_ok=True)
+        self._neuron = None  # lazy NeuronExtractor (SNN keyword evaluation), None until first use
+
+    def _neuron_extractor(self):
+        """Vendored SNN NeuronExtractor (videos repo 1:1). Only used when the Ollama endpoint answers a fast probe."""
+        if self._neuron is None:
+            from app.adapters.vendor.nlp.neuron_extractor import NeuronExtractor
+            self._neuron = NeuronExtractor(model=self.s.ollama_model, url=self.s.ollama_api_url or None)
+        return self._neuron if self._neuron.available() else None
+
+    def _neural_rerank(self, scene: Scene, query: str, cands: list[Candidate], previous: list[dict]) -> list[Candidate]:
+        """CLIP two-gate relevance + quality + MMR diversity rerank (videos repo media_scoring, 1:1).
+        Falls back to the heuristic order untouched when CLIP/torch are unavailable or scoring fails."""
+        if not cands or not getattr(self.s, "neural_rerank", True):
+            return cands
+        from app.services.media import scoring
+        if scoring._get_clip_model()[0] is None:
+            return cands  # no CLIP: heuristic order stands, no network probing
+        try:
+            pool: dict[str, list[dict]] = {}
+            for c in cands:
+                pool.setdefault(c.source, []).append({
+                    "url": c.url, "thumbnail_url": None, "width": c.width, "height": c.height, "title": c.title,
+                })
+            narration = (getattr(scene, "text", "") or query)
+            ranked = scoring.rerank_pooled_candidates(
+                narration_text=narration, candidates_by_source=pool, keyword_text=query,
+                previous_media=previous, top_k=len(cands))
+            neural = {item["url"]: item["_score"] for item in ranked}
+            for c in cands:
+                if c.url in neural:
+                    c.score = 0.5 * c.score + 0.5 * neural[c.url]
+            return sorted(cands, key=lambda c: -c.score)
+        except Exception as e:
+            self._note(f"{scene.id} neural rerank skipped: {e}")
+            return cands
 
     def _http_download(self, url: str, dest: Path) -> None:
         validate_url(url)
@@ -315,6 +350,7 @@ class MediaDiscovery:
                 tried.add(q)
                 kt = self.key_terms(scene)
                 cands = sorted(self.providers.search(q), key=lambda c: -self._score(q, c, kt))
+                cands = self._neural_rerank(scene, q, cands, previous=[])
                 by_src: dict[str, int] = {}
                 for c in cands:
                     by_src[c.source] = by_src.get(c.source, 0) + 1
