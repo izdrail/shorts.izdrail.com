@@ -122,3 +122,25 @@ def test_db_wal_and_job_lifecycle(tmp_path):
     assert jm.retry(b["id"])
     # persistence: a new manager over the same DB sees the history
     assert len(Database(tmp_path / "t.db").list_jobs(pid)) >= 2
+
+
+def test_title_layout_short_title_keeps_two_full_size_lines(style):
+    from app.services.hyperframes.builder import title_layout
+    lay = title_layout("Moon dust", style.canvas, style)
+    assert lay["lines"] == ["Moon dust"] or len(lay["lines"]) <= 2
+    assert lay["font_px"] == int(style.typography["display"]["title_px"])
+
+
+def test_title_layout_long_title_never_overlaps_subtitle_or_date(style):
+    from app.services.hyperframes.builder import title_layout
+    headline = "The army goat who became a general and led an entire nation to glory"
+    lay = title_layout(headline, style.canvas, style)
+    tl = style.layouts["title"]
+    top = style.canvas["height"] * tl["title_y"]
+    bottom = top + len(lay["lines"]) * lay["line_h"]
+    sub_y = style.canvas["height"] * tl["subtitle_y"]
+    assert bottom <= sub_y, f"title block bottom {bottom} overlaps subtitle row {sub_y}"
+    assert len(lay["lines"]) >= 2  # the long title really did wrap
+    # no line can be wider than the safe frame at the chosen font size
+    usable = style.canvas["width"] - 2 * style.canvas["safe_margin_px"]
+    assert all(len(ln) * 0.56 * lay["font_px"] <= usable + 8 for ln in lay["lines"])

@@ -5,7 +5,7 @@
     #root .frame2 { left:{{ inset + 12 }}px; top:{{ inset + 12 }}px; right:{{ inset + 12 }}px; bottom:{{ inset + 12 }}px; border-color:{{ p.gold_dim }}; border-width:1px; }
     #root .star { left:{{ c.width // 2 - 23 }}px; top:{{ star_y }}px; }
     #root .over { position:absolute; left:0; width:{{ c.width }}px; top:{{ over_y }}px; text-align:center; font-size:30px; letter-spacing:.4em; }
-    #root .big { position:absolute; left:0; width:{{ c.width }}px; text-align:center; font-size:{{ t.display.title_px }}px; line-height:{{ t.display.line_height }}; color:{{ p.cream }}; }
+    #root .big { position:absolute; left:{{ inset }}px; width:{{ c.width - 2 * inset }}px; text-align:center; font-size:{{ font_px }}px; line-height:{{ t.display.line_height }}; color:{{ p.cream }}; }
     #root .sub { position:absolute; left:{{ inset + 70 }}px; width:{{ c.width - 2 * inset - 140 }}px; top:{{ sub_y }}px; text-align:center; font-family:'Playfair Display',serif; font-weight:400; font-size:{{ t.subtitle.px }}px; line-height:1.3; }
     #root .date { position:absolute; left:0; width:{{ c.width }}px; top:{{ date_y }}px; text-align:center; font-size:24px; }
   </style>
@@ -15,8 +15,9 @@
       <div id="{{ sid }}-f2" class="frame frame2"></div>
       {% include "star.svg.j2" %}
       <div id="{{ sid }}-over" class="over kicker">{{ over }}</div>
-      <div id="{{ sid }}-l1" class="big serif" style="top:{{ title_y }}px">{{ line1 }}</div>
-      <div id="{{ sid }}-l2" class="big serif" style="top:{{ title_y + line_h }}px">{{ line2 }}</div>
+      {% for ln in lines %}
+      <div id="{{ sid }}-l{{ loop.index }}" class="big serif" style="top:{{ title_y + loop.index0 * line_h }}px">{{ ln }}</div>
+      {% endfor %}
       <div id="{{ sid }}-sub" class="sub">{{ subtitle }}</div>
       <div id="{{ sid }}-date" class="date kicker">{{ date_text }}</div>
     </div>
@@ -28,8 +29,9 @@
     tl.fromTo("#{{ sid }}-f2", { opacity: 1, scale: 0.985 }, { opacity: 1, scale: 1, duration: 0.9, ease: "power2.out" }, 0.2);
     tl.fromTo("#{{ sid }} .star", { opacity: 1, scale: 0.4, transformOrigin: "50% 50%" }, { opacity: 1, scale: 1, duration: 0.6, ease: "back.out(2)" }, 0.25);
     tl.fromTo("#{{ sid }}-over", { opacity: 1, scale: 0.96 }, { opacity: 1, scale: 1, duration: 0.5, ease: "power3.out" }, 0.45);
-    tl.fromTo("#{{ sid }}-l1", { opacity: 1, scale: 0.97 }, { opacity: 1, scale: 1, duration: 0.7, ease: "power3.out" }, {{ t1 }});
-    tl.fromTo("#{{ sid }}-l2", { opacity: 1, scale: 0.97 }, { opacity: 1, scale: 1, duration: 0.7, ease: "power3.out" }, {{ t2 }});
+    {% for tm in times %}
+    tl.fromTo("#{{ sid }}-l{{ loop.index }}", { opacity: 1, scale: 0.97 }, { opacity: 1, scale: 1, duration: 0.7, ease: "power3.out" }, {{ tm }});
+    {% endfor %}
     tl.fromTo("#{{ sid }}-sub", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.6, ease: "power3.out" }, {{ t2 + 0.9 }});
     tl.fromTo("#{{ sid }}-date", { opacity: 0 }, { opacity: 1, duration: 0.6, ease: "power2.out" }, {{ t2 + 1.5 }});
     window.__timelines["{{ sid }}"] = tl;

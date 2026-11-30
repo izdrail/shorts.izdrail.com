@@ -393,7 +393,8 @@ def test_caption_questions_do_not_toggle(env):
     pid = start(env)
     st = say(env, pid, "make the captions bigger")
     last = [m for m in st["messages"] if m["role"] == "assistant"][-1]["text"]
-    assert "subtitles are off" in last.lower()
+    # resizing subtitles is not supported: the honest answer explains that, without toggling
+    assert "one fixed size" in last.lower()
     assert ctx.pipeline.request(pid).captions is False and not ctx.db.actions(pid)
 
 

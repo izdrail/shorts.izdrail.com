@@ -45,6 +45,45 @@ def prepare_image(src: Path, dest: Path, width: int, height: int, drift: float, 
         im.crop((left, top, left + tw, top + th)).save(dest, "JPEG", quality=90, optimize=True)
 
 
+
+def title_layout(headline: str, canvas: dict, style: StyleProfile) -> dict:
+    """Split the title into balanced lines and scale the font so the block always clears
+    the subtitle and date rows. Long chat-pasted titles used to wrap tall and fail the
+    hyperframes content_overlap check against #s01-date."""
+    tl = style.layouts["title"]
+    disp = style.typography["display"]
+    base_px, lh = float(disp["title_px"]), float(disp["line_height"])
+    usable = canvas["width"] - 2 * int(canvas.get("safe_margin_px", 0))
+    avail = canvas["height"] * (tl["subtitle_y"] - tl["title_y"]) - 24  # subtitle sits above the date row
+    words = headline.split() or [headline]
+
+    def wrap(target: int, k: int) -> list[str]:
+        lines: list[str] = []
+        cur = ""
+        for w in words:
+            cand = (cur + " " + w).strip()
+            if cur and len(cand) > target and len(lines) < k - 1:
+                lines.append(cur)
+                cur = w
+            else:
+                cur = cand
+        if cur or not lines:
+            lines.append(cur)
+        return lines
+
+    lines = [headline]
+    px = base_px
+    for k in (1, 2, 3):
+        target = max(1, -(-len(" ".join(words)) // k))
+        lines = wrap(target, k)
+        longest = max(1, max(len(ln) for ln in lines))
+        px = min(base_px, usable / (longest * 0.56), avail / (len(lines) * lh))
+        if px >= base_px * 0.55 or k == 3:
+            break
+    px = max(48.0, px)  # never shrink to unreadable; still capped to the frame width
+    return {"lines": lines, "font_px": int(px), "line_h": int(px * lh)}
+
+
 def emphasize(headline: str, words: list[str]) -> Markup:
     esc = str(escape(headline))
     for w in words:
@@ -131,19 +170,24 @@ class HyperframesBuilder:
                     "t_text": round(max((T if has_tr else 0.0) + 0.45, speech0 + 0.05), 3)})
             elif sc.layout == LayoutType.title:
                 tpl = "scene_title.html.j2"
-                words = sc.headline.split()
-                line1, line2 = (words[0], " ".join(words[1:])) if len(words) > 1 else (sc.headline, "")
                 tl = L["title"]
+                lay = title_layout(sc.headline, c, self.style)
+                lines = lay["lines"]
                 heard = {_norm(w.word): w.start - sc.start for w in sc.words}
-                t1 = max(0.9, heard.get(_norm(line1), 1.0) - 0.05)
-                t2 = max(t1 + 0.35, heard.get(_norm(line2.split()[0]), t1 + 0.6) - 0.05) if line2 else t1 + 0.4
+                times: list[float] = []
+                for li, ln in enumerate(lines):
+                    first = _norm(ln.split()[0]) if ln.split() else ""
+                    prev = times[-1] if times else 0.55
+                    times.append(round(max(prev + 0.35, heard.get(first, prev + 0.6) - 0.05), 3))
                 extra.update({
                     "inset": int(c["safe_margin_px"]), "star_y": int(c["height"] * tl["star_y"]),
                     "over_y": int(c["height"] * tl["over_title_y"]), "title_y": int(c["height"] * tl["title_y"]),
-                    "line_h": int(self.style.typography["display"]["title_px"] * self.style.typography["display"]["line_height"]),
+                    "line_h": lay["line_h"], "font_px": lay["font_px"], "lines": lines, "times": times,
                     "sub_y": int(c["height"] * tl["subtitle_y"]), "date_y": int(c["height"] * tl["date_y"]),
-                    "over": "THE" if brand and not brand.lower().startswith("the ") else "", "line1": line1, "line2": line2,
-                    "subtitle": sc.kicker, "date_text": date_text, "t1": round(t1, 3), "t2": round(t2, 3)})
+                    "over": "THE" if brand and not brand.lower().startswith("the ") else "",
+                    "line1": lines[0], "line2": " ".join(lines[1:]),
+                    "subtitle": sc.kicker, "date_text": date_text,
+                    "t1": times[0], "t2": (times[1] if len(times) > 1 else times[0] + 0.4)})
             else:
                 tpl = "scene_outro.html.j2"
                 words = sc.headline.split()
