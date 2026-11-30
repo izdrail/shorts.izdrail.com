@@ -73,6 +73,7 @@ def env(tmp_path, monkeypatch):
     ctx = build_app()
     tts, be = ToneEngine(), ColourBackend()
     ctx.pipeline.tts.engines["piper"] = tts
+    ctx.pipeline.tts.engines["kokoro"] = type("NoKokoro", (), {"available": lambda s: False})()   # hermetic: piper-path tests must not depend on kokoro being installed
     ctx.pipeline.imagegen.backends = [be]
     ctx.pipeline.runner = FfmpegRunner()
     ctx.pipeline.transcriber = type("NoWhisper", (), {"transcribe": lambda self, wav: []})()   # proportional word timing, no model load
