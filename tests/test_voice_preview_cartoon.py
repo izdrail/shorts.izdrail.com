@@ -87,3 +87,12 @@ def test_cartoon_backend_only_when_cached_and_style_cartoon(tmp_path, monkeypatc
     assert cb.available() is False                     # never downloads: not cached means not available, falls back to sd-turbo
     assert cb.steps == 4 and "CartoonBackend" in names or not names
     assert "songkey/disney-pixar-cartoon-b" in imagegen.MODEL_LICENSE
+
+
+def test_upload_voice_intent_and_answer():
+    from app.services.chat.intents import parse_rules as rule_intents
+    for phrase in ["upload my voice", "clone my voice", "add a voice sample", "can I record my own voice?"]:
+        assert rule_intents(phrase).kind == "upload_voice", phrase
+    # selection phrasing still routes to change_voice, listing to list_voices
+    assert rule_intents("use my voice").kind == "change_voice"
+    assert rule_intents("what voices do you have").kind == "list_voices"

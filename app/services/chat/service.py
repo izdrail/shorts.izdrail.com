@@ -347,6 +347,8 @@ class ChatService:
             return f"/chat/{new_pid}"  # one-off redirect, like "open <name>"
         elif k == "list_voices":
             self._reply_voices(pid)
+        elif k == "upload_voice":
+            self._upload_voice(pid)
         elif k == "preview_voice":
             self._preview_voice(pid, a.get("request", ""))
         elif k == "music_list":
@@ -680,6 +682,14 @@ class ChatService:
         self.db.add_message(pid, "assistant",
                             f"Made a copy, \"{p['title']} (copy)\". It is generating in the background with the same script, voice and settings.",
                             "text", {"links": [{"label": "Open the copy", "url": f"/chat/{new}"}]})
+
+    def _upload_voice(self, pid: str) -> None:
+        """Cloned voices are uploaded on the Voices page (consent required); the clone then appears in the voice list."""
+        self.db.add_message(pid, "assistant",
+            "You can add a cloned voice on the Voices page: upload 10-30 seconds of clean speech (wav, mp3, m4a, ogg, "
+            "flac or webm), confirm you have the right to use it, and it appears in the voice list. Then say "
+            '"change the voice to <name>" to use it here.',
+            "text", {"links": [{"label": "Open the Voices page", "url": "/voices"}]})
 
     def _reply_voices(self, pid: str) -> None:
         vs = self.voices.candidates(self.pl.request(pid).language)

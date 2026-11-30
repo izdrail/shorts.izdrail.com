@@ -11,7 +11,7 @@ KINDS = {
     "music_list", "music_search", "music_pick", "settings_show", "settings_set", "delete_project",
     "rename", "scene_say", "sfx", "colours", "project_info", "smalltalk", "clarify_edit",
     "music_volume", "library_asset", "library_info", "new_project", "music_youtube", "image_model", "scene_move",
-    "undo", "voice_speed", "scene_remove", "scene_add", "revoice",
+    "undo", "voice_speed", "scene_remove", "scene_add", "revoice", "upload_voice",
 }
 ORD = {"first": 1, "1st": 1, "second": 2, "2nd": 2, "third": 3, "3rd": 3, "fourth": 4, "4th": 4, "fifth": 5, "5th": 5,
        "sixth": 6, "6th": 6, "seventh": 7, "7th": 7, "eighth": 8, "8th": 8, "ninth": 9, "9th": 9, "tenth": 10, "10th": 10,
@@ -278,6 +278,10 @@ def parse_rules(text: str) -> Intent | None:
             re.search(r"\b(different|other|fresh)\s+(images|pictures|visuals|photos)\b", t) or \
             re.search(r"\bdon'?t like the (images|pictures|visuals|photos)\b", t):
         return Intent("regenerate_images")
+    if re.search(r"\b(upload|add|record|clone|import)\b.*\b(my |a |the )?(voice|voice ?-?over|narration voice)\b", t) or \
+            re.search(r"\b(clone|copy)\s+(my|your|his|her|their|a)\s+voice\b", t) or \
+            re.search(r"\bvoice\s+(sample|upload|clone)\b", t):
+        return Intent("upload_voice")
     if re.search(r"\b(preview|hear|sample|listen to)\b", t) and re.search(r"\b(voice|voices|narrator)\b", t):
         return Intent("preview_voice", {"request": raw})
     if re.search(r"\b(voices|narrators)\b", t) and re.search(r"\b(list|show|what|which|available|have|got)\b", t):
