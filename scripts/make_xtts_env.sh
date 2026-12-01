@@ -12,4 +12,12 @@ python3 -m venv "$TARGET"
 "$TARGET/bin/pip" install "torch==2.11.0" "torchaudio==2.11.0" --index-url https://download.pytorch.org/whl/cpu || "$TARGET/bin/pip" install "torch==2.11.0" "torchaudio==2.11.0"
 # [codec] pulls torchcodec, required for audio IO on torch >= 2.9; six is imported by TTS punctuation.py
 "$TARGET/bin/pip" install "transformers==4.57.6" "huggingface-hub<1" "coqui-tts[codec]>=0.28,<0.29" six
+# Smoke-check the env at build time: an import failure here (e.g. torchcodec's image
+# lib failing to load against missing/older system FFmpeg libs) must fail the build,
+# not the first clone request.
+if ! "$TARGET/bin/python" -c "import torch, torchaudio, torchcodec, TTS"; then
+  echo "xtts-env import check failed - usually missing system FFmpeg libs (apt-get install ffmpeg)" >&2
+  ldd "$TARGET"/lib/python*/site-packages/torchcodec/libtorchcodec_image.so 2>/dev/null | grep "not found" >&2 || true
+  exit 1
+fi
 echo "XTTS env ready at $TARGET - set XTTS_ENV_PYTHON=$TARGET/bin/python (default: autodetected when under DATA_DIR)"
