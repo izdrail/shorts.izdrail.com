@@ -366,6 +366,7 @@ class Pipeline:
                 "ai_images": [{"scene": s.id, "license": s.media.license, "attribution": s.media.attribution}
                               for s in plan.scenes if s.media and s.media.source == "ai-generated"],
                 "music": self._music_credit(req),
+                "music_mix": self._music_mix_state(req, hf, plan),
                 "palette_warnings": video_warnings(resolve_video_palette(style.palette, req.theme_preset, req.palette))}
         write_text_atomic(d / "metadata.json", json.dumps(meta, indent=2))
         (d / "report.md").write_text(self.report(pid, script, plan, res, v, pm, cmp_rows))
@@ -375,6 +376,17 @@ class Pipeline:
         self.db.log_event(pid, "rendered", str(final))
         step("done", 1.0, "done")
         return {"final": str(final), "verification": v, "metrics": pm, "comparison": cmp_rows}
+
+    @staticmethod
+    def _music_mix_state(req: GenerationRequest, hf: Path, plan) -> dict:
+        """What actually landed in the render build, not just the request flag (chat status reads this)."""
+        if not req.music:
+            return {"mixed": False, "reason": "music turned off"}
+        wav = hf / "assets" / "audio" / "music.wav"
+        if wav.exists() and wav.stat().st_size > 44100:  # >0.25s of stereo 44.1k audio
+            return {"mixed": True, "duration": round(float(plan.duration), 1),
+                    "level_db_below_voice": 14.0, "fades": "1.2s in, 2.5s out"}
+        return {"mixed": False, "reason": "music bed was not produced"}
 
     def _music_credit(self, req: GenerationRequest) -> dict | None:
         if not (req.music and req.music_track):

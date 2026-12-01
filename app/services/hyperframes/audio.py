@@ -30,13 +30,29 @@ def make_whoosh(out: Path) -> Path:
     return out
 
 
-def duck_music(music: Path, voice: Path, out: Path, duration: float, music_lufs_below_voice: float = 12.0) -> Path:
-    """Sidechain-compress the music under the narration so speech stays intelligible; trims/pads to `duration`."""
-    gain_db = -music_lufs_below_voice - 6.0
+def _rms_db(path: Path) -> float:
+    """Measured RMS level of an audio file in dB (ffmpeg astats); -20 dB when it cannot be read."""
+    import re as _re
+    r = run(["ffmpeg", "-v", "info", "-i", str(path), "-af", "astats=metadata=1", "-f", "null", "-"], 120)
+    m = _re.search(r"RMS level dB:\s*(-?[\d.]+)", r.stderr or "")
+    return float(m.group(1)) if m else -20.0
+
+
+def duck_music(music: Path, voice: Path, out: Path, duration: float, music_db_below_voice: float = 14.0,
+               fade_in: float = 1.2, fade_out: float = 2.5) -> Path:
+    """Mix the music under the narration so it is actually heard but speech stays clear.
+
+    The bed is level-matched to the narration by measured RMS: music RMS lands `music_db_below_voice`
+    dB under the voice RMS (14 dB ~ 20% loudness in the gaps), a gentle 3:1 sidechain ducks it a few
+    dB further while the voice speaks, fades are baked in, and the bed is looped/trimmed to `duration`.
+    """
+    gain_db = (_rms_db(voice) - _rms_db(music)) - music_db_below_voice
     fmt = "aformat=sample_rates=44100:channel_layouts=stereo"
-    flt = (f"[0:a]volume={gain_db}dB,atrim=0:{duration:.3f},asetpts=PTS-STARTPTS,{fmt}[m];"
+    fo_start = max(0.0, duration - fade_out)
+    flt = (f"[0:a]volume={gain_db:.1f}dB,atrim=0:{duration:.3f},asetpts=PTS-STARTPTS,"
+           f"afade=t=in:st=0:d={fade_in:.2f},afade=t=out:st={fo_start:.3f}:d={fade_out:.2f},{fmt}[m];"
            f"[1:a]{fmt},apad[v];"
-           f"[m][v]sidechaincompress=threshold=0.02:ratio=10:attack=15:release=450:makeup=1[o]")
+           f"[m][v]sidechaincompress=threshold=0.05:ratio=3:attack=20:release=400:makeup=1[o]")
     r = run(["ffmpeg", "-v", "error", "-y", "-stream_loop", "-1", "-i", str(music), "-i", str(voice), "-filter_complex", flt,
              "-map", "[o]", "-t", f"{duration:.3f}", "-ar", "44100", str(out)], 120)
     if r.returncode != 0:

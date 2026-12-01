@@ -226,7 +226,7 @@ class HyperframesBuilder:
             cache_dir.mkdir(parents=True, exist_ok=True)
             bed = music_file if music_file else make_music(cache_dir / f"music_bed_{int(max(plan.duration, 10)) + 1}.wav", max(plan.duration, 10))
             duck_music(bed, voice_dst, hf / "assets/audio/music.wav", plan.duration,
-                       float(self.style.audio.get("duck_db", -12)) * -1)
+                       float(self.style.audio.get("duck_db", -14)) * -1)
             music_on = True
         if sfx_clips:
             make_whoosh(hf / "assets/audio/whoosh.wav")

@@ -1582,7 +1582,10 @@ def test_project_info_music_and_colours_answers(env):
     ctx.db.update_project(pid, request=req.model_dump(mode="json"))
     st = say(env, pid, "what music is this?")
     assert "Ocean Floor" in st["messages"][-1]["text"]
-    assert env[4].result(pid)["music"] == "Ocean Floor"  # the result card names the track
+    # the card names the track AND, once rendered, what actually landed in the mix (not just the flag)
+    assert env[4].result(pid)["music"].startswith("Ocean Floor")
+    if "level matched" in env[4].result(pid)["music"]:
+        assert "s," in env[4].result(pid)["music"]
     # toggling music off wins over the retained track pick, on the card and in the answer
     say(env, pid, "remove the music")
     assert env[4].result(pid)["music"] == "off"

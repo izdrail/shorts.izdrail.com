@@ -1100,12 +1100,25 @@ class ChatService:
                 track_title = next((m["title"] for m in self.pl.music.list() if m["id"] == req.music_track), "")
             except Exception:  # noqa: BLE001 - cosmetic field only
                 track_title = ""
+        music_state = "off"
+        if req.music:
+            music_state = track_title or "on"
+            mix = {}
+            try:  # what actually landed in the render, not just the request flag
+                mix = json.loads((Path(p["dir"]) / "metadata.json").read_text()).get("music_mix") or {}
+            except Exception:  # noqa: BLE001 - cosmetic field only
+                mix = {}
+            if final.exists() and mix:
+                if mix.get("mixed"):
+                    music_state = (track_title or "mixed") + f" ({mix.get('duration', '?')}s, level matched under narration)"
+                else:
+                    music_state = f"off - {mix.get('reason', 'not in the render')}"
         return {"video_url": f"/files/{pid}/final.mp4?v={int(final.stat().st_mtime)}" if final.exists() else "",
                 "thumb_url": f"/files/{pid}/thumbnail.jpg" if (Path(p["dir"]) / "thumbnail.jpg").exists() else "",
                 "download_url": f"/files/{pid}/final.mp4", "duration": round(plan.duration, 1) if plan else None,
                 "resolution": f"{plan.width}x{plan.height}" if plan else "", "voice": f"{req.voice} ({req.tts_engine})",
                 "scenes": len(plan.scenes) if plan else 0, "captions": req.captions,
-                "music": ("off" if not req.music else (track_title or "on")),
+                "music": music_state,
                 "status": p["status"]}
 
     def _project_info(self, pid: str, field: str, name: str = "") -> str:
