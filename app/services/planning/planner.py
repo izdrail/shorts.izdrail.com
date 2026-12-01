@@ -55,14 +55,25 @@ def _beats(script: Script, lo: float, hi: float) -> list[str]:
     return beats
 
 
-def card_title(title: str, max_words: int = 4, max_chars: int = 26) -> str:
-    """The project's own title, shortened to fit the big title card: first words, no trailing punctuation."""
+_DANGLING_TITLE_ENDS = {"a", "an", "the", "of", "in", "on", "at", "for", "with", "and", "or", "but", "to",
+                        "about", "over", "across", "your", "our", "their", "its", "my", "this", "these", "those"}
+
+
+def card_title(title: str, max_words: int = 9, max_chars: int = 48) -> str:
+    """The project's own title for the big title card. Whole titles up to `max_words` are kept - the title
+    layout wraps and scales them - so normal titles never cut mid-phrase ("3 Facts About British Rainy
+    Weather" stays whole). Only a genuinely long title shortens, and then at a word boundary, never a
+    dangling function word."""
     words = re.sub(r"[\s]+", " ", title.strip()).split()
+    if len(words) <= max_words:
+        return " ".join(words).rstrip(".")
     out: list[str] = []
-    for w in words[:max_words]:
-        if out and len(" ".join([*out, w])) > max_chars:
+    for w in words:
+        if out and (len(out) >= max_words or len(" ".join([*out, w])) > max_chars):
             break
         out.append(w)
+    while len(out) > 2 and out[-1].lower().strip(",.;:") in _DANGLING_TITLE_ENDS:
+        out.pop()
     return " ".join(out).strip(" .,;:!?-\u2013\u2014\"'") or title.strip()
 
 

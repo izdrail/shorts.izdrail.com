@@ -1043,8 +1043,13 @@ def test_login_required(env):
 def test_card_title_shortens_the_real_title():
     from app.services.planning.planner import card_title
     assert card_title("Robots Gardens Cities") == "Robots Gardens Cities"
-    assert card_title("Robots are now tending gardens in cities across Europe.") == "Robots are now tending"
-    assert len(card_title("Extraordinarily Uncharacteristically Incomprehensible")) <= 26
+    # whole short titles are kept - the card wraps/scales them; nothing cuts mid-phrase
+    assert card_title("3 Facts About British Rainy Weather") == "3 Facts About British Rainy Weather"
+    assert card_title("Robots are now tending gardens in cities across Europe.") == \
+        "Robots are now tending gardens in cities across Europe"
+    # a genuinely long title still shortens, at a word boundary, never a dangling function word
+    long_t = card_title("This is a very long title about robots and gardens and cities and farms across the whole of Europe today")
+    assert len(long_t.split()) <= 9 and not long_t.lower().endswith((" the", " of", " and", " a"))
 
 
 def test_title_card_uses_project_title_not_weekly_brief(env):

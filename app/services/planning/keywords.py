@@ -152,9 +152,10 @@ _DANGLING = {"a", "an", "the", "to", "of", "in", "on", "at", "for", "with", "thr
              "that", "which", "who", "is", "are", "was", "were", "be", "can", "will", "as", "than", "about", "over",
              "our", "your", "their", "its", "his", "her", "my", "this", "these", "those", "and", "or", "but"}
 
-SAFE_HEADLINE_WORDS = 16
+SAFE_HEADLINE_WORDS = 22
 _DANGLING_ADJ = {"crucial", "essential", "vital", "key", "necessary", "critical", "ready", "able", "important", "needed", "required",
-                 "designed", "built", "made", "used", "meant", "intended", "suited", "capable", "perfect", "ideal", "unique", "new"}
+                 "designed", "built", "made", "used", "meant", "intended", "suited", "capable", "perfect", "ideal", "unique", "new",
+                 "annual", "daily", "weekly", "monthly", "average", "major", "main", "total", "whole", "single", "full"}
 
 
 def _weak_end(w: str) -> bool:
@@ -165,7 +166,7 @@ _BARE_VERBS = {"proves", "shows", "makes", "uses", "gives", "helps", "lets", "me
 _CLAUSE_START = {"to", "that", "which", "who", "with", "by", "for", "from", "into", "through", "using", "because", "so", "while"}
 
 
-def headline_from(text: str, max_words: int = 10) -> str:
+def headline_from(text: str, max_words: int = 14) -> str:
     s = re.sub(r"^(and|but|so|then|meanwhile)[, ]+", "", text.strip(), flags=re.I)
     first = re.split(r"(?<=[.!?])\s", s)[0].rstrip(".!?")
     if len(first.split()) > max_words:

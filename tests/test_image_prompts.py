@@ -44,7 +44,8 @@ def test_headline_never_ends_on_a_dangling_word():
     from app.services.planning.keywords import headline_from
     h = headline_from("The demonstration proves that complex physics can be understood through hands-on learning.")
     assert h.split()[-1].lower() not in {"through", "to", "of", "the", "a"}
-    assert len(h.split()) <= 10
+    # whole sentences up to 22 words are kept; nothing cuts mid-phrase (Stefan: truncated card copy)
+    assert len(h.split()) <= 22
 
 
 def test_photo_queries_are_topic_based_and_off_topic_hits_rejected():
