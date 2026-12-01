@@ -309,8 +309,11 @@ class MediaDiscovery:
         query = scene.search_query or " ".join(scene.keywords)
         if not query.strip():
             return None
-        if self.effective_style() != "photo" and visual == VisualSource.auto and self.generator is not None and self._gen_ok():
+        style = self.effective_style()
+        if style != "photo" and visual == VisualSource.auto and self.generator is not None and self._gen_ok():
             visual = VisualSource.ai  # cartoon style: every scene gets a generated cartoon image, no stock photos or library reuse
+            # say WHY no photo search ran - a silent skip reads as photo search being broken in the job log
+            self._note(f"{scene.id} style {style!r}: generated image per scene, photo search skipped")
         # 1. existing library
         if visual in (VisualSource.auto, VisualSource.local, VisualSource.stock):
             for sc, row in self.lib.search(query, 5, exclude=used_ids):
