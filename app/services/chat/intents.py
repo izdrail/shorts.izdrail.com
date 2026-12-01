@@ -278,9 +278,12 @@ def parse_rules(text: str) -> Intent | None:
             re.search(r"\b(different|other|fresh)\s+(images|pictures|visuals|photos)\b", t) or \
             re.search(r"\bdon'?t like the (images|pictures|visuals|photos)\b", t):
         return Intent("regenerate_images")
-    if re.search(r"\b(upload|add|record|clone|import)\b.*\b(my |a |the )?(voice|voice ?-?over|narration voice)\b", t) or \
-            re.search(r"\b(clone|copy)\s+(my|your|his|her|their|a)\s+voice\b", t) or \
-            re.search(r"\bvoice\s+(sample|upload|clone)\b", t):
+    # upload only when the words are really about supplying a sample - "add/use a british female voice"
+    # is a selection request and belongs to change_voice, never to the clone flow
+    if re.search(r"\b((?:upload|import)|(?<!re-)record)\b.*\b(voice|voice ?-?over|narration)\b", t) or \
+            re.search(r"\b(clone|copy)\s+(my|your|his|her|their|a|this)\s+voice\b", t) or \
+            re.search(r"\badd\s+(my|my own|a sample of)\b.*\bvoice\b", t) or \
+            re.search(r"\bvoice\s+(sample|upload|clone|recording)\b", t):
         return Intent("upload_voice")
     if re.search(r"\b(preview|hear|sample|listen to)\b", t) and re.search(r"\b(voice|voices|narrator)\b", t):
         return Intent("preview_voice", {"request": raw})

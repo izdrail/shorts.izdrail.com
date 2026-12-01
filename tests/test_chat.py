@@ -374,6 +374,19 @@ def test_voice_choice_explains_and_respects_request():
     assert none is None and why
 
 
+def test_voice_selection_request_never_routes_to_upload():
+    # Stefan: asking for a British female Kokoro voice must select an installed voice, never the clone flow
+    from app.services.chat.intents import parse_rules as rule_intents
+    for phrase in ["use a british female kokoro voice", "add a british female voice",
+                   "change the voice to a british woman"]:
+        assert rule_intents(phrase).kind == "change_voice", phrase
+    for phrase in ["upload my voice", "clone my voice", "add a voice sample", "record my own voice"]:
+        assert rule_intents(phrase).kind == "upload_voice", phrase
+    s = VoiceSelector(T(kokoro=True))
+    pick, _ = s.from_request("use a british female kokoro voice", "bm_george", "en")
+    assert pick.engine == "kokoro" and pick.voice == "bf_isabella"
+
+
 def test_language_detection():
     assert detect_language("Aceasta este o poveste despre un om care a plecat din sat și nu s-a mai întors niciodată acasă") == "ro"
     assert detect_language(SCRIPT) == "en"
