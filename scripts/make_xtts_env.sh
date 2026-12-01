@@ -9,9 +9,11 @@ python3 -m venv "$TARGET"
 "$TARGET/bin/pip" install --upgrade pip
 # torch CPU wheel keeps the image small; swap the index-url for a CUDA build when a GPU is present.
 # Pin 2.11.0: coqui-tts 0.28 hard-requires torchaudio, and torch 2.15.0 has no torchaudio build.
-"$TARGET/bin/pip" install "torch==2.11.0" "torchaudio==2.11.0" --index-url https://download.pytorch.org/whl/cpu || "$TARGET/bin/pip" install "torch==2.11.0" "torchaudio==2.11.0"
-# [codec] pulls torchcodec, required for audio IO on torch >= 2.9; six is imported by TTS punctuation.py
-"$TARGET/bin/pip" install "transformers==4.57.6" "huggingface-hub<1" "coqui-tts[codec]>=0.28,<0.29" six
+# Pin torchcodec 0.13.0 from the same CPU index: coqui-tts[codec] unpinned pulls 0.17.0, which is
+# built for CUDA-13 torch 2.15 and fails to load (libtorchcodec_image.so) on a CPU-only 2.11 env.
+"$TARGET/bin/pip" install "torch==2.11.0" "torchaudio==2.11.0" "torchcodec==0.13.0" --index-url https://download.pytorch.org/whl/cpu || "$TARGET/bin/pip" install "torch==2.11.0" "torchaudio==2.11.0" "torchcodec==0.13.0"
+# torchcodec (audio IO on torch >= 2.9) is pinned above; six is imported by TTS punctuation.py
+"$TARGET/bin/pip" install "transformers==4.57.6" "huggingface-hub<1" "coqui-tts>=0.28,<0.29" six
 # Smoke-check the env at build time: an import failure here (e.g. torchcodec's image
 # lib failing to load against missing/older system FFmpeg libs) must fail the build,
 # not the first clone request.
