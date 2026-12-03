@@ -38,6 +38,10 @@ HELP = ("Create: paste a script, or tell me what video to make.\n"
         "Ask: \"what voice is this?\", \"what music is this?\", \"what colours?\", \"how many scenes?\", \"what's left?\", "
         "\"show me the script\".")
 
+SHORT_HELP = ("Try one of these: \"make it shorter\", \"change the voice to a woman\", \"more cinematic\", "
+              "\"replace the third image\", \"turn the music down\", \"scene 2 should say ...\", \"download\". "
+              "Say \"help\" for everything I can do.")
+
 
 class ChatError(Exception):
     """A user-facing refusal (nothing was changed)."""
@@ -167,7 +171,7 @@ class ChatService:
             intent = parse_llm(text, self.llm)
         if intent is None:
             note = "" if self.llm else " (The language model is not reachable here, so I only understand the commands below.)"
-            self.db.add_message(pid, "assistant", f"I'm not sure what to change.{note}\n{HELP}")
+            self.db.add_message(pid, "assistant", f"I didn't catch what to change.{note}\n{SHORT_HELP}")
             return
         try:
             return self._dispatch(pid, intent)

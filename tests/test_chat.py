@@ -1018,7 +1018,8 @@ def test_unknown_message_says_so_and_lists_commands(env):
     pid = start(env)
     st = say(env, pid, "could you give it a bit of a punchier feel")
     last = [m for m in st["messages"] if m["role"] == "assistant"][-1]["text"]
-    assert "not sure" in last and "make it shorter" in last
+    assert "catch what to change" in last and "make it shorter" in last and "help" in last
+    assert len(last) < 500  # a short nudge, not the whole help wall
 
 
 def test_pages_and_projects_list(env):
