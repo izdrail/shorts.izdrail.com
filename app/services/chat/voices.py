@@ -1,5 +1,6 @@
 """Pick a narration voice from the script (language, tone) and understand voice requests in plain language."""
 from __future__ import annotations
+import hashlib
 import re
 from dataclasses import dataclass
 
@@ -113,7 +114,11 @@ class VoiceSelector:
             cands = [v for v in self.candidates(lang) if v != exclude]
             pref = "b" if lang == "en" else ""  # British kokoro ids start with b, American with a
             ranked = sorted(cands, key=lambda v: (gender_of(v) == gender, v.startswith(pref or "a")), reverse=True)
-            v = ranked[0]
+            # Every voice tied for the best fit is a fair choice. Taking ranked[0] always returned the same one, so pick among
+            # the ties by a hash of the script: different scripts get different voices, the same script keeps its voice.
+            top = [v for v in ranked if (gender_of(v) == gender, v.startswith(pref or "a")) ==
+                   (gender_of(ranked[0]) == gender, ranked[0].startswith(pref or "a"))]
+            v = top[int(hashlib.sha256(text.strip().encode()).hexdigest(), 16) % len(top)]
             g = gender_of(v)
             desc = f"{_loc(v)} {g or ''}".strip()
             return VoicePick("kokoro", v, lang, f"{v} ({desc}, neural): the script {why}")

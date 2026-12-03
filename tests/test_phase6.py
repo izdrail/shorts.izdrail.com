@@ -421,3 +421,11 @@ def test_xtts_without_env_falls_back_to_inprocess(tmp_path):
     eng = XTTSEngine(lib, env_python=str(tmp_path / "nope" / "python"))
     # no isolated env: availability depends on a local TTS import (absent in sandbox)
     assert eng.available() is False
+
+
+def test_auto_engine_keeps_the_chosen_kokoro_voice(settings, tmp_path, monkeypatch):
+    from app.services.voice.tts import TTSService
+    t = TTSService(settings)
+    monkeypatch.setattr(t.engines["kokoro"], "available", lambda: True)
+    assert t.resolve("auto", "bf_emma") == ("kokoro", "bf_emma")  # was always the default voice
+    assert t.resolve("auto", "en_GB-alan-medium") == ("kokoro", settings.kokoro_voice)

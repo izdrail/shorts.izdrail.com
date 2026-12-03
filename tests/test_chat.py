@@ -1742,3 +1742,16 @@ def test_named_project_status_answers_without_a_job(env):
     st = say(env, pid, f"how's the {title.split()[0].lower()} video doing")
     assert len(be.calls) == n
     assert "ready" in st["messages"][-1]["text"]  # same project: falls back to the normal status answer
+
+
+def test_pick_varies_voice_across_scripts_and_is_stable_per_script():
+    class Many(T):
+        def voices(self, e):
+            if e == "kokoro":
+                return ["af_heart", "af_bella", "bf_emma", "bf_isabella", "bf_alice", "bf_lily", "bm_george", "bm_fable", "bm_daniel", "bm_lewis"]
+            return self.v
+    s = VoiceSelector(Many(kokoro=True))
+    texts = [f"The government announced a report number {i} about market prices and the economy, officials said." for i in range(12)]
+    voices = {s.pick(t).voice for t in texts}
+    assert len(voices) > 1 and all(v.startswith("bm_") for v in voices)  # varies, still male British for a news script
+    assert s.pick(texts[0]).voice == s.pick(texts[0]).voice  # same script, same voice (retries stay stable)

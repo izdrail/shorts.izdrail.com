@@ -3,6 +3,7 @@
 Audio is cached by (engine, voice, language, speed, text)."""
 from __future__ import annotations
 import hashlib
+import re
 import logging
 import subprocess
 import sys
@@ -207,7 +208,8 @@ class TTSService:
         if voice in self.clones.names() and self.engines["xtts"].available():
             return "xtts", voice
         if self.engines["kokoro"].available():
-            return "kokoro", self.s.kokoro_voice
+            # a chosen Kokoro voice (af_, bm_, ...) is honoured; only a non-Kokoro id (Piper name, blank) gets the default
+            return "kokoro", voice if re.fullmatch(r"[a-z]{2}_[a-z]+", voice or "") else self.s.kokoro_voice
         if self.engines["coqui"].available():
             return "coqui", self.s.coqui_speaker
         if self.engines["piper"].available():
