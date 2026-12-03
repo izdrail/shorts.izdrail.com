@@ -429,3 +429,13 @@ def test_auto_engine_keeps_the_chosen_kokoro_voice(settings, tmp_path, monkeypat
     monkeypatch.setattr(t.engines["kokoro"], "available", lambda: True)
     assert t.resolve("auto", "bf_emma") == ("kokoro", "bf_emma")  # was always the default voice
     assert t.resolve("auto", "en_GB-alan-medium") == ("kokoro", settings.kokoro_voice)
+
+
+def test_auto_engine_lists_kokoro_voices_when_available(settings, monkeypatch):
+    from app.services.voice.tts import TTSService
+    t = TTSService(settings)
+    monkeypatch.setattr(t.engines["kokoro"], "available", lambda: True)
+    vs = t.voices("auto")
+    assert "bf_emma" in vs or "bm_george" in vs and len(vs) > 3  # the default engine offers a real choice of voices
+    monkeypatch.setattr(t.engines["kokoro"], "available", lambda: False)
+    assert settings.coqui_speaker in t.voices("auto")

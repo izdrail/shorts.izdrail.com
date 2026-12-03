@@ -278,7 +278,10 @@ class TTSService:
         if engine == "coqui":
             return [self.s.coqui_speaker, "Ana Florence", "Daisy Studios", "Andrew Chipper", "Craig Gutsy"]
         if engine == "auto":
-            return self.clones.names() + [self.s.coqui_speaker]
+            # "auto" renders with Kokoro when it is installed, so its voices must be pickable here; listing only the clones
+            # and one Coqui speaker left the default engine with a single stock voice, i.e. always the same sound.
+            neural = self.voices("kokoro") if self.engines["kokoro"].available() else [self.s.coqui_speaker]
+            return [*self.clones.names(), *dict.fromkeys(neural)]
         if engine == "videos_repo":
             return REPO_ENGINES
         return ["default"]
