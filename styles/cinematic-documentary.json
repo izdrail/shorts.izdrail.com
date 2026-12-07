@@ -1,0 +1,160 @@
+{
+  "name": "cinematic-documentary",
+  "version": 1,
+  "source": {
+    "file": "reference.mp4 supplied by user",
+    "note": "Grammar only. No footage, music, logo, branding, watermark or promo card is reused."
+  },
+  "technical": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "duration_s": 35.63,
+    "aspect": "9:16"
+  },
+  "canvas": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "safe_margin_px": 60
+  },
+  "palette": {
+    "bg_top": "#0c1016",
+    "bg_bottom": "#020304",
+    "panel": "#0c1016",
+    "cream": "#f1ece2",
+    "gold": "#c8a96a",
+    "gold_dim": "#7c6836",
+    "frame_line": "#c8a96a"
+  },
+  "typography": {
+    "display": {
+      "family": "Cormorant Garamond",
+      "weight": 600,
+      "title_px": 150,
+      "line_height": 1.25,
+      "color": "cream"
+    },
+    "headline": {
+      "family": "Cormorant Garamond",
+      "weight": 600,
+      "px": 68,
+      "line_height": 1.25,
+      "max_lines": 3,
+      "color": "cream"
+    },
+    "kicker": {
+      "family": "Inter",
+      "weight": 700,
+      "px": 24,
+      "letter_spacing_em": 0.34,
+      "transform": "uppercase",
+      "color": "gold"
+    },
+    "credit": {
+      "family": "Inter",
+      "weight": 600,
+      "px": 20,
+      "letter_spacing_em": 0.1,
+      "transform": "uppercase",
+      "color": "cream_dim"
+    },
+    "subtitle": {
+      "family": "Inter",
+      "weight": 400,
+      "px": 44,
+      "color": "cream"
+    },
+    "outline_shadow": "see look"
+  },
+  "layouts": {
+    "title": {
+      "frame_inset_px": 90,
+      "double_gold_frame": false,
+      "star_y": 0.2,
+      "over_title_y": 0.3,
+      "title_y": 0.38,
+      "subtitle_y": 0.62,
+      "date_y": 0.72
+    },
+    "photo_headline": {
+      "photo_height_frac": 1.0,
+      "photo_fade_frac": 0.4,
+      "header_y_px": 0,
+      "credit_y_px": 1700,
+      "rule_y_px": 1385,
+      "kicker_y_px": 1340,
+      "headline_y_px": 1420,
+      "left_margin_px": 90
+    },
+    "outro": {
+      "over_title_y": 0.265,
+      "title_y": 0.33,
+      "pill_y": 0.62,
+      "pill_w": 300,
+      "pill_h": 64,
+      "sub_y": 0.7
+    }
+  },
+  "motion": {
+    "scene_transition": {
+      "type": "fade",
+      "duration_s": 0.8,
+      "edge_px": 5,
+      "ease": "power2.inOut"
+    },
+    "photo_drift": {
+      "scale_from": 1.0,
+      "scale_to": 1.08,
+      "ease": "none",
+      "note": "slow push for the full shot"
+    },
+    "entrance": {
+      "type": "fade_up",
+      "distance_px": 22,
+      "duration_s": 0.5,
+      "ease": "power3.out",
+      "stagger_s": 0.18
+    },
+    "title_words": {
+      "type": "fade_up_word",
+      "duration_s": 0.7,
+      "stagger_s": 0.5
+    }
+  },
+  "pacing": {
+    "target_shot_s": [
+      3.1,
+      7.2
+    ],
+    "target_median_s": 5.33,
+    "hook_title_card_s": 7.2,
+    "outro_s": 5.9,
+    "elements_per_shot": [
+      4,
+      6
+    ],
+    "tolerance": 0.25
+  },
+  "audio": {
+    "music_lufs": -30,
+    "voice_lufs": -18,
+    "duck_db": -12,
+    "music_fade_s": 1.5,
+    "sfx": "gold-line whoosh optional at each transition"
+  },
+  "captions": {
+    "enabled_by_default": false,
+    "note": "Cinematic Documentary: caption look defined by the cinema family."
+  },
+  "look": {
+    "display_font": "Cormorant Garamond",
+    "body_font": "Inter",
+    "display_weight": 600,
+    "case": "none",
+    "tracking": 0.0,
+    "bar_px": 150,
+    "grain": 0.14,
+    "caption_px": 64
+  }
+}

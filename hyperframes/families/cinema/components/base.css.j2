@@ -1,0 +1,11 @@
+{% set k = S.look %}
+#root { position:absolute; inset:0; overflow:hidden; font-family:'{{ k.body_font }}',sans-serif; color:{{ p.cream }}; }
+#root .scene { position:absolute; inset:0; background:radial-gradient(ellipse at 50% 40%,{{ p.bg_top }} 0%,{{ p.bg_bottom }} 100%); }
+#root .edge { position:absolute; left:0; top:0; width:{{ m.scene_transition.edge_px }}px; height:{{ c.height }}px; background:{{ p.gold }}; }
+#root .disp { font-family:'{{ k.display_font }}',serif; font-weight:{{ k.display_weight }}; text-transform:{{ k.case }}; letter-spacing:{{ k.tracking }}em; line-height:{{ t.headline.line_height }}; }
+#root .tag { font-family:'{{ k.body_font }}',sans-serif; font-weight:500; font-size:{{ t.kicker.px }}px; letter-spacing:{{ t.kicker.letter_spacing_em }}em; text-transform:uppercase; color:{{ p.gold }}; white-space:nowrap; }
+#root em { font-style:italic; color:{{ p.gold }}; }
+#root .bar { position:absolute; left:0; width:{{ c.width }}px; height:{{ k.bar_px }}px; background:#000; z-index:5; }
+#root .bar.top { top:0; } #root .bar.bot { bottom:0; }
+#root .vig { position:absolute; inset:0; background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,0) 45%,rgba(0,0,0,.65) 100%); z-index:4; }
+#root .grain { position:absolute; inset:0; opacity:{{ k.grain }}; z-index:6; mix-blend-mode:overlay; background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='240' height='240' filter='url(%23n)'/></svg>"); }

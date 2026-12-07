@@ -1,0 +1,167 @@
+{
+  "name": "ai-futuristic",
+  "version": 1,
+  "source": {
+    "file": "reference.mp4 supplied by user",
+    "note": "Grammar only. No footage, music, logo, branding, watermark or promo card is reused."
+  },
+  "technical": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "duration_s": 35.63,
+    "aspect": "9:16"
+  },
+  "canvas": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "safe_margin_px": 60
+  },
+  "palette": {
+    "bg_top": "#060b24",
+    "bg_bottom": "#02040f",
+    "panel": "#0a1236",
+    "cream": "#e8f4ff",
+    "gold": "#4cc9ff",
+    "gold_dim": "#1c5f80",
+    "frame_line": "#4cc9ff"
+  },
+  "typography": {
+    "display": {
+      "family": "Orbitron",
+      "weight": 700,
+      "title_px": 170,
+      "line_height": 1.12,
+      "color": "cream"
+    },
+    "headline": {
+      "family": "Orbitron",
+      "weight": 700,
+      "px": 76,
+      "line_height": 1.12,
+      "max_lines": 3,
+      "color": "cream"
+    },
+    "kicker": {
+      "family": "Space Mono",
+      "weight": 700,
+      "px": 26,
+      "letter_spacing_em": 0.22,
+      "transform": "uppercase",
+      "color": "gold"
+    },
+    "credit": {
+      "family": "Space Mono",
+      "weight": 600,
+      "px": 22,
+      "letter_spacing_em": 0.1,
+      "transform": "uppercase",
+      "color": "cream_dim"
+    },
+    "subtitle": {
+      "family": "Space Mono",
+      "weight": 400,
+      "px": 42,
+      "color": "cream"
+    },
+    "outline_shadow": "see look"
+  },
+  "layouts": {
+    "title": {
+      "frame_inset_px": 80,
+      "double_gold_frame": false,
+      "star_y": 0.2,
+      "over_title_y": 0.2,
+      "title_y": 0.3,
+      "subtitle_y": 0.66,
+      "date_y": 0.76
+    },
+    "photo_headline": {
+      "photo_height_frac": 0.6,
+      "photo_fade_frac": 0.1,
+      "header_y_px": 110,
+      "credit_y_px": 1120,
+      "rule_y_px": 0,
+      "kicker_y_px": 1215,
+      "headline_y_px": 1295,
+      "left_margin_px": 80
+    },
+    "outro": {
+      "over_title_y": 0.265,
+      "title_y": 0.33,
+      "pill_y": 0.62,
+      "pill_w": 300,
+      "pill_h": 64,
+      "sub_y": 0.7
+    }
+  },
+  "motion": {
+    "scene_transition": {
+      "type": "glitch_cut",
+      "duration_s": 0.25,
+      "edge_px": 5,
+      "ease": "power2.inOut"
+    },
+    "photo_drift": {
+      "scale_from": 1.0,
+      "scale_to": 1.08,
+      "ease": "none",
+      "note": "slow push for the full shot"
+    },
+    "entrance": {
+      "type": "fade_up",
+      "distance_px": 22,
+      "duration_s": 0.5,
+      "ease": "power3.out",
+      "stagger_s": 0.18
+    },
+    "title_words": {
+      "type": "fade_up_word",
+      "duration_s": 0.7,
+      "stagger_s": 0.5
+    }
+  },
+  "pacing": {
+    "target_shot_s": [
+      3.1,
+      7.2
+    ],
+    "target_median_s": 5.33,
+    "hook_title_card_s": 7.2,
+    "outro_s": 5.9,
+    "elements_per_shot": [
+      4,
+      6
+    ],
+    "tolerance": 0.25
+  },
+  "audio": {
+    "music_lufs": -30,
+    "voice_lufs": -18,
+    "duck_db": -12,
+    "music_fade_s": 1.5,
+    "sfx": "gold-line whoosh optional at each transition"
+  },
+  "captions": {
+    "enabled_by_default": false,
+    "note": "AI Futuristic: caption look defined by the neon family."
+  },
+  "look": {
+    "display_font": "Orbitron",
+    "body_font": "Space Mono",
+    "display_weight": 700,
+    "case": "uppercase",
+    "tracking": 0.02,
+    "fx": [
+      "glow",
+      "brackets"
+    ],
+    "accent2": "#b388ff",
+    "scan": 0.1,
+    "grain": 0.0,
+    "tint": 0,
+    "prefix": "AI //",
+    "caption_px": 62
+  }
+}

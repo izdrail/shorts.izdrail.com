@@ -24,6 +24,7 @@ class StyleEntry(BaseModel):
     defaults: dict = {}
     options: list[str] = []        # customisation knobs the style supports
     capabilities: dict = {}        # e.g. caption modes and layouts the style implements
+    family: str = ""               # layout family (hyperframes/families/<family>) the style renders with; "" = shared templates
     tones: list[str] = []          # tone tags (see style_reco.TONES) this style suits; steers the recommendations
 
 
@@ -83,6 +84,22 @@ def validate_registry(root: Path | None = None) -> list[str]:
 def overrides_dir(style_id: str, hf_root: Path) -> Path:
     """Where a style's HyperFrames template overrides live (may not exist)."""
     return Path(hf_root) / "styles" / style_id
+
+
+def family_dir(family: str, hf_root: Path) -> Path:
+    """Templates and components shared by every style of one layout family."""
+    return Path(hf_root) / "families" / family
+
+
+def family_of(style_id: str, hf_root: Path | None = None) -> str:
+    """The layout family a registered style renders with ('' for the shared templates or an unknown id)."""
+    try:
+        for e in load_registry(None):
+            if e.id == style_id:
+                return e.family
+    except Exception:  # noqa: BLE001 - a broken registry must never stop a render
+        pass
+    return ""
 
 
 def canonical_sample(style_name: str = ""):

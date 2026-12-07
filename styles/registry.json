@@ -8,10 +8,838 @@
       "category": "cinematic",
       "thumbnail": "styles/previews/reference-style.jpg",
       "sample_video": "styles/previews/reference-style.mp4",
-      "tones": ["news", "story", "dramatic"],
+      "tones": [
+        "news",
+        "story",
+        "dramatic"
+      ],
       "defaults": {},
-      "options": ["theme_preset", "palette", "transition"],
-      "capabilities": {"caption_modes": ["cards", "none"], "layouts": ["title", "photo_headline", "stat", "outro"]}
+      "options": [
+        "theme_preset",
+        "palette",
+        "transition"
+      ],
+      "capabilities": {
+        "caption_modes": [
+          "cards",
+          "none"
+        ],
+        "layouts": [
+          "title",
+          "photo_headline",
+          "stat",
+          "outro"
+        ]
+      }
+    },
+    {
+      "id": "viral-captions",
+      "name": "Viral Captions",
+      "description": "Huge animated word-by-word captions with a yellow highlight box, sticker kickers and a progress bar.",
+      "category": "social",
+      "family": "poster",
+      "thumbnail": "styles/previews/viral-captions.jpg",
+      "sample_video": "styles/previews/viral-captions.mp4",
+      "tones": [
+        "hype",
+        "playful"
+      ],
+      "defaults": {
+        "transition": "zoom_in"
+      },
+      "options": [
+        "palette",
+        "transition"
+      ],
+      "capabilities": {
+        "caption_modes": [
+          "word_highlight",
+          "none"
+        ],
+        "layouts": [
+          "title",
+          "photo_headline",
+          "stat",
+          "outro"
+        ]
+      }
+    },
+    {
+      "id": "tiktok-dynamic",
+      "name": "TikTok Dynamic",
+      "description": "Fast slam-in typography on a cyan and pink split, energetic slide cuts.",
+      "category": "social",
+      "family": "poster",
+      "thumbnail": "styles/previews/tiktok-dynamic.jpg",
+      "sample_video": "styles/previews/tiktok-dynamic.mp4",
+      "tones": [
+        "hype",
+        "playful"
+      ],
+      "defaults": {
+        "transition": "slide_left"
+      },
+      "options": [
+        "palette",
+        "transition"
+      ],
+      "capabilities": {
+        "caption_modes": [
+          "word_highlight",
+          "none"
+        ],
+        "layouts": [
+          "title",
+          "photo_headline",
+          "stat",
+          "outro"
+        ]
+      }
+    },
+    {
+      "id": "youtube-shorts",
+      "name": "YouTube Shorts",
+      "description": "Bold titles, red stickers and a live progress bar with punchy captions.",
+      "category": "social",
+      "family": "poster",
+      "thumbnail": "styles/previews/youtube-shorts.jpg",
+      "sample_video": "styles/previews/youtube-shorts.mp4",
+      "tones": [
+        "hype",
+        "news"
+      ],
+      "defaults": {
+        "transition": "wipe_up"
+      },
+      "options": [
+        "palette",
+        "transition"
+      ],
+      "capabilities": {
+        "caption_modes": [
+          "word_highlight",
+          "none"
+        ],
+        "layouts": [
+          "title",
+          "photo_headline",
+          "stat",
+          "outro"
+        ]
+      }
+    },
+    {
+      "id": "kinetic-typography",
+      "name": "Kinetic Typography",
+      "description": "Condensed oversized words that swing in from alternating sides on a neon green ground.",
+      "category": "typography",
+      "family": "poster",
+      "thumbnail": "styles/previews/kinetic-typography.jpg",
+      "sample_video": "styles/previews/kinetic-typography.mp4",
+      "tones": [
+        "playful",
+        "hype"
+      ],
+      "defaults": {
+        "transition": "zoom_in"
+      },
+      "options": [
+        "palette",
+        "transition"
+      ],
+      "capabilities": {
+        "caption_modes": [
+          "word_highlight",
+          "none"
+        ],
+        "layouts": [
+          "title",
+          "photo_headline",
+          "stat",
+          "outro"
+        ]
+      }
+    },
+    {
+      "id": "bold-typography",
+      "name": "Bold Typography",
+      "description": "Oversized heavy type with an orange highlight and strong hierarchy.",
+      "category": "typography",
+      "family": "poster",
+      "thumbnail": "styles/previews/bold-typography.jpg",
+      "sample_video": "styles/previews/bold-typography.mp4",
+      "tones": [
+        "dramatic",
+        "hype"
+      ],
+      "defaults": {
+        "transition": "wipe_up"
+      },
+      "options": [
+        "palette",
+        "transition"
+      ],
+      "capabilities": {
+        "caption_modes": [
+          "word_highlight",
+          "none"
+        ],
+        "layouts": [
+          "title",
+          "photo_headline",
+          "stat",
+          "outro"
+        ]
+      }
+    },
+    {
+      "id": "cinematic-documentary",
+      "name": "Cinematic Documentary",
+      "description": "Letterboxed frames, film grain, slow blur-in serif titles and warm gold.",
+      "category": "cinematic",
+      "family": "cinema",
+      "thumbnail": "styles/previews/cinematic-documentary.jpg",
+      "sample_video": "styles/previews/cinematic-documentary.mp4",
+      "tones": [
+        "story",
+        "dramatic",
+        "calm"
+      ],
+      "defaults": {
+        "transition": "fade"
+      },
+      "options": [
+        "palette",
+        "transition"
+      ],
+      "capabilities": {
+        "caption_modes": [
+          "word_highlight",
+          "none"
+        ],
+        "layouts": [
+          "title",
+          "photo_headline",
+          "stat",
+          "outro"
+        ]
+      }
+    },
+    {
+      "id": "netflix-documentary",
+      "name": "Netflix Documentary",
+      "description": "Premium condensed titles in streaming red with dramatic fades on near-black.",
+      "category": "cinematic",
+      "family": "cinema",
+      "thumbnail": "styles/previews/netflix-documentary.jpg",
+      "sample_video": "styles/previews/netflix-documentary.mp4",
+      "tones": [
+        "dramatic",
+        "news"
+      ],
+      "defaults": {
+        "transition": "fade"
+      },
+      "options": [
+        "palette",
+        "transition"
+      ],
+      "capabilities": {
+        "caption_modes": [
+          "word_highlight",
+          "none"
+        ],
+        "layouts": [
+          "title",
+          "photo_headline",
+          "stat",
+          "outro"
+        ]
+      }
+    },
+    {
+      "id": "storytelling",
+      "name": "Storytelling",
+      "description": "Narrative serif text with slow progressive reveals on a warm paper-dark ground.",
+      "category": "cinematic",
+      "family": "cinema",
+      "thumbnail": "styles/previews/storytelling.jpg",
+      "sample_video": "styles/previews/storytelling.mp4",
+      "tones": [
+        "story",
+        "calm"
+      ],
+      "defaults": {
+        "transition": "fade"
+      },
+      "options": [
+        "palette",
+        "transition"
+      ],
+      "capabilities": {
+        "caption_modes": [
+          "word_highlight",
+          "none"
+        ],
+        "layouts": [
+          "title",
+          "photo_headline",
+          "stat",
+          "outro"
+        ]
+      }
+    },
+    {
+      "id": "minimal-cinematic",
+      "name": "Minimal Cinematic",
+      "description": "Wide-tracked light type, thin rules and very subtle motion on neutral black.",
+      "category": "cinematic",
+      "family": "cinema",
+      "thumbnail": "styles/previews/minimal-cinematic.jpg",
+      "sample_video": "styles/previews/minimal-cinematic.mp4",
+      "tones": [
+        "calm",
+        "story"
+      ],
+      "defaults": {
+        "transition": "fade"
+      },
+      "options": [
+        "palette",
+        "transition"
+      ],
+      "capabilities": {
+        "caption_modes": [
+          "word_highlight",
+          "none"
+        ],
+        "layouts": [
+          "title",
+          "photo_headline",
+          "stat",
+          "outro"
+        ]
+      }
+    },
+    {
+      "id": "luxury-premium",
+      "name": "Luxury Premium",
+      "description": "Engraved capitals in gold on black with slow elegant reveals.",
+      "category": "creative",
+      "family": "cinema",
+      "thumbnail": "styles/previews/luxury-premium.jpg",
+      "sample_video": "styles/previews/luxury-premium.mp4",
+      "tones": [
+        "story",
+        "dramatic",
+        "calm"
+      ],
+      "defaults": {
+        "transition": "fade"
+      },
+      "options": [
+        "palette",
+        "transition"
+      ],
+      "capabilities": {
+        "caption_modes": [
+          "word_highlight",
+          "none"
+        ],
+        "layouts": [
+          "title",
+          "photo_headline",
+          "stat",
+          "outro"
+        ]
+      }
+    },
+    {
+      "id": "breaking-news",
+      "name": "Breaking News",
+      "description": "Newsroom lower thirds, a red BREAKING label and a scrolling ticker.",
+      "category": "cinematic",
+      "family": "news",
+      "thumbnail": "styles/previews/breaking-news.jpg",
+      "sample_video": "styles/previews/breaking-news.mp4",
+      "tones": [
+        "news",
+        "dramatic"
+      ],
+      "defaults": {
+        "transition": "wipe_up"
+      },
+      "options": [
+        "palette",
+        "transition"
+      ],
+      "capabilities": {
+        "caption_modes": [
+          "word_highlight",
+          "none"
+        ],
+        "layouts": [
+          "title",
+          "photo_headline",
+          "stat",
+          "outro"
+        ]
+      }
+    },
+    {
+      "id": "tech-news",
+      "name": "Tech News",
+      "description": "Cool cyan lower thirds with a data ticker and crisp grotesque type.",
+      "category": "tech",
+      "family": "news",
+      "thumbnail": "styles/previews/tech-news.jpg",
+      "sample_video": "styles/previews/tech-news.mp4",
+      "tones": [
+        "techy",
+        "news"
+      ],
+      "defaults": {
+        "transition": "slide_left"
+      },
+      "options": [
+        "palette",
+        "transition"
+      ],
+      "capabilities": {
+        "caption_modes": [
+          "word_highlight",
+          "none"
+        ],
+        "layouts": [
+          "title",
+          "photo_headline",
+          "stat",
+          "outro"
+        ]
+      }
+    },
+    {
+      "id": "modern-corporate",
+      "name": "Modern Corporate",
+      "description": "Clean blue business briefing with a calm panel and no ticker.",
+      "category": "creative",
+      "family": "news",
+      "thumbnail": "styles/previews/modern-corporate.jpg",
+      "sample_video": "styles/previews/modern-corporate.mp4",
+      "tones": [
+        "calm",
+        "news"
+      ],
+      "defaults": {
+        "transition": "fade"
+      },
+      "options": [
+        "palette",
+        "transition"
+      ],
+      "capabilities": {
+        "caption_modes": [
+          "word_highlight",
+          "none"
+        ],
+        "layouts": [
+          "title",
+          "photo_headline",
+          "stat",
+          "outro"
+        ]
+      }
+    },
+    {
+      "id": "data-visualisation",
+      "name": "Data Visualisation",
+      "description": "Stat-first layout with an animated progress bar, green on deep teal.",
+      "category": "tech",
+      "family": "news",
+      "thumbnail": "styles/previews/data-visualisation.jpg",
+      "sample_video": "styles/previews/data-visualisation.mp4",
+      "tones": [
+        "techy",
+        "calm",
+        "news"
+      ],
+      "defaults": {
+        "transition": "wipe_down"
+      },
+      "options": [
+        "palette",
+        "transition"
+      ],
+      "capabilities": {
+        "caption_modes": [
+          "word_highlight",
+          "none"
+        ],
+        "layouts": [
+          "title",
+          "photo_headline",
+          "stat",
+          "outro"
+        ]
+      }
+    },
+    {
+      "id": "animated-infographics",
+      "name": "Animated Infographics",
+      "description": "Playful facts with bold amber panels, bar stats and bouncy movement.",
+      "category": "creative",
+      "family": "news",
+      "thumbnail": "styles/previews/animated-infographics.jpg",
+      "sample_video": "styles/previews/animated-infographics.mp4",
+      "tones": [
+        "playful",
+        "calm"
+      ],
+      "defaults": {
+        "transition": "circle"
+      },
+      "options": [
+        "palette",
+        "transition"
+      ],
+      "capabilities": {
+        "caption_modes": [
+          "word_highlight",
+          "none"
+        ],
+        "layouts": [
+          "title",
+          "photo_headline",
+          "stat",
+          "outro"
+        ]
+      }
+    },
+    {
+      "id": "ai-futuristic",
+      "name": "AI Futuristic",
+      "description": "Glowing HUD brackets, grid floor and Orbitron lettering in electric blue.",
+      "category": "tech",
+      "family": "neon",
+      "thumbnail": "styles/previews/ai-futuristic.jpg",
+      "sample_video": "styles/previews/ai-futuristic.mp4",
+      "tones": [
+        "techy",
+        "hype"
+      ],
+      "defaults": {
+        "transition": "circle"
+      },
+      "options": [
+        "palette",
+        "transition"
+      ],
+      "capabilities": {
+        "caption_modes": [
+          "word_highlight",
+          "none"
+        ],
+        "layouts": [
+          "title",
+          "photo_headline",
+          "stat",
+          "outro"
+        ]
+      }
+    },
+    {
+      "id": "cyberpunk",
+      "name": "Cyberpunk",
+      "description": "Magenta and cyan neon with glitch jitter on every headline.",
+      "category": "tech",
+      "family": "neon",
+      "thumbnail": "styles/previews/cyberpunk.jpg",
+      "sample_video": "styles/previews/cyberpunk.mp4",
+      "tones": [
+        "techy",
+        "dramatic",
+        "hype"
+      ],
+      "defaults": {
+        "transition": "wipe_down"
+      },
+      "options": [
+        "palette",
+        "transition"
+      ],
+      "capabilities": {
+        "caption_modes": [
+          "word_highlight",
+          "none"
+        ],
+        "layouts": [
+          "title",
+          "photo_headline",
+          "stat",
+          "outro"
+        ]
+      }
+    },
+    {
+      "id": "glitch-effects",
+      "name": "Glitch Effects",
+      "description": "Hard digital distortion, green on black, no glow, pure jitter.",
+      "category": "creative",
+      "family": "neon",
+      "thumbnail": "styles/previews/glitch-effects.jpg",
+      "sample_video": "styles/previews/glitch-effects.mp4",
+      "tones": [
+        "hype",
+        "dramatic",
+        "playful"
+      ],
+      "defaults": {
+        "transition": "slide_right"
+      },
+      "options": [
+        "palette",
+        "transition"
+      ],
+      "capabilities": {
+        "caption_modes": [
+          "word_highlight",
+          "none"
+        ],
+        "layouts": [
+          "title",
+          "photo_headline",
+          "stat",
+          "outro"
+        ]
+      }
+    },
+    {
+      "id": "retro-vhs",
+      "name": "Retro VHS",
+      "description": "Tape grain, scanlines, chromatic fringing and a REC label in synthwave pink.",
+      "category": "creative",
+      "family": "neon",
+      "thumbnail": "styles/previews/retro-vhs.jpg",
+      "sample_video": "styles/previews/retro-vhs.mp4",
+      "tones": [
+        "playful",
+        "story"
+      ],
+      "defaults": {
+        "transition": "slide_left"
+      },
+      "options": [
+        "palette",
+        "transition"
+      ],
+      "capabilities": {
+        "caption_modes": [
+          "word_highlight",
+          "none"
+        ],
+        "layouts": [
+          "title",
+          "photo_headline",
+          "stat",
+          "outro"
+        ]
+      }
+    },
+    {
+      "id": "terminal-developer",
+      "name": "Terminal / Developer",
+      "description": "A command-line window that types each headline out on a dark code panel.",
+      "category": "tech",
+      "family": "terminal",
+      "thumbnail": "styles/previews/terminal-developer.jpg",
+      "sample_video": "styles/previews/terminal-developer.mp4",
+      "tones": [
+        "techy",
+        "calm"
+      ],
+      "defaults": {
+        "transition": "none"
+      },
+      "options": [
+        "palette",
+        "transition"
+      ],
+      "capabilities": {
+        "caption_modes": [
+          "word_highlight",
+          "none"
+        ],
+        "layouts": [
+          "title",
+          "photo_headline",
+          "stat",
+          "outro"
+        ]
+      }
+    },
+    {
+      "id": "typewriter",
+      "name": "Typewriter",
+      "description": "Letter-by-letter typed text on an old paper terminal, warm cream on charcoal.",
+      "category": "typography",
+      "family": "terminal",
+      "thumbnail": "styles/previews/typewriter.jpg",
+      "sample_video": "styles/previews/typewriter.mp4",
+      "tones": [
+        "story",
+        "calm",
+        "dramatic"
+      ],
+      "defaults": {
+        "transition": "none"
+      },
+      "options": [
+        "palette",
+        "transition"
+      ],
+      "capabilities": {
+        "caption_modes": [
+          "word_highlight",
+          "none"
+        ],
+        "layouts": [
+          "title",
+          "photo_headline",
+          "stat",
+          "outro"
+        ]
+      }
+    },
+    {
+      "id": "editorial-magazine",
+      "name": "Editorial Magazine",
+      "description": "Light magazine spreads: framed photo, hairline rules, big serif and folio numbers.",
+      "category": "typography",
+      "family": "editorial",
+      "thumbnail": "styles/previews/editorial-magazine.jpg",
+      "sample_video": "styles/previews/editorial-magazine.mp4",
+      "tones": [
+        "story",
+        "news",
+        "calm"
+      ],
+      "defaults": {
+        "transition": "wipe_down"
+      },
+      "options": [
+        "palette",
+        "transition"
+      ],
+      "capabilities": {
+        "caption_modes": [
+          "word_highlight",
+          "none"
+        ],
+        "layouts": [
+          "title",
+          "photo_headline",
+          "stat",
+          "outro"
+        ]
+      }
+    },
+    {
+      "id": "minimalist-typography",
+      "name": "Minimalist Typography",
+      "description": "Airy white layouts, light grotesque type and one orange accent.",
+      "category": "typography",
+      "family": "editorial",
+      "thumbnail": "styles/previews/minimalist-typography.jpg",
+      "sample_video": "styles/previews/minimalist-typography.mp4",
+      "tones": [
+        "calm",
+        "techy"
+      ],
+      "defaults": {
+        "transition": "fade"
+      },
+      "options": [
+        "palette",
+        "transition"
+      ],
+      "capabilities": {
+        "caption_modes": [
+          "word_highlight",
+          "none"
+        ],
+        "layouts": [
+          "title",
+          "photo_headline",
+          "stat",
+          "outro"
+        ]
+      }
+    },
+    {
+      "id": "instagram-reels",
+      "name": "Instagram Reels",
+      "description": "Warm purple to pink gradient, rounded photo cards and friendly type.",
+      "category": "social",
+      "family": "editorial",
+      "thumbnail": "styles/previews/instagram-reels.jpg",
+      "sample_video": "styles/previews/instagram-reels.mp4",
+      "tones": [
+        "playful",
+        "hype",
+        "calm"
+      ],
+      "defaults": {
+        "transition": "circle"
+      },
+      "options": [
+        "palette",
+        "transition"
+      ],
+      "capabilities": {
+        "caption_modes": [
+          "word_highlight",
+          "none"
+        ],
+        "layouts": [
+          "title",
+          "photo_headline",
+          "stat",
+          "outro"
+        ]
+      }
+    },
+    {
+      "id": "podcast-highlights",
+      "name": "Podcast Highlights",
+      "description": "Speaker-style cards with a live waveform and warm amber highlight.",
+      "category": "social",
+      "family": "editorial",
+      "thumbnail": "styles/previews/podcast-highlights.jpg",
+      "sample_video": "styles/previews/podcast-highlights.mp4",
+      "tones": [
+        "calm",
+        "story",
+        "news"
+      ],
+      "defaults": {
+        "transition": "slide_right"
+      },
+      "options": [
+        "palette",
+        "transition"
+      ],
+      "capabilities": {
+        "caption_modes": [
+          "word_highlight",
+          "none"
+        ],
+        "layouts": [
+          "title",
+          "photo_headline",
+          "stat",
+          "outro"
+        ]
+      }
     }
   ]
 }

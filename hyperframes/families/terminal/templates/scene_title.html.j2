@@ -1,0 +1,39 @@
+<template>
+  <style>
+{% include "base.css.j2" %}
+{% set k = S.look %}
+    #root .win { top:{{ over_y - 20 }}px; height:{{ lines|length * line_h + (sub_y - title_y) + 340 }}px; }
+    #root .body { position:absolute; left:46px; right:46px; top:110px; }
+    #root .big { font-size:{{ font_px }}px; line-height:{{ t.display.line_height }}; color:{{ p.cream }}; }
+    #root .sub { margin-top:40px; font-size:{{ t.subtitle.px }}px; color:{{ k.accent2 }}; }
+    #root .date { position:absolute; left:{{ inset }}px; top:{{ date_y + 220 }}px; font-size:24px; opacity:.6; }
+  </style>
+  <div id="root" data-composition-id="{{ sid }}" data-width="{{ c.width }}" data-height="{{ c.height }}">
+    <div id="{{ sid }}-scene" class="scene">
+      <div id="{{ sid }}-win" class="win"><div class="chrome"><i style="left:26px;background:#ff5f56"></i><i style="left:58px;background:#ffbd2e"></i><i style="left:90px;background:#27c93f"></i><span>{{ series }} &mdash; ~/shorts</span></div>
+        <div class="body mono">
+          <div class="dim" style="font-size:26px;margin-bottom:26px"><span class="prompt">{{ k.prefix }}</span> <span id="{{ sid }}-cmd">{% for ch in 'run --title' %}<span class="ch">{{ ch }}</span>{% endfor %}</span></div>
+          {% for ln in lines %}
+          <div class="big" id="{{ sid }}-ln{{ loop.index }}">{% for ch in ln %}<span class="ch">{{ ch }}</span>{% endfor %}{% if loop.last %}<span id="{{ sid }}-caret" class="caret"></span>{% endif %}</div>
+          {% endfor %}
+          <div class="sub" id="{{ sid }}-sub">{% for ch in ('// ' ~ subtitle) %}<span class="ch">{{ ch }}</span>{% endfor %}</div>
+        </div>
+      </div>
+      <div id="{{ sid }}-date" class="date mono">{{ date_text }} &middot; exit 0</div>
+      <div class="scan"></div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+{% include "type.js.j2" %}
+    tl.fromTo("#{{ sid }}-win", { opacity: 0, scale: 0.96 }, { opacity: 1, scale: 1, duration: 0.45, ease: "power3.out" }, 0);
+    typeIn("#{{ sid }}-cmd", 0.5, 24);
+{% for tm in times %}
+    typeIn("#{{ sid }}-ln{{ loop.index }}", {{ tm }}, 24);
+{% endfor %}
+    typeIn("#{{ sid }}-sub", {{ t2 + 0.8 }}, 40);
+    tl.to("#{{ sid }}-caret", { opacity: 0, duration: 0.3, yoyo: true, repeat: 20, ease: "steps(1)" }, 0.8);
+    tl.fromTo("#{{ sid }}-date", { opacity: 0 }, { opacity: 0.6, duration: 0.5 }, {{ t2 + 1.4 }});
+    window.__timelines["{{ sid }}"] = tl;
+  </script>
+</template>

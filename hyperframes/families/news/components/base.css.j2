@@ -1,0 +1,11 @@
+{% set k = S.look %}
+#root { position:absolute; inset:0; overflow:hidden; font-family:'{{ k.body_font }}',sans-serif; color:{{ p.cream }}; }
+#root .scene { position:absolute; inset:0; background:linear-gradient(180deg,{{ p.bg_top }} 0%,{{ p.bg_bottom }} 100%); }
+#root .edge { position:absolute; left:0; top:0; width:{{ m.scene_transition.edge_px }}px; height:{{ c.height }}px; background:{{ p.gold }}; }
+#root .disp { font-family:'{{ k.display_font }}',sans-serif; font-weight:{{ k.display_weight }}; text-transform:{{ k.case }}; letter-spacing:{{ k.tracking }}em; line-height:{{ t.headline.line_height }}; }
+#root .tag { font-family:'{{ k.body_font }}',sans-serif; font-weight:700; font-size:{{ t.kicker.px }}px; letter-spacing:{{ t.kicker.letter_spacing_em }}em; text-transform:uppercase; white-space:nowrap; }
+#root .label { display:inline-block; background:{{ p.gold }}; color:{{ k.on_accent }}; padding:8px 22px; }
+#root em { font-style:normal; color:{{ p.gold }}; }
+#root .ticker { position:absolute; left:0; bottom:0; width:{{ c.width }}px; height:84px; background:{{ k.accent2 }}; overflow:hidden; z-index:5; }
+#root .ticker .run { position:absolute; left:0; top:0; height:84px; line-height:84px; white-space:nowrap; font-family:'{{ k.body_font }}',sans-serif; font-weight:700; font-size:28px; letter-spacing:.08em; text-transform:uppercase; color:{{ k.on_accent2 }}; }
+#root .ticker .run b { color:{{ p.gold }}; margin:0 24px; }

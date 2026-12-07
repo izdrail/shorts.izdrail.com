@@ -1,0 +1,37 @@
+<template>
+  <style>
+{% include "base.css.j2" %}
+{% set k = S.look %}
+{% set fs = [t.display.title_px, ((c.width - 180) / ([line1|length, line2|length, 4]|max * 0.66))|int]|min %}
+    #root .lead { position:absolute; left:{{ inset + 20 }}px; top:{{ lead_y }}px; }
+    #root .big { position:absolute; left:{{ inset + 20 }}px; width:{{ c.width - 2 * inset - 40 }}px; font-size:{{ fs }}px; line-height:{{ t.display.line_height }}; }
+    #root .pill { position:absolute; left:{{ inset + 20 }}px; top:{{ pill_y + 40 }}px; padding:0 40px; height:{{ pill_h }}px; line-height:{{ pill_h - 4 }}px; border:2px solid {{ p.gold }}; border-radius:{{ k.radius }}px; color:{{ p.gold }}; font-size:24px; letter-spacing:.25em; }
+    #root .more { position:absolute; left:{{ inset + 20 }}px; top:{{ more_y + 50 }}px; font-size:36px; opacity:.8; }
+  </style>
+  <div id="root" data-composition-id="{{ sid }}" data-width="{{ c.width }}" data-height="{{ c.height }}">
+    <div id="{{ sid }}-scene" class="scene">
+      <div id="{{ sid }}-lead" class="lead tag">{{ lead }}</div>
+      <div id="{{ sid }}-r1" class="rule" style="left:{{ inset + 20 }}px;width:{{ c.width - 2 * inset - 40 }}px;top:{{ lead_y + 56 }}px"></div>
+      <div id="{{ sid }}-l1" class="big disp" style="top:{{ title_y }}px">{{ line1 }}</div>
+      <div id="{{ sid }}-l2" class="big disp" style="top:{{ title_y + line_h }}px;font-style:italic">{{ line2 }}</div>
+{% if pill %}
+      <div id="{{ sid }}-pill" class="pill tag">{{ pill }}</div>
+      <div id="{{ sid }}-more" class="more disp">{{ more }}</div>
+{% endif %}
+    </div>
+    <div id="{{ sid }}-edge" class="edge"></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+{% include "transition.js.j2" %}
+    tl.fromTo("#{{ sid }}-lead", { opacity: 0 }, { opacity: 1, duration: 0.6 }, {{ t0 + 0.2 }});
+    tl.fromTo("#{{ sid }}-r1", { scaleX: 0 }, { scaleX: 1, duration: 0.8, ease: "power3.inOut" }, {{ t0 + 0.3 }});
+    tl.fromTo("#{{ sid }}-l1", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.8, ease: "power3.out" }, {{ t0 + 0.6 }});
+    tl.fromTo("#{{ sid }}-l2", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.8, ease: "power3.out" }, {{ t0 + 1.0 }});
+{% if pill %}
+    tl.fromTo("#{{ sid }}-pill", { opacity: 0, x: -20 }, { opacity: 1, x: 0, duration: 0.5, ease: "power3.out" }, {{ t_pill }});
+    tl.fromTo("#{{ sid }}-more", { opacity: 0 }, { opacity: 0.8, duration: 0.6 }, {{ t_pill + 0.3 }});
+{% endif %}
+    window.__timelines["{{ sid }}"] = tl;
+  </script>
+</template>

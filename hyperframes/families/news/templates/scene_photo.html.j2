@@ -1,0 +1,57 @@
+<template>
+  <style>
+{% include "base.css.j2" %}
+{% set k = S.look %}
+    #root .photo { position:absolute; left:0; top:0; width:{{ c.width }}px; height:{{ photo_h }}px; overflow:hidden; }
+    #root .photo img { position:absolute; left:50%; top:50%; width:{{ img_w }}px; height:{{ img_h }}px; margin-left:-{{ img_w // 2 }}px; margin-top:-{{ img_h // 2 }}px; }
+    #root .live { position:absolute; left:{{ L.left_margin_px }}px; top:{{ L.header_y_px }}px; font-size:26px; }
+    #root .credit-line { position:absolute; right:{{ L.left_margin_px }}px; top:{{ photo_h - 54 }}px; font-size:{{ t.credit.px }}px; opacity:.85; background:rgba(0,0,0,.55); padding:4px 12px; letter-spacing:.08em; text-transform:uppercase; }
+    #root .panel { position:absolute; left:0; top:{{ L.rule_y_px }}px; width:{{ c.width }}px; height:{{ c.height - L.rule_y_px - 84 }}px; background:{{ p.panel }}; }
+    #root .panel-bar { position:absolute; left:0; top:{{ L.rule_y_px }}px; width:12px; height:{{ c.height - L.rule_y_px - 84 }}px; background:{{ p.gold }}; transform-origin:0 0; }
+    #root .kicker-line { position:absolute; left:{{ L.left_margin_px }}px; top:{{ L.kicker_y_px - 10 }}px; }
+    #root .headline-box { position:absolute; left:{{ L.left_margin_px }}px; top:{{ L.headline_y_px - 20 }}px; width:{{ c.width - 2 * L.left_margin_px }}px; font-size:{{ t.headline.px }}px; }
+{% if stat %}
+    #root .stat-num { position:absolute; left:{{ L.left_margin_px }}px; top:{{ L.kicker_y_px + 40 }}px; font-size:210px; line-height:1; color:{{ p.gold }}; white-space:nowrap; }
+    #root .stat-bar { position:absolute; left:{{ L.left_margin_px }}px; top:{{ L.kicker_y_px + 262 }}px; width:{{ c.width - 2 * L.left_margin_px }}px; height:14px; background:rgba(255,255,255,.14); }
+    #root .stat-fill { width:100%; height:14px; background:{{ p.gold }}; transform-origin:0 50%; }
+    #root .stat-label { position:absolute; left:{{ L.left_margin_px }}px; top:{{ L.kicker_y_px + 290 }}px; width:{{ c.width - 2 * L.left_margin_px }}px; font-size:{{ t.headline.px - 14 }}px; }
+{% endif %}
+  </style>
+  <div id="root" data-composition-id="{{ sid }}" data-width="{{ c.width }}" data-height="{{ c.height }}">
+    <div id="{{ sid }}-scene" class="scene">
+      <div class="photo"><img id="{{ sid }}-img" src="{{ img_src }}" alt="" /></div>
+      <div id="{{ sid }}-live" class="live tag"><span class="label">{{ k.live_label }}</span> <span style="background:rgba(0,0,0,.6);padding:8px 18px;display:inline-block">{{ series }}</span></div>
+      <div id="{{ sid }}-credit" class="credit-line">{{ credit }}</div>
+      <div id="{{ sid }}-panel" class="panel"></div>
+      <div id="{{ sid }}-pbar" class="panel-bar"></div>
+      <div id="{{ sid }}-kicker" class="tag kicker-line" style="color:{{ p.gold }}">{{ kicker }}</div>
+{% if stat %}
+      <div id="{{ sid }}-statnum" class="stat-num disp">{{ stat_value }}</div>
+      <div class="stat-bar"><div id="{{ sid }}-fill" class="stat-fill"></div></div>
+      <div id="{{ sid }}-statlabel" class="stat-label disp">{{ stat_label }}</div>
+{% else %}
+      <div id="{{ sid }}-headline" class="headline-box disp">{{ headline_html }}</div>
+{% endif %}
+      {% if k.ticker %}<div class="ticker"><div id="{{ sid }}-run" class="run">{% for i in range(6) %}<b>&#9632;</b>{{ series }}<b>&#9632;</b>{{ kicker }}{% endfor %}</div></div>{% endif %}
+    </div>
+    <div id="{{ sid }}-edge" class="edge"></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+{% include "transition.js.j2" %}
+    tl.fromTo("#{{ sid }}-img", { scale: {{ m.photo_drift.scale_from }} }, { scale: {{ m.photo_drift.scale_to }}, duration: {{ dur }}, ease: "none" }, 0);
+    tl.fromTo("#{{ sid }}-live", { opacity: 0, x: -60 }, { opacity: 1, x: 0, duration: 0.4, ease: "power3.out" }, {{ t0 + 0.1 }});
+    tl.fromTo("#{{ sid }}-panel", { y: 260 }, { y: 0, duration: 0.5, ease: "power3.out" }, {{ t0 + 0.15 }});
+    tl.fromTo("#{{ sid }}-pbar", { scaleY: 0 }, { scaleY: 1, duration: 0.5, ease: "power3.out" }, {{ t0 + 0.3 }});
+    tl.fromTo("#{{ sid }}-kicker", { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.4, ease: "power3.out" }, {{ t0 + 0.5 }});
+{% if stat %}
+    tl.fromTo("#{{ sid }}-statnum", { opacity: 0, x: -50 }, { opacity: 1, x: 0, duration: 0.5, ease: "power3.out" }, {{ t_text }});
+    tl.fromTo("#{{ sid }}-fill", { scaleX: 0 }, { scaleX: 0.72, duration: 1.1, ease: "power2.out" }, {{ t_text + 0.2 }});
+    tl.fromTo("#{{ sid }}-statlabel", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, {{ t_text + 0.4 }});
+{% else %}
+    tl.fromTo("#{{ sid }}-headline", { opacity: 0, x: -60 }, { opacity: 1, x: 0, duration: 0.5, ease: "power3.out" }, {{ t_text }});
+{% endif %}
+    tl.fromTo("#{{ sid }}-run", { x: 0 }, { x: -1400, duration: {{ dur }}, ease: "none" }, 0);
+    window.__timelines["{{ sid }}"] = tl;
+  </script>
+</template>

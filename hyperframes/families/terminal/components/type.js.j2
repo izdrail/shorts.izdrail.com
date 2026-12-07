@@ -1,0 +1,6 @@
+{# typewriter: reveal each character in order. usage: typeIn(prefix, startTime, charsPerSecond) #}
+const typeIn = (prefix, at, cps) => {
+  const els = document.querySelectorAll(prefix + " .ch");
+  els.forEach((el, i) => tl.set(el, { opacity: 1 }, at + i / cps));
+  return els.length / cps;
+};

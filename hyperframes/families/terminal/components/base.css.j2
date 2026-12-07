@@ -1,0 +1,15 @@
+{% set k = S.look %}
+#root { position:absolute; inset:0; overflow:hidden; font-family:'{{ k.body_font }}',monospace; color:{{ p.cream }}; }
+#root .scene { position:absolute; inset:0; background:{{ p.bg_bottom }}; }
+#root .edge { position:absolute; left:0; top:0; width:{{ m.scene_transition.edge_px }}px; height:{{ c.height }}px; background:{{ p.gold }}; }
+#root .win { position:absolute; left:50px; right:50px; border:2px solid {{ p.frame_line }}; border-radius:{{ k.radius }}px; background:{{ p.panel }}; overflow:hidden; }
+#root .win .chrome { height:64px; background:{{ p.bg_top }}; border-bottom:2px solid {{ p.frame_line }}; position:relative; }
+#root .win .chrome i { position:absolute; top:22px; width:20px; height:20px; border-radius:50%; }
+#root .win .chrome span { position:absolute; left:0; right:0; top:0; line-height:64px; text-align:center; font-size:22px; opacity:.7; letter-spacing:.06em; }
+#root .mono { font-family:'{{ k.display_font }}',monospace; font-weight:{{ k.display_weight }}; line-height:{{ t.headline.line_height }}; }
+#root .prompt { color:{{ p.gold }}; }
+#root .dim { color:{{ p.gold_dim }}; }
+#root em { font-style:normal; color:{{ k.accent2 }}; }
+#root .ch { opacity:0; }
+#root .caret { display:inline-block; width:.55em; height:1.05em; background:{{ p.gold }}; vertical-align:-0.15em; margin-left:2px; }
+#root .scan { position:absolute; inset:0; z-index:6; opacity:{{ k.scan }}; background:repeating-linear-gradient(180deg,rgba(0,0,0,.45) 0px,rgba(0,0,0,.45) 2px,transparent 2px,transparent 5px); }

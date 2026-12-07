@@ -1,0 +1,9 @@
+{% set k = S.look %}
+#root { position:absolute; inset:0; overflow:hidden; font-family:'{{ k.body_font }}',sans-serif; color:{{ p.cream }}; }
+#root .scene { position:absolute; inset:0; background:linear-gradient(165deg,{{ p.bg_top }} 0%,{{ p.bg_bottom }} 100%); }
+#root .edge { position:absolute; left:0; top:0; width:{{ m.scene_transition.edge_px }}px; height:{{ c.height }}px; background:{{ p.gold }}; }
+#root .disp { font-family:'{{ k.display_font }}',sans-serif; font-weight:{{ k.display_weight }}; text-transform:{{ k.case }}; letter-spacing:{{ k.tracking }}em; line-height:{{ t.headline.line_height }}; }
+#root .tag { font-family:'{{ k.body_font }}',sans-serif; font-weight:800; font-size:{{ t.kicker.px }}px; letter-spacing:{{ t.kicker.letter_spacing_em }}em; text-transform:uppercase; white-space:nowrap; }
+#root .chip { display:inline-block; padding:10px 26px; border-radius:{{ k.radius }}px; background:{{ p.gold }}; color:{{ p.bg_bottom }}; }
+#root em { font-style:normal; color:{{ p.bg_bottom }}; background:{{ p.gold }}; padding:0 .16em; border-radius:{{ k.radius // 2 }}px; box-decoration-break:clone; -webkit-box-decoration-break:clone; }
+#root .progress { position:absolute; left:0; top:0; height:10px; width:{{ c.width }}px; background:{{ p.gold }}; transform-origin:0 50%; }

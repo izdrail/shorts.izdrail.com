@@ -1,0 +1,13 @@
+{% set k = S.look %}
+#root { position:absolute; inset:0; overflow:hidden; font-family:'{{ k.body_font }}',monospace; color:{{ p.cream }}; }
+#root .scene { position:absolute; inset:0; background:linear-gradient(180deg,{{ p.bg_top }} 0%,{{ p.bg_bottom }} 100%); }
+#root .grid { position:absolute; inset:0; opacity:.35; background-image:linear-gradient({{ p.gold_dim }} 1px,transparent 1px),linear-gradient(90deg,{{ p.gold_dim }} 1px,transparent 1px); background-size:90px 90px; -webkit-mask-image:linear-gradient(180deg,transparent 0%,#000 40%,#000 100%); }
+#root .edge { position:absolute; left:0; top:0; width:{{ m.scene_transition.edge_px }}px; height:{{ c.height }}px; background:{{ p.gold }}; box-shadow:0 0 24px {{ p.gold }}; }
+#root .disp { font-family:'{{ k.display_font }}',sans-serif; font-weight:{{ k.display_weight }}; text-transform:{{ k.case }}; letter-spacing:{{ k.tracking }}em; line-height:{{ t.headline.line_height }};{% if 'glow' in k.fx %} text-shadow:0 0 14px {{ p.gold }}88,0 0 40px {{ p.gold }}55;{% endif %}{% if 'vhs' in k.fx %} text-shadow:6px 0 0 rgba(255,0,80,.55),-6px 0 0 rgba(0,220,255,.55);{% endif %} }
+#root .tag { font-family:'{{ k.body_font }}',monospace; font-weight:700; font-size:{{ t.kicker.px }}px; letter-spacing:{{ t.kicker.letter_spacing_em }}em; text-transform:uppercase; color:{{ p.gold }}; white-space:nowrap; }
+#root em { font-style:normal; color:{{ k.accent2 }}; }
+#root .br { position:absolute; width:70px; height:70px; border:3px solid {{ p.gold }}; z-index:4; }
+#root .br.tl { left:50px; top:50px; border-right:0; border-bottom:0; } #root .br.tr { right:50px; top:50px; border-left:0; border-bottom:0; }
+#root .br.bl { left:50px; bottom:50px; border-right:0; border-top:0; } #root .br.brr { right:50px; bottom:50px; border-left:0; border-top:0; }
+#root .scan { position:absolute; inset:0; z-index:6; pointer-events:none; opacity:{{ k.scan }}; background:repeating-linear-gradient(180deg,rgba(0,0,0,.5) 0px,rgba(0,0,0,.5) 2px,transparent 2px,transparent 5px); }
+#root .grain { position:absolute; inset:0; opacity:{{ k.grain }}; z-index:7; mix-blend-mode:overlay; background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/></filter><rect width='240' height='240' filter='url(%23n)'/></svg>"); }

@@ -1,0 +1,50 @@
+<template>
+  <style>
+{% include "base.css.j2" %}
+{% set k = S.look %}
+    #root .photo { position:absolute; left:0; top:0; width:{{ c.width }}px; height:{{ photo_h }}px; overflow:hidden; }
+    #root .photo img { position:absolute; left:50%; top:50%; width:{{ img_w }}px; height:{{ img_h }}px; margin-left:-{{ img_w // 2 }}px; margin-top:-{{ img_h // 2 }}px; }
+    #root .shade { position:absolute; left:0; top:0; width:{{ c.width }}px; height:{{ c.height }}px; background:linear-gradient(180deg,rgba(0,0,0,.55) 0%,rgba(0,0,0,0) 22%,rgba(0,0,0,0) 38%,rgba(0,0,0,.88) 100%); }
+    #root .header { position:absolute; left:{{ L.left_margin_px }}px; top:{{ L.header_y_px }}px; }
+    #root .sticker { position:absolute; left:{{ L.left_margin_px }}px; top:{{ L.kicker_y_px }}px; transform:rotate(-3deg); transform-origin:0 100%; }
+    #root .headline-box { position:absolute; left:{{ L.left_margin_px }}px; top:{{ L.headline_y_px }}px; width:{{ c.width - 2 * L.left_margin_px }}px; font-size:{{ t.headline.px }}px; color:{{ p.cream }}; text-shadow:0 4px 18px rgba(0,0,0,.6); }
+    #root .credit-line { position:absolute; left:{{ L.left_margin_px }}px; top:{{ L.credit_y_px }}px; font-size:{{ t.credit.px }}px; opacity:.8; letter-spacing:{{ t.credit.letter_spacing_em }}em; text-transform:uppercase; white-space:nowrap; }
+{% if stat %}
+    #root .stat-num { position:absolute; left:{{ L.left_margin_px }}px; top:{{ L.headline_y_px - 40 }}px; font-size:300px; line-height:1; color:{{ p.gold }}; white-space:nowrap; text-shadow:0 6px 30px rgba(0,0,0,.6); }
+    #root .stat-label { position:absolute; left:{{ L.left_margin_px }}px; top:{{ L.headline_y_px + 280 }}px; width:{{ c.width - 2 * L.left_margin_px }}px; font-size:{{ t.headline.px - 8 }}px; }
+{% endif %}
+  </style>
+  <div id="root" data-composition-id="{{ sid }}" data-width="{{ c.width }}" data-height="{{ c.height }}">
+    <div id="{{ sid }}-scene" class="scene">
+      <div class="photo"><img id="{{ sid }}-img" src="{{ img_src }}" alt="" /></div>
+      <div class="shade"></div>
+      <div id="{{ sid }}-prog" class="progress"></div>
+      <div id="{{ sid }}-header" class="header tag"><span class="chip">{{ series }}</span></div>
+      <div id="{{ sid }}-kicker" class="sticker tag"><span class="chip" style="background:{{ k.accent2 }}">{{ kicker }}</span></div>
+{% if stat %}
+      <div id="{{ sid }}-statnum" class="stat-num disp">{{ stat_value }}</div>
+      <div id="{{ sid }}-statlabel" class="stat-label disp">{{ stat_label }}</div>
+{% else %}
+      <div id="{{ sid }}-headline" class="headline-box disp">{{ headline_html }}</div>
+{% endif %}
+      <div id="{{ sid }}-credit" class="credit-line">{{ credit }}</div>
+    </div>
+    <div id="{{ sid }}-edge" class="edge"></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+{% include "transition.js.j2" %}
+    tl.fromTo("#{{ sid }}-img", { scale: {{ m.photo_drift.scale_from }} }, { scale: {{ m.photo_drift.scale_to }}, duration: {{ dur }}, ease: "none" }, 0);
+    tl.fromTo("#{{ sid }}-prog", { scaleX: 0 }, { scaleX: 1, duration: {{ dur }}, ease: "none" }, 0);
+    tl.fromTo("#{{ sid }}-header", { opacity: 0, y: -24 }, { opacity: 1, y: 0, duration: 0.35, ease: "back.out(2)" }, {{ t0 + 0.1 }});
+    tl.fromTo("#{{ sid }}-kicker", { opacity: 0, scale: 0.4, rotation: -12 }, { opacity: 1, scale: 1, rotation: -3, duration: 0.45, ease: "back.out(2.4)" }, {{ t0 + 0.25 }});
+{% if stat %}
+    tl.fromTo("#{{ sid }}-statnum", { opacity: 0, scale: 1.5, transformOrigin: "0% 50%" }, { opacity: 1, scale: 1, duration: 0.45, ease: "power4.out" }, {{ t_text }});
+    tl.fromTo("#{{ sid }}-statlabel", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, {{ t_text + 0.3 }});
+{% else %}
+    tl.fromTo("#{{ sid }}-headline", { opacity: 0, scale: 1.18, y: 30, transformOrigin: "0% 100%" }, { opacity: 1, scale: 1, y: 0, duration: 0.42, ease: "back.out(1.6)" }, {{ t_text }});
+{% endif %}
+    tl.fromTo("#{{ sid }}-credit", { opacity: 0 }, { opacity: 0.8, duration: 0.4 }, {{ t_text + 0.6 }});
+    window.__timelines["{{ sid }}"] = tl;
+  </script>
+</template>

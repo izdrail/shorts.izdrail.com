@@ -61,7 +61,9 @@ class Look:
 
     def describe(self) -> str:
         tr = " + ".join(t.replace("_", " ") for t in self.transitions)
-        return f"{self.label}: {self.palette} colours, {tr} transitions"
+        name = self.style.replace("-", " ")
+        cols = f"{self.palette} colours" if self.palette else "its own colours"
+        return f"{self.label}: {name} style, {cols}, {tr} transitions"
 
 
 def _words(text: str) -> list[str]:
@@ -113,23 +115,32 @@ def classify_tone(text: str, llm=None, timeout: float = 15.0) -> ToneResult:
     return heuristic_tone(text)
 
 
-def _style_for(tone: str, entries: list[StyleEntry]) -> str:
-    for e in entries:
-        if tone in (getattr(e, "tones", None) or []):
-            return e.id
-    return DEFAULT_STYLE if any(e.id == DEFAULT_STYLE for e in entries) or not entries else entries[0].id
+def candidates(tone: str, entries: list[StyleEntry]) -> list[str]:
+    """Styles tagged with the tone, best fit (tone listed first in the tags) first, registry order breaking ties."""
+    tagged = [(e.tones.index(tone), i, e.id) for i, e in enumerate(entries) if tone in (getattr(e, "tones", None) or [])]
+    ids = [x[2] for x in sorted(tagged)]
+    if not ids:
+        ids = [DEFAULT_STYLE] if any(e.id == DEFAULT_STYLE for e in entries) or not entries else [entries[0].id]
+    return ids
 
 
-def look_for(tone: str, entries: list[StyleEntry], reason: str = "") -> Look:
+def _palette_for(style: str, tone: str) -> str:
+    """The tone palette recolours only the reference style; every other style keeps the colours it was designed with."""
+    return TONES[tone]["palette"] if style == DEFAULT_STYLE else ""
+
+
+def look_for(tone: str, entries: list[StyleEntry], reason: str = "", avoid: set[str] | None = None) -> Look:
     t = TONES[tone]
-    return Look(_style_for(tone, entries), t["palette"], tuple(t["transitions"]), tone, t["label"], reason)
+    ids = candidates(tone, entries)
+    style = next((i for i in ids if not avoid or i not in avoid), ids[0])
+    return Look(style, _palette_for(style, tone), tuple(t["transitions"]), tone, t["label"], reason)
 
 
 def recommend(text: str, entries: list[StyleEntry], llm=None, n: int = 3, tone: ToneResult | None = None) -> tuple[ToneResult, list[Look]]:
     tr = tone or classify_tone(text, llm)
     looks = [look_for(tr.tone, entries, tr.reason)]
     for nb in NEIGHBOURS[tr.tone]:
-        looks.append(look_for(nb, entries, f"a nearby mood to {TONES[tr.tone]['label']}"))
+        looks.append(look_for(nb, entries, f"a nearby mood to {TONES[tr.tone]['label']}", avoid={lk.style for lk in looks}))
     uniq, seen = [], set()
     for lk in looks:
         key = (lk.style, lk.palette, lk.transitions)
@@ -139,14 +150,18 @@ def recommend(text: str, entries: list[StyleEntry], llm=None, n: int = 3, tone: 
     return tr, uniq[:max(1, n)]
 
 
-def surprise(looks: list[Look], seed: int) -> Look:
+def surprise(looks: list[Look], seed: int, entries: list[StyleEntry] | None = None) -> Look:
     """A seeded random pick among the recommendations (best fit most likely) with the transition order shuffled, so it can be reproduced."""
     rng = random.Random(seed)
     w = WEIGHTS[:len(looks)]
     pick = rng.choices(looks, weights=w, k=1)[0]
     order = list(pick.transitions)
     rng.shuffle(order)
-    return Look(pick.style, pick.palette, tuple(order), pick.tone, pick.label, pick.reason)
+    style, palette = pick.style, pick.palette
+    if entries:  # any style tagged with this tone is fair game, so each surprise can land on a different design
+        style = rng.choice(candidates(pick.tone, entries))
+        palette = _palette_for(style, pick.tone)
+    return Look(style, palette, tuple(order), pick.tone, pick.label, pick.reason)
 
 
 def apply_transitions(n_scenes: int, transitions: list[str]) -> list[str]:

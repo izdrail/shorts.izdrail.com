@@ -1,0 +1,38 @@
+<template>
+  <style>
+{% include "base.css.j2" %}
+{% set k = S.look %}
+    #root .over { position:absolute; left:0; width:{{ c.width }}px; top:{{ over_y }}px; text-align:center; }
+    #root .big { position:absolute; left:{{ inset }}px; width:{{ c.width - 2 * inset }}px; text-align:center; font-size:{{ font_px }}px; line-height:{{ t.display.line_height }}; }
+    #root .sub { position:absolute; left:{{ inset + 70 }}px; width:{{ c.width - 2 * inset - 140 }}px; top:{{ sub_y }}px; text-align:center; font-size:{{ t.subtitle.px }}px; color:{{ k.accent2 }}; font-family:'{{ k.body_font }}',monospace; }
+    #root .date { position:absolute; left:0; width:{{ c.width }}px; top:{{ date_y }}px; text-align:center; opacity:.7; }
+    #root .hline { position:absolute; left:{{ inset + 60 }}px; width:{{ c.width - 2 * inset - 120 }}px; height:3px; background:{{ p.gold }}; box-shadow:0 0 18px {{ p.gold }}; transform-origin:0 50%; }
+  </style>
+  <div id="root" data-composition-id="{{ sid }}" data-width="{{ c.width }}" data-height="{{ c.height }}">
+    <div id="{{ sid }}-scene" class="scene">
+      <div class="grid"></div>
+{% if 'brackets' in k.fx %}<div class="br tl"></div><div class="br tr"></div><div class="br bl"></div><div class="br brr"></div>{% endif %}
+      <div id="{{ sid }}-over" class="over tag">{{ k.prefix }} {{ series }}</div>
+      <div id="{{ sid }}-hl" class="hline" style="top:{{ title_y - 50 }}px"></div>
+      {% for ln in lines %}
+      <div id="{{ sid }}-l{{ loop.index }}" class="big disp" style="top:{{ title_y + loop.index0 * line_h }}px">{{ ln }}</div>
+      {% endfor %}
+      <div id="{{ sid }}-sub" class="sub">{{ subtitle }}</div>
+      <div id="{{ sid }}-date" class="date tag">{{ date_text }}</div>
+      <div class="scan"></div><div class="grain"></div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+{% include "jitter.js.j2" %}
+    tl.fromTo("#{{ sid }}-over", { opacity: 0 }, { opacity: 1, duration: 0.4, ease: "steps(5)" }, 0.1);
+    tl.fromTo("#{{ sid }}-hl", { scaleX: 0 }, { scaleX: 1, duration: 0.6, ease: "power3.inOut" }, 0.2);
+    {% for tm in times %}
+    tl.fromTo("#{{ sid }}-l{{ loop.index }}", { opacity: 0, scale: 1.12, transformOrigin: "50% 50%" }, { opacity: 1, scale: 1, duration: 0.35, ease: "power4.out" }, {{ tm }});
+    jit("#{{ sid }}-l{{ loop.index }}", {{ tm + 0.1 }});
+    {% endfor %}
+    tl.fromTo("#{{ sid }}-sub", { opacity: 0 }, { opacity: 1, duration: 0.5, ease: "steps(6)" }, {{ t2 + 0.7 }});
+    tl.fromTo("#{{ sid }}-date", { opacity: 0 }, { opacity: 0.7, duration: 0.5 }, {{ t2 + 1.2 }});
+    window.__timelines["{{ sid }}"] = tl;
+  </script>
+</template>

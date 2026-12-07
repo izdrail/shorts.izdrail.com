@@ -1,0 +1,26 @@
+<template>
+  <style>
+{% set k = S.look %}
+    #root { position:absolute; inset:0; font-family:'{{ k.display_font }}',serif; }
+    #root .cap { position:absolute; left:110px; width:{{ c.width - 220 }}px; top:{{ y }}px; text-align:center; font-weight:{{ k.display_weight }}; font-size:{{ k.caption_px }}px; line-height:1.25; color:{{ p.cream }}; text-shadow:0 2px 14px rgba(0,0,0,.9); opacity:0; font-style:italic; }
+    #root .cap .w { display:inline-block; margin:0 .14em; opacity:.62; }
+  </style>
+  <div id="root" data-composition-id="captions" data-width="{{ c.width }}" data-height="{{ c.height }}">
+{% for g in groups %}
+    <div id="cg{{ g.n }}" class="cap clip" data-start="{{ g.start }}" data-duration="{{ g.dur }}" data-track-index="1">
+      {% for w in g.words %}<span id="cg{{ g.n }}-{{ loop.index0 }}" class="w">{{ w.word }}</span>{% endfor %}
+    </div>
+{% endfor %}
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+{% for g in groups %}
+    tl.fromTo("#cg{{ g.n }}", { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power1.out" }, {{ g.start }});
+{% for w in g.words %}
+    tl.set("#cg{{ g.n }}-{{ loop.index0 }}", { opacity: 1, color: "{{ p.gold }}" }, {{ w.start }});
+    tl.set("#cg{{ g.n }}-{{ loop.index0 }}", { color: "{{ p.cream }}" }, {{ w.end }});
+{% endfor %}
+{% endfor %}
+    window.__timelines["captions"] = tl;
+  </script>
+</template>

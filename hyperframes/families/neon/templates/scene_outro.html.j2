@@ -1,0 +1,42 @@
+<template>
+  <style>
+{% include "base.css.j2" %}
+{% set k = S.look %}
+{% set fs = [t.display.title_px, ((c.width - 180) / ([line1|length, line2|length, 4]|max * 0.66))|int]|min %}
+    #root .lead { position:absolute; left:0; width:{{ c.width }}px; top:{{ lead_y }}px; text-align:center; }
+    #root .big { position:absolute; left:0; width:{{ c.width }}px; text-align:center; font-size:{{ fs }}px; line-height:{{ t.display.line_height }}; }
+    #root .pill { position:absolute; left:{{ (c.width - pill_w - 60) // 2 }}px; top:{{ pill_y }}px; width:{{ pill_w + 60 }}px; height:{{ pill_h }}px; border:3px solid {{ p.gold }}; box-shadow:0 0 24px {{ p.gold }}88, inset 0 0 18px {{ p.gold }}44; color:{{ p.gold }}; text-align:center; line-height:{{ pill_h - 6 }}px; font-size:26px; letter-spacing:.2em; }
+    #root .more { position:absolute; left:0; width:{{ c.width }}px; top:{{ more_y }}px; text-align:center; font-size:30px; opacity:.8; color:{{ k.accent2 }}; }
+  </style>
+  <div id="root" data-composition-id="{{ sid }}" data-width="{{ c.width }}" data-height="{{ c.height }}">
+    <div id="{{ sid }}-scene" class="scene">
+      <div class="grid"></div>
+{% if 'brackets' in k.fx %}<div class="br tl"></div><div class="br tr"></div><div class="br bl"></div><div class="br brr"></div>{% endif %}
+      <div id="{{ sid }}-lead" class="lead tag">&gt; {{ lead }}</div>
+      <div id="{{ sid }}-l1" class="big disp" style="top:{{ title_y }}px">{{ line1 }}</div>
+      <div id="{{ sid }}-l2" class="big disp" style="top:{{ title_y + line_h }}px">{{ line2 }}</div>
+{% if pill %}
+      <div id="{{ sid }}-pill" class="pill tag">{{ pill }}</div>
+      <div id="{{ sid }}-more" class="more">{{ more }}</div>
+{% endif %}
+      <div class="scan"></div><div class="grain"></div>
+    </div>
+    <div id="{{ sid }}-edge" class="edge"></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+{% include "transition.js.j2" %}
+{% include "jitter.js.j2" %}
+    tl.fromTo("#{{ sid }}-lead", { opacity: 0 }, { opacity: 1, duration: 0.4, ease: "steps(5)" }, {{ t0 + 0.2 }});
+    tl.fromTo("#{{ sid }}-l1", { opacity: 0, scale: 1.12 }, { opacity: 1, scale: 1, duration: 0.4, ease: "power4.out" }, {{ t0 + 0.5 }});
+    jit("#{{ sid }}-l1", {{ t0 + 0.6 }});
+    tl.fromTo("#{{ sid }}-l2", { opacity: 0, scale: 1.12 }, { opacity: 1, scale: 1, duration: 0.4, ease: "power4.out" }, {{ t0 + 0.9 }});
+    jit("#{{ sid }}-l2", {{ t0 + 1.0 }});
+{% if pill %}
+    tl.fromTo("#{{ sid }}-pill", { opacity: 0, scale: 0.8 }, { opacity: 1, scale: 1, duration: 0.4, ease: "back.out(2)" }, {{ t_pill }});
+    tl.to("#{{ sid }}-pill", { opacity: 0.55, duration: 0.4, yoyo: true, repeat: 5, ease: "sine.inOut" }, {{ t_pill + 0.5 }});
+    tl.fromTo("#{{ sid }}-more", { opacity: 0 }, { opacity: 0.8, duration: 0.5 }, {{ t_pill + 0.3 }});
+{% endif %}
+    window.__timelines["{{ sid }}"] = tl;
+  </script>
+</template>

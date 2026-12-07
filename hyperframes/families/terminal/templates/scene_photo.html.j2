@@ -1,0 +1,49 @@
+<template>
+  <style>
+{% include "base.css.j2" %}
+{% set k = S.look %}
+{% set text = (headline_html | striptags) %}
+    #root .win { top:{{ L.header_y_px }}px; height:{{ photo_h - L.header_y_px - 30 }}px; }
+    #root .win .shot { position:absolute; left:0; top:64px; width:100%; height:{{ photo_h - L.header_y_px - 30 - 64 }}px; overflow:hidden; }
+    #root .win .shot img { position:absolute; left:50%; top:50%; width:{{ img_w }}px; height:{{ img_h }}px; margin-left:-{{ img_w // 2 }}px; margin-top:-{{ img_h // 2 }}px; opacity:.9; }
+    #root .term { position:absolute; left:50px; right:50px; top:{{ L.rule_y_px }}px; bottom:70px; padding:34px 40px; font-size:{{ t.kicker.px + 4 }}px; }
+    #root .out { font-size:{{ t.headline.px - 14 }}px; margin-top:18px; word-break:break-word; }
+    #root .credit-line { position:absolute; left:60px; bottom:24px; font-size:{{ t.credit.px }}px; opacity:.55; }
+{% if stat %}
+    #root .big { font-size:120px; color:{{ p.gold }}; line-height:1.05; }
+{% endif %}
+  </style>
+  <div id="root" data-composition-id="{{ sid }}" data-width="{{ c.width }}" data-height="{{ c.height }}">
+    <div id="{{ sid }}-scene" class="scene">
+      <div id="{{ sid }}-win" class="win"><div class="chrome"><i style="left:26px;background:#ff5f56"></i><i style="left:58px;background:#ffbd2e"></i><i style="left:90px;background:#27c93f"></i><span>{{ series }} &mdash; render.sh</span></div><div class="shot"><img id="{{ sid }}-img" src="{{ img_src }}" alt="" /></div></div>
+      <div class="win term mono" style="left:50px;right:50px;top:{{ L.rule_y_px }}px;bottom:70px;height:auto;padding:34px 40px;">
+        <div class="mono" style="font-size:{{ t.kicker.px + 4 }}px"><span class="prompt">{{ k.prefix }}</span> <span id="{{ sid }}-cmd">{% for ch in ('cat ' ~ kicker|lower|replace(' ', '_') ~ '.txt') %}<span class="ch">{{ ch }}</span>{% endfor %}</span></div>
+{% if stat %}
+        <div class="out mono"><div class="big" id="{{ sid }}-statnum"><span class="dim">=&gt; </span>{% for ch in stat_value %}<span class="ch">{{ ch }}</span>{% endfor %}</div><div id="{{ sid }}-statlabel">{% for ch in stat_label %}<span class="ch">{{ ch }}</span>{% endfor %}</div></div>
+{% else %}
+        <div class="out mono" id="{{ sid }}-out"><span class="dim">&gt; </span><span id="{{ sid }}-txt">{% for ch in text %}<span class="ch">{{ ch }}</span>{% endfor %}</span><span id="{{ sid }}-caret" class="caret"></span></div>
+{% endif %}
+      </div>
+      <div id="{{ sid }}-credit" class="credit-line mono"># {{ credit }}</div>
+      <div class="scan"></div>
+    </div>
+    <div id="{{ sid }}-edge" class="edge"></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+{% include "transition.js.j2" %}
+{% include "type.js.j2" %}
+    tl.fromTo("#{{ sid }}-img", { scale: {{ m.photo_drift.scale_from }} }, { scale: {{ m.photo_drift.scale_to }}, duration: {{ dur }}, ease: "none" }, 0);
+    tl.fromTo("#{{ sid }}-win", { opacity: 0, y: -30 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, {{ t0 }});
+    const d1 = typeIn("#{{ sid }}-cmd", {{ t0 + 0.4 }}, 30);
+{% if stat %}
+    typeIn("#{{ sid }}-statnum", {{ t_text }}, 9);
+    typeIn("#{{ sid }}-statlabel", {{ t_text + 0.8 }}, 38);
+{% else %}
+    typeIn("#{{ sid }}-txt", {{ t_text }}, 34);
+    tl.to("#{{ sid }}-caret", { opacity: 0, duration: 0.3, yoyo: true, repeat: 20, ease: "steps(1)" }, {{ t_text }});
+{% endif %}
+    tl.fromTo("#{{ sid }}-credit", { opacity: 0 }, { opacity: 0.55, duration: 0.4 }, {{ t_text + 0.6 }});
+    window.__timelines["{{ sid }}"] = tl;
+  </script>
+</template>

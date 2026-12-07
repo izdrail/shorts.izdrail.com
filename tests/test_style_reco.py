@@ -55,8 +55,13 @@ def test_slow_llm_times_out_to_rules():
 def test_recommend_is_tone_first_unique_and_uses_registry_tags():
     entries = load_registry(None)
     tr, looks = sr.recommend("x", entries, tone=sr.ToneResult("calm", 0.9, "r", "ai"))
-    assert looks[0].tone == "calm" and looks[0].palette == "forest" and len(looks) == 3
-    assert all(l.style == DEFAULT_STYLE for l in looks)               # only one style is registered today
+    assert looks[0].tone == "calm" and len(looks) == 3
+    ids = {e.id for e in entries}
+    assert all(l.style in ids for l in looks)
+    assert len({l.style for l in looks}) == len(looks)                # each recommendation is a different design
+    assert "calm" in next(e for e in entries if e.id == looks[0].style).tones
+    for l in looks:                                                     # tone palettes recolour only the reference style
+        assert (l.palette != "") == (l.style == DEFAULT_STYLE)
     assert len({(l.style, l.palette, l.transitions) for l in looks}) == len(looks)
 
 
@@ -96,11 +101,12 @@ def test_recommend_then_apply_changes_look_and_undo_restores(env):  # noqa: F811
     before = ctx.pipeline.request(pid)
     d = say(env, pid, "recommend a style for my script")
     text = d["messages"][-1]["text"]
-    assert "dramatic / mystery" in text and "mono colours" in text and "dark mood" in text and "1." in text and "3." in text
+    assert "dramatic / mystery" in text and ("mono colours" in text or "its own colours" in text) and "dark mood" in text and "1." in text and "3." in text
     assert ctx.pipeline.request(pid).theme_preset == before.theme_preset          # a recommendation changes nothing
     say(env, pid, "use the recommended look")
     req = ctx.pipeline.request(pid)
-    assert req.theme_preset == "mono"
+    assert req.style_profile != before.style_profile or req.theme_preset == "mono"
+    assert req.theme_preset == ("mono" if req.style_profile == "reference-style" else "")
     trs = [s.transition for s in ctx.pipeline.load_plan(pid).scenes]
     assert set(trs) <= {"fade", "zoom_in", "wipe_down"} and len(set(trs)) > 1
     say(env, pid, "undo")
@@ -113,4 +119,21 @@ def test_surprise_queues_a_seeded_look_and_works_without_llm(env):  # noqa: F811
     pid = start(env)
     d = say(env, pid, "surprise me with a new look")
     assert "Surprise pick (seed " in " ".join(m["text"] for m in d["messages"] if m["role"] == "assistant")
-    assert ctx.pipeline.request(pid).theme_preset in ("royal", "midnight", "forest", "mono")
+    assert ctx.pipeline.request(pid).theme_preset in ("", "royal", "midnight", "forest", "mono")
+
+
+def test_surprise_with_registry_can_land_on_any_tagged_style_and_is_seeded():
+    entries = load_registry(None)
+    tr, looks = sr.recommend("x", entries, tone=sr.ToneResult("hype", 0.9, "r", "ai"))
+    assert sr.surprise(looks, 11, entries) == sr.surprise(looks, 11, entries)
+    styles = {sr.surprise(looks, s, entries).style for s in range(300)}
+    assert len(styles) >= 4
+    assert all(sr.TONES and any(t in e.tones for t in sr.TONES) for e in entries if e.id in styles)
+
+
+def test_every_tone_has_at_least_two_styles_and_every_style_a_known_tone():
+    entries = load_registry(None)
+    for tone in sr.TONES:
+        assert len(sr.candidates(tone, entries)) >= 2, tone
+    for e in entries:
+        assert set(e.tones) <= set(sr.TONES), e.id

@@ -1,0 +1,163 @@
+{
+  "name": "podcast-highlights",
+  "version": 1,
+  "source": {
+    "file": "reference.mp4 supplied by user",
+    "note": "Grammar only. No footage, music, logo, branding, watermark or promo card is reused."
+  },
+  "technical": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "duration_s": 35.63,
+    "aspect": "9:16"
+  },
+  "canvas": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "safe_margin_px": 60
+  },
+  "palette": {
+    "bg_top": "#1b1b2f",
+    "bg_bottom": "#0e0e1a",
+    "panel": "#1b1b2f",
+    "cream": "#f5f5fa",
+    "gold": "#ff9f1c",
+    "gold_dim": "#a3650c",
+    "frame_line": "#ff9f1c"
+  },
+  "typography": {
+    "display": {
+      "family": "Poppins",
+      "weight": 600,
+      "title_px": 180,
+      "line_height": 1.08,
+      "color": "cream"
+    },
+    "headline": {
+      "family": "Poppins",
+      "weight": 600,
+      "px": 86,
+      "line_height": 1.08,
+      "max_lines": 3,
+      "color": "cream"
+    },
+    "kicker": {
+      "family": "Poppins",
+      "weight": 700,
+      "px": 24,
+      "letter_spacing_em": 0.22,
+      "transform": "uppercase",
+      "color": "gold"
+    },
+    "credit": {
+      "family": "Poppins",
+      "weight": 600,
+      "px": 22,
+      "letter_spacing_em": 0.1,
+      "transform": "uppercase",
+      "color": "cream_dim"
+    },
+    "subtitle": {
+      "family": "Poppins",
+      "weight": 400,
+      "px": 44,
+      "color": "cream"
+    },
+    "outline_shadow": "see look"
+  },
+  "layouts": {
+    "title": {
+      "frame_inset_px": 70,
+      "double_gold_frame": false,
+      "star_y": 0.2,
+      "over_title_y": 0.14,
+      "title_y": 0.26,
+      "subtitle_y": 0.66,
+      "date_y": 0.76
+    },
+    "photo_headline": {
+      "photo_height_frac": 0.55,
+      "photo_fade_frac": 0.05,
+      "header_y_px": 90,
+      "credit_y_px": 1830,
+      "rule_y_px": 1110,
+      "kicker_y_px": 1135,
+      "headline_y_px": 1200,
+      "left_margin_px": 80
+    },
+    "outro": {
+      "over_title_y": 0.265,
+      "title_y": 0.33,
+      "pill_y": 0.62,
+      "pill_w": 300,
+      "pill_h": 64,
+      "sub_y": 0.7
+    }
+  },
+  "motion": {
+    "scene_transition": {
+      "type": "wipe_down",
+      "duration_s": 0.6,
+      "edge_px": 5,
+      "ease": "power3.inOut"
+    },
+    "photo_drift": {
+      "scale_from": 1.0,
+      "scale_to": 1.08,
+      "ease": "none",
+      "note": "slow push for the full shot"
+    },
+    "entrance": {
+      "type": "fade_up",
+      "distance_px": 22,
+      "duration_s": 0.5,
+      "ease": "power3.out",
+      "stagger_s": 0.18
+    },
+    "title_words": {
+      "type": "fade_up_word",
+      "duration_s": 0.7,
+      "stagger_s": 0.5
+    }
+  },
+  "pacing": {
+    "target_shot_s": [
+      3.1,
+      7.2
+    ],
+    "target_median_s": 5.33,
+    "hook_title_card_s": 7.2,
+    "outro_s": 5.9,
+    "elements_per_shot": [
+      4,
+      6
+    ],
+    "tolerance": 0.25
+  },
+  "audio": {
+    "music_lufs": -30,
+    "voice_lufs": -18,
+    "duck_db": -12,
+    "music_fade_s": 1.5,
+    "sfx": "gold-line whoosh optional at each transition"
+  },
+  "captions": {
+    "enabled_by_default": false,
+    "note": "Podcast Highlights: caption look defined by the editorial family."
+  },
+  "look": {
+    "display_font": "Poppins",
+    "body_font": "Poppins",
+    "display_weight": 600,
+    "case": "none",
+    "tracking": -0.01,
+    "radius": 30,
+    "bg_angle": 180,
+    "folio": "Ep. 01",
+    "mono_photo": false,
+    "waveform": true,
+    "caption_px": 58
+  }
+}

@@ -94,3 +94,68 @@ def test_reference_style_builds_full_project_through_new_path(tmp_path, style):
     assert comps == ["captions.html", "s00.html", "s01.html", "s02.html", "s03.html"]
     assert (hf / "index.html").exists()
     assert (hf / "hyperframes.json").exists()
+
+
+# ---- style packs: every registered style builds through the shared pipeline ----
+import re as _re
+
+_NEW_STYLES = [e.id for e in load_registry(ROOT) if e.id != DEFAULT_STYLE]
+_LOOK_KEYS = {
+    "poster": {"display_font", "body_font", "display_weight", "case", "tracking", "radius", "accent2", "caption_px"},
+    "cinema": {"display_font", "body_font", "display_weight", "case", "tracking", "bar_px", "grain", "caption_px"},
+    "news": {"display_font", "body_font", "display_weight", "case", "tracking", "accent2", "on_accent", "on_accent2", "live_label", "caption_px", "ticker"},
+    "neon": {"display_font", "body_font", "display_weight", "case", "tracking", "fx", "accent2", "scan", "grain", "tint", "prefix", "caption_px"},
+    "terminal": {"display_font", "body_font", "display_weight", "radius", "accent2", "scan", "prefix", "caption_px"},
+    "editorial": {"display_font", "body_font", "display_weight", "case", "tracking", "radius", "bg_angle", "folio", "mono_photo", "waveform", "caption_px"},
+}
+
+
+def test_style_packs_cover_the_brief():
+    entries = {e.id: e for e in load_registry(ROOT)}
+    assert len(entries) >= 26  # reference + 25 new
+    assert {e.category for e in entries.values()} == set(CATEGORIES)
+    for e in entries.values():
+        if e.id != DEFAULT_STYLE:
+            assert e.family in _LOOK_KEYS, e.id
+            assert e.tones, f"{e.id} must carry tone tags so the recommender can pick it"
+            assert (ROOT / "hyperframes" / "families" / e.family / "templates" / "scene_photo.html.j2").exists()
+            look = json.loads((ROOT / f"styles/{e.id}.json").read_text())["look"]
+            assert _LOOK_KEYS[e.family] <= set(look), (e.id, _LOOK_KEYS[e.family] - set(look))
+
+
+@pytest.mark.parametrize("sid", _NEW_STYLES)
+def test_each_new_style_builds_all_layouts(tmp_path, settings, sid):
+    style = load_style(settings, sid)
+    script, plan = canonical_sample(sid)
+    media = tmp_path / "m.jpg"
+    Image.new("RGB", (1080, 1350), "#445566").save(media, "JPEG")
+    for sc in plan.scenes:
+        if sc.media:
+            sc.media.path = str(media)
+    voice = tmp_path / "v.wav"
+    with wave.open(str(voice), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(22050)
+        w.writeframes(b"\0\0" * 22050 * 2)
+    hf = HyperframesBuilder(style, style_id=sid).build(tmp_path / "p", plan, script, voice_wav=voice, cache_dir=tmp_path / "c",
+                                                       music=False, sfx=False, captions=True, series="Style Preview")
+    comps = sorted(p.name for p in (hf / "compositions").glob("*.html"))
+    assert comps == ["captions.html", "s00.html", "s01.html", "s02.html", "s03.html"]
+    for p in (hf / "compositions").glob("*.html"):
+        html = p.read_text()
+        assert "__timelines" in html and "{{" not in html and "{%" not in html
+
+
+def test_family_templates_differ_between_families():
+    seen = set()
+    for e in load_registry(ROOT):
+        if e.family:
+            seen.add(e.family)
+    assert len(seen) >= 6
+    bodies = {f: (ROOT / "hyperframes/families" / f / "templates/scene_photo.html.j2").read_text() for f in seen}
+    assert len(set(bodies.values())) == len(seen)
+
+
+def test_reference_style_has_no_family():
+    assert [e.family for e in load_registry(ROOT) if e.id == DEFAULT_STYLE] == [""]

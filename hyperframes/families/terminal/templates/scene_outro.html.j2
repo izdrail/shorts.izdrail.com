@@ -1,0 +1,44 @@
+<template>
+  <style>
+{% include "base.css.j2" %}
+{% set k = S.look %}
+{% set fs = [t.display.title_px, ((c.width - 180) / ([line1|length, line2|length, 4]|max * 0.66))|int]|min %}
+    #root .win { top:{{ lead_y - 30 }}px; height:{{ 2 * line_h + 520 }}px; }
+    #root .body { position:absolute; left:46px; right:46px; top:110px; }
+    #root .big { font-size:{{ [fs, 120]|min }}px; line-height:{{ t.display.line_height }}; }
+    #root .pill { margin-top:50px; display:inline-block; border:3px solid {{ p.gold }}; color:{{ p.gold }}; padding:12px 36px; font-size:32px; letter-spacing:.1em; }
+    #root .more { margin-top:30px; font-size:32px; opacity:.8; color:{{ k.accent2 }}; }
+  </style>
+  <div id="root" data-composition-id="{{ sid }}" data-width="{{ c.width }}" data-height="{{ c.height }}">
+    <div id="{{ sid }}-scene" class="scene">
+      <div id="{{ sid }}-win" class="win"><div class="chrome"><i style="left:26px;background:#ff5f56"></i><i style="left:58px;background:#ffbd2e"></i><i style="left:90px;background:#27c93f"></i><span>{{ series }} &mdash; done</span></div>
+        <div class="body mono">
+          <div class="dim" style="font-size:28px;margin-bottom:24px"><span class="prompt">{{ k.prefix }}</span> <span id="{{ sid }}-lead">{% for ch in lead %}<span class="ch">{{ ch }}</span>{% endfor %}</span></div>
+          <div class="big" id="{{ sid }}-l1">{% for ch in line1 %}<span class="ch">{{ ch }}</span>{% endfor %}</div>
+          <div class="big" id="{{ sid }}-l2">{% for ch in line2 %}<span class="ch">{{ ch }}</span>{% endfor %}<span id="{{ sid }}-caret" class="caret"></span></div>
+{% if pill %}
+          <div class="pill" id="{{ sid }}-pill">[ {{ pill }} ]</div>
+          <div class="more" id="{{ sid }}-more">{% for ch in more %}<span class="ch">{{ ch }}</span>{% endfor %}</div>
+{% endif %}
+        </div>
+      </div>
+      <div class="scan"></div>
+    </div>
+    <div id="{{ sid }}-edge" class="edge"></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+{% include "transition.js.j2" %}
+{% include "type.js.j2" %}
+    tl.fromTo("#{{ sid }}-win", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, {{ t0 }});
+    typeIn("#{{ sid }}-lead", {{ t0 + 0.4 }}, 30);
+    typeIn("#{{ sid }}-l1", {{ t0 + 0.9 }}, 22);
+    typeIn("#{{ sid }}-l2", {{ t0 + 1.6 }}, 22);
+    tl.to("#{{ sid }}-caret", { opacity: 0, duration: 0.3, yoyo: true, repeat: 20, ease: "steps(1)" }, {{ t0 + 1.0 }});
+{% if pill %}
+    tl.fromTo("#{{ sid }}-pill", { opacity: 0 }, { opacity: 1, duration: 0.2, ease: "steps(2)" }, {{ t_pill }});
+    typeIn("#{{ sid }}-more", {{ t_pill + 0.4 }}, 34);
+{% endif %}
+    window.__timelines["{{ sid }}"] = tl;
+  </script>
+</template>

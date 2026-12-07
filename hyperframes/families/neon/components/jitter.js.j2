@@ -1,0 +1,6 @@
+{% set k = S.look %}
+const jit = (sel, at) => {
+{% if 'glitch' in k.fx or 'vhs' in k.fx %}
+  tl.set(sel, { x: 14, skewX: 8 }, at); tl.set(sel, { x: -10, skewX: -6 }, at + 0.05); tl.set(sel, { x: 6, skewX: 0 }, at + 0.1); tl.set(sel, { x: 0 }, at + 0.15);
+{% endif %}
+};

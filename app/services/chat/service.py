@@ -1146,6 +1146,10 @@ class ChatService:
         pl.render(pid, ctx)
 
     # ------------------------------------------------------------------ tone-matched looks
+    def _style_entries(self):
+        from app.services.styles import load_registry
+        return load_registry(None)
+
     def _look_recs(self, pid: str):
         """(tone, looks) for this short's script. The tone is cached per script text, so "use look 2" matches what was shown."""
         import hashlib
@@ -1177,7 +1181,7 @@ class ChatService:
             return
         if mode == "surprise":
             seed = random.randrange(2 ** 31)
-            lk = style_reco.surprise(looks, seed)
+            lk = style_reco.surprise(looks, seed, self._style_entries())
             ack = f"Surprise pick (seed {seed}): {lk.describe()}. Re-rendering with the same script, narration and images. Say \"shuffle the look\" for another."
         else:
             n = max(1, min(len(looks), int(a.get("n") or 1)))

@@ -1,0 +1,9 @@
+{% set k = S.look %}
+#root { position:absolute; inset:0; overflow:hidden; font-family:'{{ k.body_font }}',sans-serif; color:{{ p.cream }}; }
+#root .scene { position:absolute; inset:0; background:linear-gradient({{ k.bg_angle }}deg,{{ p.bg_top }} 0%,{{ p.bg_bottom }} 100%); }
+#root .edge { position:absolute; left:0; top:0; width:{{ m.scene_transition.edge_px }}px; height:{{ c.height }}px; background:{{ p.gold }}; }
+#root .disp { font-family:'{{ k.display_font }}',serif; font-weight:{{ k.display_weight }}; text-transform:{{ k.case }}; letter-spacing:{{ k.tracking }}em; line-height:{{ t.headline.line_height }}; }
+#root .tag { font-family:'{{ k.body_font }}',sans-serif; font-weight:600; font-size:{{ t.kicker.px }}px; letter-spacing:{{ t.kicker.letter_spacing_em }}em; text-transform:uppercase; color:{{ p.gold }}; white-space:nowrap; }
+#root em { font-style:italic; color:{{ p.gold }}; }
+#root .rule { position:absolute; height:2px; background:{{ p.frame_line }}; transform-origin:0 50%; }
+#root .folio { position:absolute; font-size:22px; letter-spacing:.2em; opacity:.6; }

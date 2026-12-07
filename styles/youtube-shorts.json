@@ -1,0 +1,160 @@
+{
+  "name": "youtube-shorts",
+  "version": 1,
+  "source": {
+    "file": "reference.mp4 supplied by user",
+    "note": "Grammar only. No footage, music, logo, branding, watermark or promo card is reused."
+  },
+  "technical": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "duration_s": 35.63,
+    "aspect": "9:16"
+  },
+  "canvas": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "safe_margin_px": 60
+  },
+  "palette": {
+    "bg_top": "#220000",
+    "bg_bottom": "#0a0000",
+    "panel": "#220000",
+    "cream": "#ffffff",
+    "gold": "#ff3b30",
+    "gold_dim": "#8f1e19",
+    "frame_line": "#ff3b30"
+  },
+  "typography": {
+    "display": {
+      "family": "Archivo Black",
+      "weight": 400,
+      "title_px": 200,
+      "line_height": 1.02,
+      "color": "cream"
+    },
+    "headline": {
+      "family": "Archivo Black",
+      "weight": 400,
+      "px": 100,
+      "line_height": 1.02,
+      "max_lines": 3,
+      "color": "cream"
+    },
+    "kicker": {
+      "family": "Montserrat",
+      "weight": 700,
+      "px": 30,
+      "letter_spacing_em": 0.1,
+      "transform": "uppercase",
+      "color": "gold"
+    },
+    "credit": {
+      "family": "Montserrat",
+      "weight": 600,
+      "px": 22,
+      "letter_spacing_em": 0.1,
+      "transform": "uppercase",
+      "color": "cream_dim"
+    },
+    "subtitle": {
+      "family": "Montserrat",
+      "weight": 400,
+      "px": 46,
+      "color": "cream"
+    },
+    "outline_shadow": "see look"
+  },
+  "layouts": {
+    "title": {
+      "frame_inset_px": 70,
+      "double_gold_frame": false,
+      "star_y": 0.2,
+      "over_title_y": 0.12,
+      "title_y": 0.22,
+      "subtitle_y": 0.7,
+      "date_y": 0.78
+    },
+    "photo_headline": {
+      "photo_height_frac": 1.0,
+      "photo_fade_frac": 0.1,
+      "header_y_px": 90,
+      "credit_y_px": 1810,
+      "rule_y_px": 0,
+      "kicker_y_px": 1130,
+      "headline_y_px": 1250,
+      "left_margin_px": 70
+    },
+    "outro": {
+      "over_title_y": 0.265,
+      "title_y": 0.33,
+      "pill_y": 0.62,
+      "pill_w": 300,
+      "pill_h": 64,
+      "sub_y": 0.7
+    }
+  },
+  "motion": {
+    "scene_transition": {
+      "type": "slide_left",
+      "duration_s": 0.3,
+      "edge_px": 5,
+      "ease": "power4.out"
+    },
+    "photo_drift": {
+      "scale_from": 1.0,
+      "scale_to": 1.08,
+      "ease": "none",
+      "note": "slow push for the full shot"
+    },
+    "entrance": {
+      "type": "fade_up",
+      "distance_px": 22,
+      "duration_s": 0.5,
+      "ease": "power3.out",
+      "stagger_s": 0.18
+    },
+    "title_words": {
+      "type": "fade_up_word",
+      "duration_s": 0.7,
+      "stagger_s": 0.5
+    }
+  },
+  "pacing": {
+    "target_shot_s": [
+      3.1,
+      7.2
+    ],
+    "target_median_s": 5.33,
+    "hook_title_card_s": 7.2,
+    "outro_s": 5.9,
+    "elements_per_shot": [
+      4,
+      6
+    ],
+    "tolerance": 0.25
+  },
+  "audio": {
+    "music_lufs": -30,
+    "voice_lufs": -18,
+    "duck_db": -12,
+    "music_fade_s": 1.5,
+    "sfx": "gold-line whoosh optional at each transition"
+  },
+  "captions": {
+    "enabled_by_default": false,
+    "note": "YouTube Shorts: caption look defined by the poster family."
+  },
+  "look": {
+    "display_font": "Archivo Black",
+    "body_font": "Montserrat",
+    "display_weight": 400,
+    "case": "uppercase",
+    "tracking": -0.005,
+    "radius": 18,
+    "accent2": "#ffd60a",
+    "caption_px": 88
+  }
+}

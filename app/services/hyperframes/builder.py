@@ -114,11 +114,16 @@ class HyperframesBuilder:
         # override falls back to the shared templates, so the reference look is unchanged.
         search: list[str] = []
         if style_id:
-            from app.services.styles import overrides_dir
-            for sub in ("templates", "components"):
-                d = overrides_dir(style_id, root) / sub
-                if d.is_dir():
-                    search.append(str(d))
+            from app.services.styles import family_dir, family_of, overrides_dir
+            dirs = [overrides_dir(style_id, root)]
+            fam = family_of(style_id, root)
+            if fam:
+                dirs.append(family_dir(fam, root))  # layout family shared by several styles
+            for base in dirs:
+                for sub in ("templates", "components"):
+                    d = base / sub
+                    if d.is_dir():
+                        search.append(str(d))
         search += [str(root / "templates"), str(root / "components")]
         self.env = Environment(loader=FileSystemLoader(search),
                                autoescape=select_autoescape(["html", "j2"], default=True),
