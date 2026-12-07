@@ -14,6 +14,7 @@ import ab_image_models as ab  # noqa: E402
 class FakePipe:
     def __init__(self, log, **kw):
         self.log, self.kw, self.scheduler = log, kw, types.SimpleNamespace(config={"a": 1})
+        self.vae = types.SimpleNamespace(enable_slicing=lambda: log.append("slicing"))
 
     @classmethod
     def from_pretrained(cls, model, **kw):
@@ -25,7 +26,6 @@ class FakePipe:
     def load_lora_weights(self, f): self.log.append(("lora", f))
     def fuse_lora(self, lora_scale=1.0): self.log.append(("fuse", lora_scale))
     def enable_model_cpu_offload(self): self.log.append("offload")
-    def enable_vae_slicing(self): self.log.append("slicing")
     def to(self, d): self.log.append(("to", d))
     def set_progress_bar_config(self, **k): pass
 

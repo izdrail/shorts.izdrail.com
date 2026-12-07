@@ -82,7 +82,7 @@ def build_pipeline(config: HyperConfig, base: str = "sd15", *, device: str = "cu
     else:
         pipe.to(device)
     if vae_slicing:
-        pipe.enable_vae_slicing()
+        pipe.vae.enable_slicing()  # pipe.enable_vae_slicing() was removed in current diffusers
     pipe.set_progress_bar_config(disable=True)
     return pipe
 
