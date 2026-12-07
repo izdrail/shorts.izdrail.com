@@ -1968,3 +1968,42 @@ def test_language_answer_names_the_language():
     assert "Romanian" in ChatService._project_info(fake, "p1", "language")
     fake.pl = SimpleNamespace(request=lambda pid: SimpleNamespace(language="xx"), load_plan=lambda pid: None)
     assert "xx" in ChatService._project_info(fake, "p1", "language")
+
+
+# ------------------------------------------------------------------ instruction block + "Script:" marker
+BRIEF_PRE = ("Create a 60-second vertical short from this script. Style: Cyberpunk. Tone: excited. Bold animated captions.")
+
+
+def test_brief_paste_narrates_only_the_script_and_applies_settings(env):
+    ctx, c, tts, be, chat = env
+    pid = start(env, BRIEF_PRE + "\n\nScript:\n" + SCRIPT)
+    script = ctx.pipeline.load_script(pid)
+    narr = " ".join(script.narration)
+    assert narr == " ".join(SCRIPT.split())                      # exactly the script
+    assert "Create a 60-second" not in narr and "Cyberpunk" not in narr and "Script:" not in narr
+    req = ctx.pipeline.request(pid)
+    assert req.style_profile == "cyberpunk" and req.captions is True and req.duration_s == 60
+    st = c.get(f"/api/chat/{pid}").json()
+    title = (ctx.db.get_project(pid).get("title") or ctx.db.get_project(pid).get("name") or "").lower()
+    assert title and not title.startswith(("reate", "create", "a 60"))
+    assert any("not read aloud" in m["text"] for m in st["messages"])
+    assert st["messages"][0]["text"].startswith("Create a 60-second")   # the user's own message is kept as typed
+
+
+def test_long_paste_without_marker_is_unchanged(env):
+    ctx, c, *_ = env
+    pid = start(env, SCRIPT)
+    req = ctx.pipeline.request(pid)
+    assert req.style_profile == "reference-style" and req.captions is False
+    assert " ".join(ctx.pipeline.load_script(pid).narration) == " ".join(SCRIPT.split())
+
+
+def test_brief_inside_a_short_replaces_script_only(env):
+    ctx, c, *_ = env
+    pid = start(env)
+    new = ("Tides rise and fall twice a day because of the moon. The sun adds a smaller pull. "
+           "Spring tides come at new and full moon. Neap tides come in between. Fishermen plan around them.")
+    say(env, pid, "Captions: on\nStyle: Cyberpunk\nScript:\n" + new)
+    assert " ".join(ctx.pipeline.load_script(pid).narration) == new
+    req = ctx.pipeline.request(pid)
+    assert req.captions is True and req.style_profile == "cyberpunk"

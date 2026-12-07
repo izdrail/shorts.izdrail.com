@@ -13,6 +13,7 @@ from app.schemas.models import Beat, GenerationRequest, LayoutType, ScenePlan, V
 from app.services.audio.library import MusicError
 from app.services.media.imagegen import offline_models_status
 from app.services.chat import scripting
+from app.services.chat.briefing import resolve_style, split_brief
 from app.services.chat.intents import Intent, STYLES, looks_like_script, parse_llm, parse_rules, spoken_seconds
 from app.services.chat.voices import VoicePick, VoiceSelector
 from app.services.media.article import find_link
@@ -70,6 +71,9 @@ class ChatService:
         link = find_link(text)
         if link and len(text.replace(link, " ").split()) <= 15:
             return self._start_from_link(text, link)
+        brief = split_brief(text)  # instruction block + "Script:" marker: only what follows the marker is narrated
+        if brief is not None:
+            return self._start_from_brief(text, brief)
         # short command-like texts never become projects; long pastes are scripts even if a line matches a rule
         it = parse_rules(text)
         if it is not None and len(text.split()) < 25:
@@ -98,6 +102,54 @@ class ChatService:
         self.db.add_message(pid, "user", text)
         self.db.add_message(pid, "assistant",
                             f"Got it. I'll split this into scenes, generate the images and narration, and render the video.\n"
+                            f"Voice: {pick.reason}. Tell me if you want a different one.",
+                            "plan", {"voice": pick.voice, "engine": pick.engine, "language": pick.language})
+        self._queue(pid, "generate", {}, "Generate the Short")
+        return pid
+
+    def _brief_settings(self, brief) -> tuple[dict, list[str]]:
+        """GenerationRequest updates and the lines that tell the user what was applied, for an instruction block."""
+        from app.services import style_reco
+        upd: dict = {}
+        said: list[str] = []
+        entries = self._style_entries()
+        sid, why = resolve_style(brief.style, entries) if brief.style else ("", "")
+        if sid:
+            upd["style_profile"] = sid
+            said.append(f"Style: {next(e.name for e in entries if e.id == sid)}")
+        elif brief.style or brief.tone:
+            # unknown style name or only a tone given: the tone-based recommendation, no model call on the request path
+            try:
+                _tr, looks = style_reco.recommend(" ".join([brief.tone, brief.style, brief.script[:600]]), entries, None, n=1)
+                lk = looks[0]
+                upd["style_profile"], upd["theme_preset"] = lk.style, lk.palette
+                said.append(("Style: " + (f'{why}, so I picked ' if why else "picked ")) + f"{lk.describe()} from the tone")
+            except Exception:  # noqa: BLE001 - a recommender problem must never block creating the short
+                if why:
+                    said.append(f"Style: {why}; kept the default look")
+        if brief.captions is not None:
+            upd["captions"] = brief.captions
+            said.append("Captions: " + ("on" if brief.captions else "off"))
+        return upd, said
+
+    def _start_from_brief(self, text: str, brief) -> str:
+        script = brief.script
+        pick = self.voices.pick(script)
+        if brief.seconds:
+            dur = float(min(90, max(10, brief.seconds)))
+        else:
+            dur = min(90.0, max(10.0, round(len(script.split()) * 60 / WPM)))
+        upd, said = self._brief_settings(brief)
+        title = self._fast_title(script)  # from the script, never from the instructions
+        req = GenerationRequest(script_text=script, topic=title, duration_s=dur, series_title="", language=pick.language,
+                                voice=pick.voice, tts_engine=pick.engine, visual_source=VisualSource.ai, music=True, captions=False)
+        req = req.model_copy(update=upd)
+        pid = self.pl.create(req, title or " ".join(script.split()[:7])[:50])
+        self.db.add_message(pid, "user", text)
+        applied = ("\nFrom your instructions: " + "; ".join(said) + ".") if said else ""
+        self.db.add_message(pid, "assistant",
+                            "Got it. Only the text after \"Script:\" is narrated; your instructions are not read aloud."
+                            f"{applied}\nI'll split this into scenes, generate the images and narration, and render the video.\n"
                             f"Voice: {pick.reason}. Tell me if you want a different one.",
                             "plan", {"voice": pick.voice, "engine": pick.engine, "language": pick.language})
         self._queue(pid, "generate", {}, "Generate the Short")
@@ -195,7 +247,16 @@ class ChatService:
                             " ".join(text.lower().split())):
                 return
         # a pasted script is never read as a command, whatever words it contains
-        intent = Intent("edit_script", {"text": text}) if looks_like_script(text) else parse_rules(text)
+        brief = split_brief(text)
+        if brief is not None:  # instructions + "Script:" inside a Short: narrate only the script, apply the settings
+            upd, said = self._brief_settings(brief)
+            if upd:
+                self._save_req(pid, self.pl.request(pid).model_copy(update=upd))
+            if said:
+                self.db.add_message(pid, "assistant", "From your instructions: " + "; ".join(said) + ". Only the text after \"Script:\" is narrated.", "note")
+            intent = Intent("edit_script", {"text": brief.script})
+        else:
+            intent = Intent("edit_script", {"text": text}) if looks_like_script(text) else parse_rules(text)
         if intent is None:
             intent = parse_llm(text, self.llm)
         if intent is None:
