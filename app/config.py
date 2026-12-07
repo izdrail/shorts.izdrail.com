@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     image_offline_steps: int = 0  # 0 = the model's default (SDXS is fixed at 1)
     image_offline_threads: int = 4  # CPU threads for generation; keep below the host's core count so other services keep running
     image_offline_nice: int = 15  # process priority for generation (higher = politer)
+    image_hypersd_enabled: bool = False  # Hyper-SD15 8-step CFG (GPU, in-process diffusers) as the first image source. Off by default; needs CUDA + diffusers + peft
+    image_hypersd_base: str = "sd15"  # sd15 | dreamshaper8
+    image_hypersd_config: str = "hyper-sd15-8step-cfg"  # or hyper-sd15-2step (faster, more artifacts)
     image_offline_python: str = ""  # interpreter that has torch+diffusers+offline-images; empty = the same Python as the studio
     offimg_home: str = ""  # offline-images home (models, DB). Empty = DATA_DIR/offline-images; mount a volume here
     image_style_custom: str = ""  # used when the image style is "custom": appended to every image prompt

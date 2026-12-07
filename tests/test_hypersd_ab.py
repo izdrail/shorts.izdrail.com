@@ -109,3 +109,22 @@ def test_grid_dimensions_and_summary():
     assert g.size == (512, 40 + 384 * 3)
     s = ab.summarise({"configs": {"a": {"label": "A", "size": "1x1", "steps": 2, "guidance": 0, "load_s": 1, "seconds": [1, 2, 3], "peak_vram_gb": 3}}})
     assert "| A |" in s and "2.00" in s
+
+
+def test_hypersd_backend_in_generator_and_off_by_default(tmp_path):
+    from PIL import Image
+    from app.config import Settings
+    from app.services.media.imagegen import HyperSDBackend, ImageGenerator
+    s = Settings()
+    assert s.image_hypersd_enabled is False
+    assert not any(b.name == "hypersd" for b in ImageGenerator(s, None).backends)
+    s2 = Settings(image_hypersd_enabled=True, image_backend="hypersd")
+    g = ImageGenerator(s2, None)
+    assert [b.name for b in g.backends] == ["hypersd"]
+    calls = []
+    def fake(pipe, cfg, prompt, seed, negative="", **k):
+        calls.append((cfg.id, negative)); return Image.new("RGB", (512, 768), "blue"), None
+    b = HyperSDBackend(s2, pipe=object(), generate_fn=fake)
+    assert b.available() and b.model == "stable-diffusion-v1-5/stable-diffusion-v1-5"
+    raw = b.generate("a cat", 512, 512, 3)
+    assert Image.open(__import__("io").BytesIO(raw)).size == (512, 768) and calls[0][0] == "hyper-sd15-8step-cfg" and calls[0][1]

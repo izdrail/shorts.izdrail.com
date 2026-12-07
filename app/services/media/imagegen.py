@@ -21,6 +21,8 @@ MODEL_LICENSE = {
 }
 MODEL_LICENSE["sdxs-512-0.9"] = "OpenRAIL++ (SDXS-512-0.9, https://huggingface.co/zweifisch/sdxs-512-0.9-fp16)"
 MODEL_LICENSE["sd-turbo"] = MODEL_LICENSE["stabilityai/sd-turbo"]
+MODEL_LICENSE["stable-diffusion-v1-5/stable-diffusion-v1-5"] = "CreativeML OpenRAIL-M (SD 1.5) + Hyper-SD LoRA (ByteDance, see https://huggingface.co/ByteDance/Hyper-SD)"
+MODEL_LICENSE["Lykon/dreamshaper-8"] = "CreativeML OpenRAIL-M (DreamShaper 8) + Hyper-SD LoRA (ByteDance, see https://huggingface.co/ByteDance/Hyper-SD)"
 MODEL_LICENSE["songkey/disney-pixar-cartoon-b"] = "Apache-2.0 (https://huggingface.co/songkey/disney-pixar-cartoon-b)"
 MODEL_LICENSE["latent-consistency/lcm-lora-sdv1-5"] = "OpenRAIL++ (LCM-LoRA, https://huggingface.co/latent-consistency/lcm-lora-sdv1-5)"
 NEGATIVE = "photo, photograph, realistic, text, watermark, logo, caption, deformed, blurry, low quality, collage, grid, multiple panels, split screen, tiled, mosaic"
@@ -210,6 +212,41 @@ class OfflineImagesBackend:
         return Path(json.loads(line)["path"]).read_bytes()
 
 
+class HyperSDBackend:
+    """Hyper-SD15 (SD1.5 base + fused Hyper-SD LoRA, DDIM trailing) on a CUDA GPU, in process. 512x768 portrait; the generator crops it to the
+    slot. Off unless IMAGE_HYPERSD_ENABLED. The pipeline loads once and stays in memory; a failure falls through to the next backend."""
+    name = "hypersd"
+
+    def __init__(self, settings: Settings, pipe=None, generate_fn=None):
+        from app.services.media import hypersd
+        self.s, self._h = settings, hypersd
+        self.cfg = hypersd.CONFIGS.get(getattr(settings, "image_hypersd_config", "hyper-sd15-8step-cfg"))
+        if self.cfg is None or self.cfg.id == "sd-turbo":
+            self.cfg = hypersd.CONFIGS["hyper-sd15-8step-cfg"]
+        self.base = getattr(settings, "image_hypersd_base", "sd15")
+        self.model = hypersd.model_for(self.cfg, self.base)
+        self._pipe, self._gen = pipe, generate_fn   # test hooks
+
+    def available(self) -> bool:
+        if self._pipe is not None:
+            return True
+        try:
+            import diffusers, peft, torch  # noqa: F401
+            return bool(torch.cuda.is_available())
+        except ImportError:
+            return False
+
+    def generate(self, prompt, width, height, seed):
+        if self._pipe is None:
+            self._pipe = self._h.build_pipeline(self.cfg, self.base, device="cuda")
+        neg = (getattr(self.s, "image_negative", "") or "").strip()
+        fn = self._gen or self._h.generate_one
+        img, _ = fn(self._pipe, self.cfg, prompt, seed, negative=neg)
+        buf = io.BytesIO()
+        img.save(buf, "PNG")
+        return buf.getvalue()
+
+
 class RemoteBackend:
     name = "remote"
 
@@ -340,7 +377,9 @@ class ImageGenerator:
                                                          settings.image_offline_threads, settings.image_offline_nice))
         if backends is None and settings.image_backend != "offline" and getattr(settings, "image_style", "") == "cartoon" and getattr(settings, "image_cartoon_model", ""):
             self.backends.insert(1 if self.offline() else 0, CartoonBackend(settings.image_cartoon_model, settings.image_cartoon_lora, settings.image_cartoon_steps))
-        if settings.image_backend in ("remote", "local", "offline"):
+        if backends is None and getattr(settings, "image_hypersd_enabled", False) and settings.image_backend in ("auto", "hypersd"):
+            self.backends.insert(0, HyperSDBackend(settings))
+        if settings.image_backend in ("remote", "local", "offline", "hypersd"):
             self.backends = [b for b in self.backends if b.name == settings.image_backend]
 
     def offline(self):
