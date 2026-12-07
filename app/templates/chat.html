@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shorts Studio</title>
-<link rel="stylesheet" href="/static/studio.css"><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/static/chat.css">
+<link rel="stylesheet" href="/static/studio.css"><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/static/chat.css"><link rel="stylesheet" href="/static/polish.css"><link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><meta name="theme-color" content="#0f172a">
 </head>
 <body class="chatpage" data-pid="{{ pid }}">
 {% set cur = request.url.path %}{% include "_header.html" %}
@@ -27,8 +27,8 @@
         </div>
       </div></div>
     <form id="composer" class="composer" autocomplete="off">
-      <textarea id="box" rows="1" placeholder="Paste your video script here or tell me what video you want to create..." aria-label="Script or message"></textarea>
-      <button id="send" class="primary" type="submit">Generate Short</button>
+      <div class="cbox"><textarea id="box" rows="1" placeholder="Paste your video script here or tell me what video you want to create..." aria-label="Script or message"></textarea>
+      <button id="send" class="primary" type="submit">Generate Short</button></div>
       <p id="err" class="err" role="alert" hidden></p>
     </form>
   </section>

@@ -1,4 +1,4 @@
-<header><a class="brand" href="/">Shorts Studio</a>
+<header><a class="brand" href="/"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--gold)"/><stop offset="1" stop-color="var(--accent2)"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#lg)"/><path d="M12 9.5v13l11-6.5z" fill="var(--ongold)"/></svg><b>Shorts <span>Studio</span></b></a>
 <nav>{% set cur = request.url.path %}
 <a href="/">Chat</a>
 <a href="/classic" class="{{ 'on' if cur == '/classic' or cur.startswith('/projects') }}">Projects</a>

@@ -1,0 +1,55 @@
+/* UI polish, batch 1. Loaded after studio.css and theme.css, uses only the theme variables, so the Colours page still re-skins everything. */
+:root{--accent2:color-mix(in srgb,var(--gold) 78%,white);--shadow:0 10px 30px -18px #000c;--soft:color-mix(in srgb,var(--ink) 6%,transparent)}
+body{font-family:Inter,'Segoe UI',system-ui,-apple-system,'Open Sans',sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+h1,h2,h3{font-family:inherit;letter-spacing:-.015em}h1{font-size:28px;font-weight:700;margin:6px 0 10px}h2{font-size:19px;font-weight:650}
+/* header + brand */
+header{background:color-mix(in srgb,var(--bg) 86%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);padding:10px 24px;gap:14px;flex-wrap:nowrap}
+.brand{display:flex;align-items:center;gap:10px;font-family:inherit;font-size:17px;font-weight:700;letter-spacing:-.01em;color:var(--ink);white-space:nowrap}
+.brand .logo{width:30px;height:30px;flex:none;display:block;filter:drop-shadow(0 4px 10px color-mix(in srgb,var(--gold) 35%,transparent))}
+.brand b{font-weight:700}.brand span{color:var(--gold)}
+header nav{display:flex;align-items:center;gap:2px;flex:1;min-width:0}
+nav a{color:var(--mut);margin-right:0;padding:7px 12px;border-radius:9px;font-size:14px;font-weight:500;transition:background .15s,color .15s}
+nav a:hover{color:var(--ink);background:var(--soft)}nav a.on{color:var(--ink);background:var(--panel2);box-shadow:inset 0 -2px 0 var(--gold)}
+header nav form{margin-left:auto}
+button.link{border:1px solid var(--line);border-radius:9px;padding:6px 12px;text-decoration:none;color:var(--mut);font-size:13px}button.link:hover{color:var(--ink);background:var(--soft);filter:none}
+/* surfaces, forms, buttons */
+.card{border-radius:14px;box-shadow:var(--shadow)}
+input,select,textarea{border-radius:10px;padding:9px 11px;transition:border-color .15s,box-shadow .15s}
+input:hover,select:hover,textarea:hover{border-color:color-mix(in srgb,var(--gold) 45%,var(--line))}
+input:focus,select:focus,textarea:focus{outline:0;border-color:var(--gold);box-shadow:0 0 0 3px color-mix(in srgb,var(--gold) 22%,transparent)}
+button,a.btn{border-radius:10px;transition:background .15s,border-color .15s,filter .15s}
+button.primary{background:linear-gradient(135deg,var(--gold),var(--accent2));border:0;box-shadow:0 6px 18px -8px color-mix(in srgb,var(--gold) 70%,transparent)}
+button:hover{filter:none;border-color:color-mix(in srgb,var(--gold) 50%,var(--line))}button.primary:hover{filter:brightness(1.08)}
+label{font-weight:500}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);font-weight:600}
+tbody tr:hover td{background:var(--soft)}
+.badge{font-weight:600;letter-spacing:.01em}
+.flash{border-radius:10px}
+/* styles gallery (overrides the page's inline colours) */
+main .sg{grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:18px}
+main .sc{border-color:var(--line);background:var(--panel);border-radius:14px;box-shadow:var(--shadow);transition:transform .18s,border-color .18s}
+main .sc:hover{transform:translateY(-3px);border-color:color-mix(in srgb,var(--gold) 55%,var(--line))}main .sc.cur{outline-color:var(--gold)}
+main .sc .th{background:radial-gradient(120% 90% at 30% 10%,color-mix(in srgb,var(--gold) 22%,var(--panel2)),var(--bg));color:var(--mut);max-height:280px;letter-spacing:.02em}
+main .sc .bd p{color:var(--mut)}main .sc .badge-cur{color:var(--gold)}
+/* sign-in */
+.login{max-width:380px;margin:12vh auto}.login .card{padding:26px}.login .head{display:flex;align-items:center;gap:12px;margin-bottom:14px}.login .head .logo{width:38px;height:38px}
+.login h1{margin:0;font-size:22px}.login label{margin-bottom:12px}.login button{width:100%;padding:11px;margin-top:4px}
+/* chat */
+body.chatpage .app{background:radial-gradient(70% 50% at 60% 0%,color-mix(in srgb,var(--gold) 9%,transparent),transparent 70%)}
+aside#side{background:color-mix(in srgb,var(--panel) 92%,var(--bg))}
+.side-top b{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);font-weight:600}
+#new{border:1px solid var(--line);color:var(--ink);padding:5px 12px;border-radius:9px;font-size:13px}#new:hover{border-color:var(--gold);background:var(--soft)}
+.plist a{border-radius:10px;padding:9px 11px}.plist a.on{box-shadow:inset 2px 0 0 var(--gold)}
+.hero{margin-top:9vh}.hero h1{font-size:clamp(28px,5vw,42px);font-weight:750;line-height:1.1;background:linear-gradient(120deg,var(--ink) 25%,var(--accent2));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:12px}
+.hero p{max-width:520px;margin:0 auto 18px}
+.hero .acts{justify-content:center;gap:10px}.hero .acts button{padding:10px 18px;font-size:14px;border-radius:12px;background:var(--panel)}
+.composer{padding-top:6px}
+.cbox{display:flex;align-items:flex-end;gap:8px;flex:1 1 100%;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:8px 8px 8px 12px;box-shadow:var(--shadow);transition:border-color .15s,box-shadow .15s}
+.cbox:focus-within{border-color:var(--gold);box-shadow:0 0 0 3px color-mix(in srgb,var(--gold) 20%,transparent),var(--shadow)}
+.cbox textarea{flex:1;border:0;background:transparent;box-shadow:none;padding:8px 4px;min-height:44px;border-radius:0}.cbox textarea:focus{box-shadow:none}
+.cbox .primary{height:42px;padding:0 18px;border-radius:12px;flex:none;white-space:nowrap}
+body.empty .cbox textarea{min-height:104px}
+.msg.user{background:linear-gradient(135deg,var(--accent),var(--accent2))}
+.msg.assistant{box-shadow:var(--shadow)}
+@media(max-width:760px){header{flex-wrap:wrap;padding:10px 14px}header nav{flex:1 1 100%;width:100%;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}header nav::-webkit-scrollbar{display:none}header nav form{margin-left:8px}.brand b{font-size:16px}.cbox .primary{flex:none;width:auto}}
+label.chk{font-weight:400}
