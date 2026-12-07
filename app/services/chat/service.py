@@ -481,6 +481,8 @@ class ChatService:
                 return
             self._queue(pid, "video_style", {"id": entry.id}, f"Video style: {entry.name}",
                         f"Switching to the {entry.name} style. Re-rendering with the same script, narration and images.")
+        elif k == "look":
+            self._look(pid, a)
         elif k == "colours":
             preset = a.get("preset", "")
             if preset not in ("", "royal", "midnight", "forest", "mono"):
@@ -987,14 +989,14 @@ class ChatService:
 
     # kinds whose effect is fully captured by a request+plan snapshot and can be rolled back with "undo"
     UNDOABLE = {"music_pick", "music_volume", "captions", "music", "sfx", "image_model", "image_style", "style",
-                "colours", "scene_move", "library_asset", "replace_image", "regenerate_all", "video_style"}
+                "colours", "scene_move", "library_asset", "replace_image", "regenerate_all", "video_style", "look"}
 
     def execute(self, pid: str, kind: str, args: dict, ctx: JobContext) -> None:
         pl = self.pl
         if kind in self.UNDOABLE and kind != "undo":
             pl.save_undo(pid, {"music_pick": "music track", "music_volume": "music volume", "captions": "subtitles",
                                "music": "music on/off", "sfx": "sound effects", "image_model": "image model",
-                               "image_style": "image style", "style": "image direction", "colours": "colours", "video_style": "video style",
+                               "image_style": "image style", "style": "image direction", "colours": "colours", "video_style": "video style", "look": "look",
                                "scene_move": "scene order", "library_asset": "scene image", "replace_image": "scene image",
                                "regenerate_all": "new images"}.get(kind, kind))
         elif kind != "undo":
@@ -1065,6 +1067,16 @@ class ChatService:
         elif kind == "video_style":
             self._ensure_prepared(pid, ctx)
             self._save_req(pid, pl.request(pid).model_copy(update={"style_profile": args["id"]}))
+        elif kind == "look":
+            from app.services import style_reco
+            from app.services.styles import get_entry
+            plan = self._ensure_prepared(pid, ctx)
+            get_entry(pl.s.root, args["style"])   # a style removed since the suggestion fails loudly instead of rendering wrongly
+            self._save_req(pid, pl.request(pid).model_copy(update={"style_profile": args["style"], "theme_preset": args["preset"]}))
+            plan = pl.load_plan(pid)
+            for sc, tr in zip(plan.scenes, style_reco.apply_transitions(len(plan.scenes), args.get("transitions") or [])):
+                sc.transition = tr
+            pl.save_plan(pid, plan)
         elif kind == "colours":
             self._ensure_prepared(pid, ctx)
             self._save_req(pid, pl.request(pid).model_copy(update={"theme_preset": args["preset"]}))
@@ -1132,6 +1144,50 @@ class ChatService:
         else:
             raise RuntimeError(f"unknown action {kind}")
         pl.render(pid, ctx)
+
+    # ------------------------------------------------------------------ tone-matched looks
+    def _look_recs(self, pid: str):
+        """(tone, looks) for this short's script. The tone is cached per script text, so "use look 2" matches what was shown."""
+        import hashlib
+        from app.services import style_reco
+        from app.services.styles import load_registry
+        script = self.pl.load_script(pid)
+        text = " ".join(script.narration) if script else ""
+        if not text.strip():
+            raise ChatError("I need the script first. Paste it (or tell me the topic) and then ask me for a look.")
+        key = hashlib.sha256(text.encode()).hexdigest()
+        cache = self.__dict__.setdefault("_tone_cache", {})
+        if key not in cache:
+            cache[key] = style_reco.classify_tone(text, self.llm)
+            if len(cache) > 64:
+                cache.pop(next(iter(cache)))
+        return style_reco.recommend(text, load_registry(None), None, tone=cache[key])
+
+    def _look(self, pid: str, a: dict) -> None:
+        import random
+        from app.services import style_reco
+        mode = str(a.get("mode") or "recommend")
+        tone, looks = self._look_recs(pid)
+        how = "read by the language model" if tone.source == "ai" else "from keywords (the language model was not used)"
+        if mode == "recommend":
+            lines = [f"{i}. {lk.describe()}" for i, lk in enumerate(looks, 1)]
+            self.db.add_message(pid, "assistant",
+                                f"Tone of your script: {style_reco.TONES[tone.tone]['label']} ({how}): {tone.reason}.\nLooks that fit:\n"
+                                + "\n".join(lines) + '\nSay "use the recommended look" or "use look 2", or "shuffle the look" for a random pick among these.')
+            return
+        if mode == "surprise":
+            seed = random.randrange(2 ** 31)
+            lk = style_reco.surprise(looks, seed)
+            ack = f"Surprise pick (seed {seed}): {lk.describe()}. Re-rendering with the same script, narration and images. Say \"shuffle the look\" for another."
+        else:
+            n = max(1, min(len(looks), int(a.get("n") or 1)))
+            lk = looks[n - 1]
+            ack = f"Using look {n}: {lk.describe()}. Re-rendering with the same script, narration and images."
+        req = self.pl.request(pid)
+        if req.style_profile == lk.style and req.theme_preset == lk.palette and mode != "surprise":
+            self.db.add_message(pid, "assistant", "This short already has that look.")
+            return
+        self._queue(pid, "look", lk.args(), f"Look: {lk.label}", ack)
 
     # ------------------------------------------------------------------ LLM-only writing (never faked)
     def _llm_intro(self, script, instruction: str) -> str:

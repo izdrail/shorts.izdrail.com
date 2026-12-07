@@ -8,6 +8,7 @@
       "category": "cinematic",
       "thumbnail": "styles/previews/reference-style.jpg",
       "sample_video": "styles/previews/reference-style.mp4",
+      "tones": ["news", "story", "dramatic"],
       "defaults": {},
       "options": ["theme_preset", "palette", "transition"],
       "capabilities": {"caption_modes": ["cards", "none"], "layouts": ["title", "photo_headline", "stat", "outro"]}

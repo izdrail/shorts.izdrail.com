@@ -24,6 +24,7 @@ class StyleEntry(BaseModel):
     defaults: dict = {}
     options: list[str] = []        # customisation knobs the style supports
     capabilities: dict = {}        # e.g. caption modes and layouts the style implements
+    tones: list[str] = []          # tone tags (see style_reco.TONES) this style suits; steers the recommendations
 
 
 def _roots(root: Path | None) -> list[Path]:

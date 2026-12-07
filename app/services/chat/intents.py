@@ -12,7 +12,7 @@ KINDS = {
     "rename", "scene_say", "sfx", "colours", "project_info", "smalltalk", "clarify_edit",
     "music_volume", "library_asset", "library_info", "new_project", "music_youtube", "image_model", "scene_move",
     "undo", "voice_speed", "scene_remove", "scene_add", "revoice", "upload_voice", "files",
-    "video_style", "video_style_preview",
+    "video_style", "video_style_preview", "look",
 }
 ORD = {"first": 1, "1st": 1, "second": 2, "2nd": 2, "third": 3, "3rd": 3, "fourth": 4, "4th": 4, "fifth": 5, "5th": 5,
        "sixth": 6, "6th": 6, "seventh": 7, "7th": 7, "eighth": 8, "8th": 8, "ninth": 9, "9th": 9, "tenth": 10, "10th": 10,
@@ -83,6 +83,27 @@ def _quoted(text: str) -> str:
     return m.group(1).strip() if m else ""
 
 
+def _look_intent(t: str) -> "Intent | None":
+    """Tone-based look recommendations: "recommend a style", "surprise me", "use the recommended look", "use look 2".
+    A look is a video style + palette + transitions. Runs before _video_style_intent so "which style do you recommend" is not read as the style list."""
+    if len(t.split()) > 14 or re.search(r"\bimages?\b|\bpictures?\b|\bphotos?\b", t):
+        return None
+    m = re.search(r"\b(?:use|apply|go with|take|pick|choose)\b.*\b(?:recommended|suggested|recommendation|option|look)\b\s*#?(\d)?", t)
+    if m and re.search(r"\b(recommended|suggested|recommendation|look \d|option \d)\b", t):
+        return Intent("look", {"mode": "apply", "n": int(m.group(1)) if m.group(1) else 1})
+    if re.fullmatch(r"(shuffle|re-?roll|randomi[sz]e)( it)?[.!]?", t) or \
+            re.search(r"\b(surprise me|shuffle|re-?roll|randomi[sz]e|random)\b.*\b(style|look|colou?rs?)\b", t) or \
+            re.search(r"\b(style|look)\b.*\b(surprise me|at random|randomly)\b", t):
+        return Intent("look", {"mode": "surprise"})
+    if re.search(r"\b(recommend|suggest)\b.*\b(style|look|template)\b", t) or \
+            re.search(r"\b(style|look)\b.*\b(recommend|suggest)\w*\b", t) or \
+            re.search(r"\b(which|what)\b.*\b(style|look)\b.*\b(fit|fits|suit|suits|match|matches|best|right)\b", t) or \
+            re.search(r"\bmatch\b.*\b(style|look)\b.*\b(tone|script|text|mood)\b", t) or \
+            re.search(r"\b(style|look)\b.*\b(by|for|from|based on)\b.*\b(tone|mood)\b", t):
+        return Intent("look", {"mode": "recommend"})
+    return None
+
+
 def _video_style_intent(t: str) -> "Intent | None":
     """Video styles (the registry in styles/registry.json): list them, ask which one is on, preview one, or switch.
     Must run before the image-style rules, because style names such as "cinematic documentary" contain image-style words."""
@@ -146,6 +167,9 @@ def parse_rules(text: str) -> Intent | None:
             re.search(r"\bwhat was the last (thing|change)\b", t) or \
             re.fullmatch(r"(undo twice|undo undo( undo)?)[.!]?", t):
         return Intent("project_info", {"field": "undo_info"})
+    lk = _look_intent(t)
+    if lk:
+        return lk
     vs = _video_style_intent(t)
     if vs:
         return vs
@@ -607,7 +631,7 @@ set_duration {{"seconds": int}}; captions/music {{"on": bool}}; style {{"note": 
 voice_speed {{"direction": "up|down", "value": 0.5-2.0 or omit}} (narration pace; empty args = asking what it is);
 change_intro {{"text": str, "instruction": str}}; open_project {{"title": str}}; music_pick {{"title": str}};
 rename {{"title": str}}; scene_say {{"scene": int, "text": str}} (rewrite ONE scene's spoken line);
-sfx {{"on": bool}} (transition sound effects); colours {{"preset": "royal|midnight|forest|mono|"}} (video colour theme);
+look {{"mode": "recommend|surprise|apply", "n": 1}} (tone-matched style + colours + transitions; apply n picks the nth recommendation); sfx {{"on": bool}} (transition sound effects); colours {{"preset": "royal|midnight|forest|mono|"}} (video colour theme);
 music_search {{"query": str}}; settings_set {{"key": str, "value": str}};\nmusic_volume {{"direction": "up|down", "value": 0.0-1.0 or omit}} (adjust the music volume; empty args = asking what it is);\nlibrary_asset {{"scene": int, "query": str}} (use an image FROM THE IMAGE LIBRARY in a scene); library_info {{}} (the image library itself);
 image_model {{"model": "sd-turbo"|"sdxs-512-0.9"}} (regenerate THIS project's images with a different local model); a pasted YouTube link = music_youtube {{"video_id": str}};
 new_project {{"topic": str}} (start a DIFFERENT, new short from inside this chat; topic may be empty);\nproject_info {{"field": "voice|scenes|engine|media|music|colours|progress|captions|script"}} (questions about THIS short).
