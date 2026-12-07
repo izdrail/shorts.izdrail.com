@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     image_backend: str = "auto"  # auto = local GPU (diffusers) first, then IMAGE_API_URL if set | local | remote
     image_api_url: str = ""  # e.g. https://videos.izdrail.com/api/image
     image_api_key: str = ""
+    image_api_model: str = ""  # optional remote model id sent to the shim: hyper-sd15-8step-cfg | hyper-sd15-2step. Empty = the shim default (sd-turbo)
     image_model: str = "stabilityai/sd-turbo"
     image_prompt_template: str = "{prompt}, {style}"  # how the final image prompt is built; {prompt}=scene subject, {style}=style text, {narration}=scene text
     image_style_photo: str = "editorial photo, natural light, high detail, no text, no logos"

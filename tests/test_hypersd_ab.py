@@ -128,3 +128,49 @@ def test_hypersd_backend_in_generator_and_off_by_default(tmp_path):
     assert b.available() and b.model == "stable-diffusion-v1-5/stable-diffusion-v1-5"
     raw = b.generate("a cat", 512, 512, 3)
     assert Image.open(__import__("io").BytesIO(raw)).size == (512, 768) and calls[0][0] == "hyper-sd15-8step-cfg" and calls[0][1]
+
+
+class _R:
+    def __init__(self, code, content=b"png"): self.status_code, self.content = code, content
+    def raise_for_status(self):
+        if self.status_code >= 400: raise RuntimeError(self.status_code)
+
+
+def _remote(monkeypatch, codes, **kw):
+    from app.services.media import imagegen, safety
+    monkeypatch.setattr(safety, "validate_url", lambda u: None)
+    sent = []
+    it = iter(codes)
+    b = imagegen.RemoteBackend("http://shim/x", "k", **kw)
+    b._post = lambda payload: (sent.append(payload), _R(next(it)))[1]
+    return b, sent
+
+
+def test_remote_without_model_is_unchanged(monkeypatch):
+    b, sent = _remote(monkeypatch, [200])
+    assert b.generate("p", 512, 512, 5) == b"png"
+    assert sent == [{"prompt": "p", "width": 512, "height": 512, "format": "png"}]
+
+
+def test_remote_with_model_sends_fields(monkeypatch):
+    b, sent = _remote(monkeypatch, [200], model="hyper-sd15-8step-cfg", negative="bad")
+    b.generate("p", 512, 512, 5)
+    assert sent[0]["model"] == "hyper-sd15-8step-cfg" and sent[0]["seed"] == 5 and sent[0]["negative"] == "bad"
+    assert b.model == "hyper-sd15-8step-cfg"
+
+
+@pytest.mark.parametrize("code", [400, 429, 503])
+def test_remote_model_refusal_falls_back_to_sd_turbo(monkeypatch, code):
+    b, sent = _remote(monkeypatch, [code, 200], model="hyper-sd15-8step-cfg")
+    assert b.generate("p", 512, 512, 5) == b"png"
+    assert "model" not in sent[1] and b.model == "stabilityai/sd-turbo"
+
+
+def test_remote_401_and_plain_503_still_error(monkeypatch):
+    from app.services.media.imagegen import ImageGenError
+    b, _ = _remote(monkeypatch, [401], model="hyper-sd15-2step")
+    with pytest.raises(ImageGenError):
+        b.generate("p", 512, 512, 1)
+    b2, _ = _remote(monkeypatch, [503])
+    with pytest.raises(ImageGenError):
+        b2.generate("p", 512, 512, 1)

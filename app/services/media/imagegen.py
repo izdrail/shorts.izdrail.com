@@ -22,6 +22,7 @@ MODEL_LICENSE = {
 MODEL_LICENSE["sdxs-512-0.9"] = "OpenRAIL++ (SDXS-512-0.9, https://huggingface.co/zweifisch/sdxs-512-0.9-fp16)"
 MODEL_LICENSE["sd-turbo"] = MODEL_LICENSE["stabilityai/sd-turbo"]
 MODEL_LICENSE["stable-diffusion-v1-5/stable-diffusion-v1-5"] = "CreativeML OpenRAIL-M (SD 1.5) + Hyper-SD LoRA (ByteDance, see https://huggingface.co/ByteDance/Hyper-SD)"
+MODEL_LICENSE["hyper-sd15-8step-cfg"] = MODEL_LICENSE["hyper-sd15-2step"] = MODEL_LICENSE["stable-diffusion-v1-5/stable-diffusion-v1-5"]
 MODEL_LICENSE["Lykon/dreamshaper-8"] = "CreativeML OpenRAIL-M (DreamShaper 8) + Hyper-SD LoRA (ByteDance, see https://huggingface.co/ByteDance/Hyper-SD)"
 MODEL_LICENSE["songkey/disney-pixar-cartoon-b"] = "Apache-2.0 (https://huggingface.co/songkey/disney-pixar-cartoon-b)"
 MODEL_LICENSE["latent-consistency/lcm-lora-sdv1-5"] = "OpenRAIL++ (LCM-LoRA, https://huggingface.co/latent-consistency/lcm-lora-sdv1-5)"
@@ -249,19 +250,43 @@ class HyperSDBackend:
 
 class RemoteBackend:
     name = "remote"
+    HYPER_IDS = ("hyper-sd15-8step-cfg", "hyper-sd15-2step")
 
-    def __init__(self, url: str, key: str, timeout: int = 180):
+    def __init__(self, url: str, key: str, timeout: int = 180, model: str = "", negative: str = ""):
         self.url, self.key, self.timeout = url, key, timeout
+        self.remote_model, self.negative = (model or "").strip(), negative
+        self.model = self.remote_model or "stabilityai/sd-turbo"   # recorded as the image's creator
 
     def available(self) -> bool:
         return bool(self.url and self.key)
 
-    def generate(self, prompt, width, height, seed):
+    def _post(self, payload: dict):
         import requests
+        return requests.post(self.url, json=payload, headers={"X-API-Key": self.key}, timeout=self.timeout)
+
+    def generate(self, prompt, width, height, seed):
         from app.services.media.safety import validate_url
         validate_url(self.url)
-        r = requests.post(self.url, json={"prompt": prompt, "width": width, "height": height, "format": "png"},
-                          headers={"X-API-Key": self.key}, timeout=self.timeout)
+        base = {"prompt": prompt, "width": width, "height": height, "format": "png"}
+        r = None
+        if self.remote_model:
+            # Hyper-SD on the Dell shim: portrait 512x768 PNG, width/height ignored. 503 = GPU busy, 429 = shim busy, 400 = unknown model:
+            # all three fall back to the plain request (sd-turbo, exactly as before the model field existed).
+            payload = dict(base, model=self.remote_model, seed=int(seed))
+            if self.negative:
+                payload["negative"] = self.negative
+            r = self._post(payload)
+            if r.status_code in (400, 429, 503):
+                log.info("image shim refused model %s (%s); falling back to the default model", self.remote_model, r.status_code)
+                self.model = "stabilityai/sd-turbo"
+                r = None
+            elif r.status_code == 401:
+                raise ImageGenError("image service refused the request (401): check IMAGE_API_URL / IMAGE_API_KEY")
+            else:
+                r.raise_for_status()
+                self.model = self.remote_model
+                return r.content
+        r = self._post(base)
         if r.status_code == 429:
             raise ImageGenError("image service busy, retry in a moment")
         if r.status_code in (401, 503):
@@ -370,7 +395,8 @@ class ImageGenerator:
         self.s, self.lib = settings, library
         self.backends = backends if backends is not None else [
             LocalBackend(settings.image_model, getattr(settings, "image_steps", 1)),  # local GPU first
-            RemoteBackend(settings.image_api_url, settings.image_api_key),  # optional fallback
+            RemoteBackend(settings.image_api_url, settings.image_api_key, model=getattr(settings, "image_api_model", ""),
+                          negative=getattr(settings, "image_negative", "")),  # optional fallback
         ]
         if backends is None and settings.image_backend in ("auto", "offline") and getattr(settings, "image_offline_enabled", True):
             self.backends.insert(0, OfflineImagesBackend(settings, settings.image_offline_model, settings.image_offline_steps,
@@ -414,6 +440,7 @@ class ImageGenerator:
                 continue
             try:
                 raw = b.generate(prompt, 512, 512, seed)
+                model_used = getattr(b, "model", self.s.image_model)   # a remote backend may have fallen back to another model
                 img = ImageOps.fit(Image.open(io.BytesIO(raw)).convert("RGB"), size, Image.LANCZOS)
             except Exception as exc:  # noqa: BLE001
                 log.info("image backend %s failed: %s", b.name, exc)
