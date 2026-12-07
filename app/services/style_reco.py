@@ -61,7 +61,7 @@ class Look:
 
     def describe(self) -> str:
         tr = " + ".join(t.replace("_", " ") for t in self.transitions)
-        name = self.style.replace("-", " ")
+        name = self.style.replace("-", " ").removesuffix(" style")
         cols = f"{self.palette} colours" if self.palette else "its own colours"
         return f"{self.label}: {name} style, {cols}, {tr} transitions"
 
