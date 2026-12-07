@@ -7,6 +7,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
+import requests
+
 from app.config import Settings
 from app.services.jsonio import read_json_tolerant, write_text_atomic
 from app.database.db import Database
@@ -20,6 +22,7 @@ from app.services.media.discovery import MediaDiscovery, ProviderSet
 from app.services.audio.library import MusicError, MusicLibrary
 from app.services.media.imagegen import ImageGenError, ImageGenerator
 from app.services.media.library import MediaLibrary
+from app.services.media.safety import UnsafeInput
 from app.services.theme import resolve_video_palette, video_warnings
 from app.services.media.safety import safe_join
 from app.services.planning.planner import plan_scenes, retime
@@ -32,9 +35,13 @@ GAP_S = 0.65
 
 
 def load_style(settings: Settings, name: str = "reference-style") -> StyleProfile:
+    from app.services.styles import style_ids
     p = settings.root / "styles" / f"{name}.json"
     if not p.exists():
         p = Path(__file__).resolve().parents[2] / "styles" / f"{name}.json"
+    if not p.exists():
+        valid = ", ".join(style_ids(settings.root)) or "(none registered)"
+        raise ValueError(f"unknown style '{name}'; registered styles: {valid}")
     return StyleProfile.model_validate(json.loads(p.read_text()))
 
 
@@ -98,8 +105,15 @@ class Pipeline:
         script = None if fresh_script else self.load_script(pid)
         if script is None:
             step("script", 0.05, "generating script")
-            source_text = ""  # URL fetch is intentionally limited to text/html pages, see services/media/safety
+            source_text = ""
+            if req.source_url.strip() and not req.script_text.strip():
+                art = self._read_link(pid, req.source_url, step)
+                source_text = art.brief() if art else ""
+                if art and not req.topic.strip():
+                    req = req.model_copy(update={"topic": art.title or art.site})
             script = self.scripts.generate(req, source_text)
+            if source_text and req.source_url.strip() and "Source:" not in script.description:
+                script = script.model_copy(update={"description": f"{script.description}\n\nSource: {req.source_url.strip()}".strip()})  # credit the page the short was made from
             self.save_script(pid, script)
         step("script", 0.15, f"script ready: {script.title} (review notes: {len(script.review_notes)})")
         plan = self.load_plan(pid) if not fresh_script else None
@@ -112,6 +126,39 @@ class Pipeline:
         self.save_plan(pid, plan)
         self.db.update_project(pid, status="ready")
         return plan
+
+    def _read_link(self, pid: str, url: str, step) -> "Article | None":
+        """Fetch the page behind a link (guarded: https, public hosts, size caps) and keep what it gave for retries."""
+        from app.services.media.article import Article, read_article
+        f = self.pdir(pid) / "article.json"
+        if f.exists():
+            try:
+                return Article(**json.loads(f.read_text()))
+            except (ValueError, TypeError):
+                pass
+        step("script", 0.07, "reading the link")
+        try:
+            art = read_article(url)
+        except UnsafeInput as exc:
+            raise ValueError(f"I can't use that link: {exc}") from exc
+        except requests.RequestException as exc:
+            raise ValueError(f"I couldn't open that link ({type(exc).__name__}). Check it loads in a browser, or paste the text instead.") from exc
+        if not (art.title or art.text):
+            raise ValueError("That page has no readable text (it may need a login or load its content with scripts). Paste the text instead.")
+        f.write_text(json.dumps(art.__dict__))
+        step("script", 0.1, f"read {art.site}: {art.title[:60]!r}, {len(art.images)} pictures")
+        return art
+
+    def _page_images(self, pid: str) -> list[dict]:
+        from app.services.media.article import Article
+        f = self.pdir(pid) / "article.json"
+        if not f.exists():
+            return []
+        try:
+            a = Article(**json.loads(f.read_text()))
+        except (ValueError, TypeError):
+            return []
+        return [{"url": u, "title": a.title, "site": a.site, "page": a.url} for u in a.images]
 
     def _expected_narration(self, script: Script, style: StyleProfile, req: GenerationRequest) -> list[str]:
         return [s.narration for s in plan_scenes(script, style, series_title=req.series_title).scenes]
@@ -150,6 +197,8 @@ class Pipeline:
         allow_offline = req.offline or req.visual_source == VisualSource.offline
         self.discovery.on_note = (lambda m: ctx.log(m)) if ctx else None
         self.discovery.style_override = req.image_style
+        self.discovery.page_images = self._page_images(pid) if (getattr(req, "source_url", "") or "").strip() else []
+        self.discovery._page_i = 0
         attention = self.discovery.assign(
             plan.scenes, VisualSource.local if req.offline else req.visual_source, allow_offline,
             progress=lambda i, n: self._media_checkpoint(pid, plan, i, n, ctx))
@@ -306,7 +355,8 @@ class Pipeline:
         missing = [s.id for s in plan.scenes if s.layout in (LayoutType.photo_headline, LayoutType.stat) and not s.media]
         if missing:
             raise ValueError(f"scenes without media: {', '.join(missing)}")
-        b = HyperframesBuilder(style, hf_version=self.s.hyperframes_version, default_transition=self.s.default_transition)
+        b = HyperframesBuilder(style, hf_version=self.s.hyperframes_version, default_transition=self.s.default_transition,
+                               style_id=req.style_profile)
         palette = resolve_video_palette(style.palette, req.theme_preset, req.palette)
         music_file = None
         if req.music and req.music_track:

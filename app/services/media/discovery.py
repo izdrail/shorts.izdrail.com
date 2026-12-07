@@ -167,6 +167,8 @@ class MediaDiscovery:
         self.dl_dir = settings.cache_dir / "media"
         self.dl_dir.mkdir(parents=True, exist_ok=True)
         self._neuron = None  # lazy NeuronExtractor (SNN keyword evaluation), None until first use
+        self.page_images: list[dict] = []  # images from the link the short is made from; used first, in order (Pipeline sets it)
+        self._page_i = 0
 
     def _neuron_extractor(self):
         """Vendored SNN NeuronExtractor (videos repo 1:1). Only used when the Ollama endpoint answers a fast probe."""
@@ -307,6 +309,9 @@ class MediaDiscovery:
     def choose(self, scene: Scene, used_ids: set[str], used_hashes: list[str], visual: VisualSource,
                allow_offline: bool) -> MediaChoice | None:
         query = scene.search_query or " ".join(scene.keywords)
+        got = self._page_image(scene, used_ids, used_hashes)
+        if got is not None:
+            return got
         if not query.strip():
             return None
         style = self.effective_style()
@@ -392,6 +397,29 @@ class MediaDiscovery:
                 log.info("image generation failed for %s: %s", scene.id, exc)
                 self._note(f"{scene.id}   AI image failed: {str(exc)[:240]}")   # shown in the job log, not only the server log
         return self._offline(scene) if allow_offline else None
+
+    def _page_image(self, scene: Scene, used_ids: set[str], used_hashes: list[str]) -> MediaChoice | None:
+        """A short made from a link uses that page's own pictures first (they are related by construction), in page order.
+        Pictures that fail to download, are too small or repeat an earlier scene are skipped; when they run out the normal
+        library / stock / AI route takes over."""
+        while self._page_i < len(self.page_images):
+            img = self.page_images[self._page_i]
+            self._page_i += 1
+            dest = self.dl_dir / safe_name(Path(urlparse(img["url"]).path).name or "page.jpg")
+            try:
+                self._download(img["url"], dest)
+                row = self.lib.add(dest, source="source-page", source_url=img["url"], title=img.get("title", ""),
+                                   creator=img.get("site", ""), license="source page (credit the publisher)",
+                                   attribution=f"Image from {img.get('site') or 'the linked page'}: {img.get('page', '')}",
+                                   tags=tokens(img.get("title", "")))
+            except (UnsafeInput, ValueError, requests.RequestException, OSError) as exc:
+                self._note(f"{scene.id} page image skipped ({str(exc)[:60]}): {img['url'][:70]}")
+                continue
+            if row["id"] in used_ids or any(hamming(row["dhash"], h) < 6 for h in used_hashes if row["dhash"]):
+                continue
+            self._note(f"{scene.id}   ACCEPT page image {img['url'][:70]}")
+            return self._choice(row, 0.9)
+        return None
 
     def _note(self, msg: str) -> None:
         log.info(msg)

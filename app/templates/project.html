@@ -2,6 +2,9 @@
 {% block title %}{{ p.title }}{% endblock %}
 {% block body %}
 <h1>{{ p.title }} <span class="badge {{ p.status }}">{{ p.status }}</span> <form method="post" action="/projects/{{ p.id }}/duplicate" class="inline"><button title="new project with the same settings and script">Duplicate</button></form> <a class="btn danger" href="/projects/{{ p.id }}/delete">Delete project</a></h1>
+<section class="card"><h2>Video style</h2>
+<form method="post" action="/projects/{{ p.id }}/video-style" class="inline"><select name="video_style">{% for cat, es in video_styles %}<optgroup label="{{ cat | capitalize }}">{% for e in es %}<option value="{{ e.id }}" {{ 'selected' if req.style_profile == e.id }}>{{ e.name }}</option>{% endfor %}</optgroup>{% endfor %}</select> <button>Save style</button> <a href="/styles?pid={{ p.id }}">Browse with previews</a></form>
+<p class="muted">Takes effect at the next render. The script, narration and images are kept.</p></section>
 <section class="card"><h2>Image style</h2>
 <form method="post" action="/projects/{{ p.id }}/image-style" class="inline"><select name="image_style"><option value="">Default ({{ default_style }})</option>{% for k, v in style_choices.items() %}<option value="{{ k }}" {{ 'selected' if req.image_style == k }}>{{ v }}</option>{% endfor %}</select> <button>Save style</button></form>
 <p class="muted">Applies to images made or regenerated from now on (Find another image, Generate). {{ style_note }}</p></section>

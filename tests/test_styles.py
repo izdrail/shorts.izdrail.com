@@ -1,0 +1,96 @@
+"""Style registry, per-style template overrides and the canonical preview sample (batch 84)."""
+import json
+import shutil
+import struct
+import wave
+from pathlib import Path
+
+import pytest
+from PIL import Image
+
+from app.schemas.models import LayoutType, StyleProfile
+from app.services.hyperframes.builder import HyperframesBuilder
+from app.services.pipeline import load_style
+from app.services.styles import (CATEGORIES, DEFAULT_STYLE, canonical_sample, load_registry,
+                                 style_ids, validate_registry)
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_registry_is_sound():
+    assert validate_registry(ROOT) == []
+    ids = style_ids(ROOT)
+    assert DEFAULT_STYLE in ids
+    assert len(ids) == len(set(ids))
+    for e in load_registry(ROOT):
+        assert e.category in CATEGORIES
+        assert e.name and e.description
+        StyleProfile.model_validate(json.loads((ROOT / f"styles/{e.id}.json").read_text()))
+
+
+def test_default_style_loads(settings):
+    s = load_style(settings, DEFAULT_STYLE)
+    assert s.palette["gold"]
+
+
+def test_unknown_style_error_lists_registered_ids(settings):
+    with pytest.raises(ValueError) as exc:
+        load_style(settings, "no-such-style")
+    assert "no-such-style" in str(exc.value)
+    assert DEFAULT_STYLE in str(exc.value)
+
+
+def test_style_override_wins_over_shared_templates(tmp_path, style):
+    root = tmp_path / "hf"
+    shutil.copytree(ROOT / "hyperframes" / "templates", root / "templates")
+    shutil.copytree(ROOT / "hyperframes" / "components", root / "components")
+    ovr = root / "styles" / "test-look" / "templates"
+    ovr.mkdir(parents=True)
+    (ovr / "scene_title.html.j2").write_text("OVERRIDDEN TITLE {{ series }}")
+    b = HyperframesBuilder(style, hf_templates=root, style_id="test-look")
+    assert b.env.get_template("scene_title.html.j2").render(series="X") == "OVERRIDDEN TITLE X"
+    # templates the style does not override still resolve from the shared dir
+    _, filename, _ = b.env.loader.get_source(b.env, "scene_photo.html.j2")
+    assert filename == str(root / "templates" / "scene_photo.html.j2")
+
+
+def test_reference_style_resolves_shared_templates_unchanged(style):
+    # the fallback path with an explicit style_id must resolve the very same shared files
+    b = HyperframesBuilder(style, style_id=DEFAULT_STYLE)
+    for name in ("scene_title.html.j2", "scene_photo.html.j2", "scene_outro.html.j2", "captions.html.j2"):
+        _, filename, _ = b.env.loader.get_source(b.env, name)
+        assert filename == str(ROOT / "hyperframes" / "templates" / name)
+    _, base_css, _ = b.env.loader.get_source(b.env, "base.css.j2")
+    assert base_css == str(ROOT / "hyperframes" / "components" / "base.css.j2")
+
+
+def test_canonical_sample_covers_every_layout():
+    script, plan = canonical_sample(DEFAULT_STYLE)
+    assert {sc.layout for sc in plan.scenes} == set(LayoutType)
+    assert abs(plan.duration - plan.scenes[-1].end) < 0.05
+    assert script.title and script.narration
+    for sc in plan.scenes:
+        if sc.layout in (LayoutType.photo_headline, LayoutType.stat):
+            assert sc.media is not None
+
+
+def test_reference_style_builds_full_project_through_new_path(tmp_path, style):
+    script, plan = canonical_sample(DEFAULT_STYLE)
+    media = tmp_path / "m.jpg"
+    Image.new("RGB", (1080, 1350), "#333333").save(media, "JPEG")
+    for sc in plan.scenes:
+        if sc.media:
+            sc.media.path = str(media)
+    voice = tmp_path / "v.wav"
+    with wave.open(str(voice), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(22050)
+        w.writeframes(b"".join(struct.pack("<h", 0) for _ in range(22050 * 2)))
+    b = HyperframesBuilder(style, style_id=DEFAULT_STYLE)
+    hf = b.build(tmp_path / "proj", plan, script, voice_wav=voice, cache_dir=tmp_path / "cache",
+                 music=False, sfx=False, captions=True, series="Style Preview")
+    comps = sorted(p.name for p in (hf / "compositions").glob("*.html"))
+    assert comps == ["captions.html", "s00.html", "s01.html", "s02.html", "s03.html"]
+    assert (hf / "index.html").exists()
+    assert (hf / "hyperframes.json").exists()

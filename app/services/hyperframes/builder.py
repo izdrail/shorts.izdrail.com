@@ -102,12 +102,25 @@ TRANSITIONS = {"gold_edge_slide": "Gold edge slide (reference look)", "fade": "C
 
 
 class HyperframesBuilder:
-    def __init__(self, style: StyleProfile, hf_templates: Path | None = None, hf_version: str = "0.9.100", default_transition: str = "gold_edge_slide"):
+    def __init__(self, style: StyleProfile, hf_templates: Path | None = None, hf_version: str = "0.9.100",
+                 default_transition: str = "gold_edge_slide", style_id: str = ""):
         self.default_transition = default_transition if default_transition in TRANSITIONS else "gold_edge_slide"
         self.style = style
+        self.style_id = style_id
         self.hf_version = hf_version
         root = hf_templates or HF_DIR
-        self.env = Environment(loader=FileSystemLoader([str(root / "templates"), str(root / "components")]),
+        # A style may override any shared template or component under
+        # hyperframes/styles/<style_id>/{templates,components}; whatever it does not
+        # override falls back to the shared templates, so the reference look is unchanged.
+        search: list[str] = []
+        if style_id:
+            from app.services.styles import overrides_dir
+            for sub in ("templates", "components"):
+                d = overrides_dir(style_id, root) / sub
+                if d.is_dir():
+                    search.append(str(d))
+        search += [str(root / "templates"), str(root / "components")]
+        self.env = Environment(loader=FileSystemLoader(search),
                                autoescape=select_autoescape(["html", "j2"], default=True),
                                undefined=StrictUndefined, trim_blocks=True, lstrip_blocks=True)
         self.root = root

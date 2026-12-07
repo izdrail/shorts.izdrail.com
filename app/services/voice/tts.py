@@ -136,14 +136,17 @@ class KokoroEngine(Engine):
     def synth(self, text, voice, language, speed, out_wav):
         import re
         import numpy as np
-        import scipy.io.wavfile as wavfile
         code = KOKORO_LANGS.get(language, KOKORO_LANGS.get(language[:2], "a"))
         kk = KOKORO_VOICES.get(voice, voice if re.fullmatch(r"[a-z]{2}_[a-z]+", voice or "") else self.default_voice)
         chunks = [a for _, _, a in self._pipeline(code)(text, voice=kk, speed=speed) if a is not None and len(a) > 0]
         if not chunks:
             raise TTSError(f"kokoro produced no audio for: {text[:50]!r}")
         full = (np.concatenate(chunks) * 32767).astype(np.int16)
-        wavfile.write(str(out_wav), 24000, full)
+        with wave.open(str(out_wav), "wb") as w:  # stdlib writer: scipy is not a declared dependency
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(24000)
+            w.writeframes(full.tobytes())
 
 
 class VideosRepoEngine(Engine):

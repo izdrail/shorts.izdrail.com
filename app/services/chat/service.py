@@ -15,6 +15,7 @@ from app.services.media.imagegen import offline_models_status
 from app.services.chat import scripting
 from app.services.chat.intents import Intent, STYLES, looks_like_script, parse_llm, parse_rules, spoken_seconds
 from app.services.chat.voices import VoicePick, VoiceSelector
+from app.services.media.article import find_link
 from app.services.planning.planner import plan_scenes
 from app.services.script.generator import script_from_text
 from app.services.script.llm import LLMError
@@ -22,21 +23,22 @@ from app.services.script.llm import LLMError
 STAGES = ["script", "plan", "voice", "captions", "media", "compose", "check", "qa", "render", "finalize"]
 INVALIDATING = {"edit_script", "shorter", "longer", "set_duration", "change_intro", "regenerate_all"}
 WPM = 124
-HELP = ("Create: paste a script, or tell me what video to make.\n"
+HELP = ("Create: paste a script, tell me what video to make, or paste a news or product page link and I will build a short from it.\n"
         "Edit: \"make it shorter\", \"make it 45 seconds\", \"scene 3 should say …\", \"change the introduction\", "
         "or paste a new script.\n"
         "Look: \"more cinematic\", \"make the images cartoon\", \"replace the third image\", \"use sd-turbo for the images\", "
-        "\"move scene 3 to position 1\", \"swap scenes 1 and 2\".\n"
+        "\"move scene 3 to position 1\", \"swap scenes 1 and 2\", \"add a call to action\".\n"
         "Sound: \"change the voice to a woman\", \"list voices\", \"preview voice ryan\", \"add subtitles\", "
         "\"list music\", \"use music Funkorama\", \"find music jazz\", \"remove the music\", \"turn the music down\", "
         "\"turn off sound effects\", or paste a YouTube link to use its audio.\n"
         "Colours: \"make the colours midnight\" (royal, midnight, forest, mono, or default).\n"
+        "Video style: \"list styles\", \"preview <name>\", \"use the <name> style\".\n"
         "Manage: \"what's in the queue\", \"list my shorts\", \"open <name>\", \"rename this short to …\", "
-        "\"duplicate this short\", \"new short about …\", \"download\", \"delete this short\", \"undo\".\n"
+        "\"duplicate this short\", \"new short about …\", \"download\", \"give me the thumbnail\", \"send me the srt\", \"delete this short\", \"undo\".\n"
         "Settings: \"show settings\", \"set default voice to en_GB-cori-medium\", \"set image model to sd-turbo\".\n"
         "Say \"stop\" to cancel the running job and \"retry\" after a failure.\n"
         "Ask: \"what voice is this?\", \"what music is this?\", \"what colours?\", \"how many scenes?\", \"what's left?\", "
-        "\"show me the script\".")
+        "\"show me the script\", \"what is the hook?\", \"how many words is it?\", \"give me the title and hashtags\".")
 
 SHORT_HELP = ("Try one of these: \"make it shorter\", \"change the voice to a woman\", \"more cinematic\", "
               "\"replace the third image\", \"turn the music down\", \"scene 2 should say ...\", \"download\". "
@@ -65,6 +67,9 @@ class ChatService:
         text = text.strip()
         if not text:
             raise ChatError("Paste your script or tell me what video to make.")
+        link = find_link(text)
+        if link and len(text.replace(link, " ").split()) <= 15:
+            return self._start_from_link(text, link)
         # short command-like texts never become projects; long pastes are scripts even if a line matches a rule
         it = parse_rules(text)
         if it is not None and len(text.split()) < 25:
@@ -94,6 +99,30 @@ class ChatService:
         self.db.add_message(pid, "assistant",
                             f"Got it. I'll split this into scenes, generate the images and narration, and render the video.\n"
                             f"Voice: {pick.reason}. Tell me if you want a different one.",
+                            "plan", {"voice": pick.voice, "engine": pick.engine, "language": pick.language})
+        self._queue(pid, "generate", {}, "Generate the Short")
+        return pid
+
+    def _start_from_link(self, text: str, link: str) -> str:
+        """A news article or product link (plus at most a few words of instruction) becomes a short built from that page:
+        the script is written from the page text and the scenes use the page's own pictures first."""
+        if self.llm is None:
+            raise ChatError("To write a short from a link I need the writing model, and it is not configured here. "
+                            "Paste the text of the article and I will do the rest.")
+        from urllib.parse import urlparse
+        host = (urlparse(link).hostname or "link").removeprefix("www.")
+        slug = (urlparse(link).path.rstrip("/").rsplit("/", 1)[-1] or host).rsplit(".", 1)[0]
+        title = " ".join(w for w in re.split(r"[-_]+", slug) if not w.isdigit())[:40].strip().title() or host
+        note = text.replace(link, " ").strip()
+        pick = self.voices.pick(f"{title} {note}")
+        req = GenerationRequest(topic=note if len(note.split()) >= 3 else "", source_url=link, duration_s=30.0, series_title="",
+                                language=pick.language, voice=pick.voice, tts_engine=pick.engine,
+                                visual_source=VisualSource.ai, music=True, captions=False)
+        pid = self.pl.create(req, title)
+        self.db.add_message(pid, "user", text)
+        self.db.add_message(pid, "assistant",
+                            f"Got it. I'll read the page on {host}, write the script from it, and build the short with the page's own "
+                            f"pictures where they fit.\nVoice: {pick.reason}. Tell me if you want a different one.",
                             "plan", {"voice": pick.voice, "engine": pick.engine, "language": pick.language})
         self._queue(pid, "generate", {}, "Generate the Short")
         return pid
@@ -330,6 +359,8 @@ class ChatService:
             return self._open(pid, a.get("title", ""))
         elif k == "download":
             self._download(pid)
+        elif k == "files":
+            self._files(pid, str(a.get("which") or ""))
         elif k == "duplicate":
             self._duplicate(pid)
         elif k == "new_project":
@@ -434,6 +465,22 @@ class ChatService:
                         f"{pick.reason.capitalize()}. Re-recording the narration and re-rendering; images are reused.")
         elif k in ("set_duration", "shorter", "longer"):
             self._duration(pid, k, a)
+        elif k == "video_style_preview":
+            self.db.add_message(pid, "assistant", self._style_preview_text(str(a.get("id") or "")))
+        elif k == "video_style":
+            sid = str(a.get("id") or "")
+            from app.services.styles import get_entry, style_ids
+            try:
+                entry = get_entry(self.pl.s.root, sid) if sid else None
+            except ValueError:
+                entry = None
+            if entry is None:
+                raise ChatError(f'I don\'t have a video style called "{a.get("name") or sid}". Say "list styles" to see them.')
+            if self.pl.request(pid).style_profile == entry.id:
+                self.db.add_message(pid, "assistant", f"This short already uses the {entry.name} style.")
+                return
+            self._queue(pid, "video_style", {"id": entry.id}, f"Video style: {entry.name}",
+                        f"Switching to the {entry.name} style. Re-rendering with the same script, narration and images.")
         elif k == "colours":
             preset = a.get("preset", "")
             if preset not in ("", "royal", "midnight", "forest", "mono"):
@@ -672,6 +719,18 @@ class ChatService:
         self.db.add_message(pid, "assistant", "Here it is:", "text",
                             {"links": [{"label": "Download MP4", "url": f"/files/{pid}/final.mp4"},
                                        {"label": "Download everything (zip)", "url": f"/projects/{pid}/export.zip"}]})
+
+    def _files(self, pid: str, which: str) -> None:
+        """Link one generated file (thumbnail, subtitle file, report) instead of making the user dig through the zip."""
+        names = {"thumbnail": ("thumbnail.jpg", "Thumbnail"), "srt": ("captions.srt", "Subtitle file (.srt)"),
+                 "report": ("report.md", "Generation report")}
+        if which not in names:
+            raise ChatError('Say "download" for the video, or ask for the "thumbnail", the "srt" subtitle file or the "report".')
+        p = self.db.get_project(pid)
+        fn, label = names[which]
+        if not (Path(p["dir"]) / fn).exists():
+            raise ChatError(f"The {label.lower()} is not ready yet. It appears once the video has rendered.")
+        self.db.add_message(pid, "assistant", "Here it is:", "text", {"links": [{"label": label, "url": f"/files/{pid}/{fn}"}]})
 
     def _duplicate(self, pid: str) -> None:
         """Same copy as the classic Duplicate button: settings kept, current script verbatim, generated in the background."""
@@ -928,14 +987,14 @@ class ChatService:
 
     # kinds whose effect is fully captured by a request+plan snapshot and can be rolled back with "undo"
     UNDOABLE = {"music_pick", "music_volume", "captions", "music", "sfx", "image_model", "image_style", "style",
-                "colours", "scene_move", "library_asset", "replace_image", "regenerate_all"}
+                "colours", "scene_move", "library_asset", "replace_image", "regenerate_all", "video_style"}
 
     def execute(self, pid: str, kind: str, args: dict, ctx: JobContext) -> None:
         pl = self.pl
         if kind in self.UNDOABLE and kind != "undo":
             pl.save_undo(pid, {"music_pick": "music track", "music_volume": "music volume", "captions": "subtitles",
                                "music": "music on/off", "sfx": "sound effects", "image_model": "image model",
-                               "image_style": "image style", "style": "image direction", "colours": "colours",
+                               "image_style": "image style", "style": "image direction", "colours": "colours", "video_style": "video style",
                                "scene_move": "scene order", "library_asset": "scene image", "replace_image": "scene image",
                                "regenerate_all": "new images"}.get(kind, kind))
         elif kind != "undo":
@@ -1003,6 +1062,9 @@ class ChatService:
             pos = max(0, min(after - 1, len(script.sections))) if after else len(script.sections)
             script.sections.insert(pos, Beat(text=args["text"]))
             self._rebuild_script(pid, ctx, script)
+        elif kind == "video_style":
+            self._ensure_prepared(pid, ctx)
+            self._save_req(pid, pl.request(pid).model_copy(update={"style_profile": args["id"]}))
         elif kind == "colours":
             self._ensure_prepared(pid, ctx)
             self._save_req(pid, pl.request(pid).model_copy(update={"theme_preset": args["preset"]}))
@@ -1125,9 +1187,55 @@ class ChatService:
                 "music": music_state,
                 "status": p["status"]}
 
+    def _style_list_text(self, current: str = "") -> str:
+        from app.services.styles import CATEGORIES, load_registry
+        reg = load_registry(self.pl.s.root)
+        lines = []
+        for cat in CATEGORIES:
+            names = [(e.name + (" (current)" if e.id == current else "")) for e in reg if e.category == cat]
+            if names:
+                lines.append(f"{cat.capitalize()}: " + ", ".join(names))
+        return ("Video styles:\n" + "\n".join(lines) +
+                '\nSay "use the <name> style" to switch (the script, narration and images are kept), or "preview <name>" to see one. '
+                "The full gallery with thumbnails is at /styles.")
+
+    def _style_preview_text(self, sid: str) -> str:
+        from app.services.styles import get_entry
+        try:
+            e = get_entry(self.pl.s.root, sid)
+        except ValueError as exc:
+            raise ChatError(str(exc)) from exc
+        root = Path(__file__).resolve().parents[3]
+        has_mp4 = bool(e.sample_video) and ((root / e.sample_video).exists() or (self.pl.s.root / e.sample_video).exists())
+        link = f" Sample video: /style-previews/{e.id}.mp4." if has_mp4 else ""
+        return f'{e.name} ({e.category}): {e.description}{link} Say "use the {e.name} style" to switch. Gallery: /styles.'
+
+    def _post_copy(self, pid: str) -> str:
+        """Ready-to-paste title, description and hashtags for this short (empty when the script is not made yet)."""
+        try:
+            sc = self.pl.load_script(pid)
+        except Exception:  # a missing or unreadable script just means there is no copy to offer
+            sc = None
+        if sc is None:
+            return ""
+        tags = " ".join(("#" + str(h).lstrip("#")) for h in (getattr(sc, "hashtags", None) or []) if str(h).strip())
+        parts = [f"Title: {sc.title}" if getattr(sc, "title", "") else "", f"Description: {sc.description}" if getattr(sc, "description", "") else "",
+                 f"Hashtags: {tags}" if tags else ""]
+        parts = [x for x in parts if x]
+        return ("\n\nCopy to paste when you post:\n" + "\n".join(parts)) if parts else ""
+
     def _project_info(self, pid: str, field: str, name: str = "") -> str:
         if field == "project_status":
             return self._named_project_status(pid, name)
+        if field in ("words", "hook"):
+            script = self.pl.load_script(pid)
+            if not script or not script.narration:
+                return "There is no script yet - it is written while the short generates."
+            if field == "hook":
+                return f'The opening line is: "{script.narration[0]}" Say "change the introduction" to rewrite it.'
+            n = sum(len(line.split()) for line in script.narration)
+            return (f"The script is {n} words across {len(script.narration)} scene{'s' if len(script.narration) != 1 else ''}, "
+                    f"about {int(round(n * 60 / WPM))} seconds spoken at the normal pace.")
         req = self.pl.request(pid)
         plan = self.pl.load_plan(pid)
         scenes = plan.scenes if plan else []
@@ -1200,6 +1308,12 @@ class ChatService:
             return ('I just make Shorts here - I can\'t do that one. Say "help" for what I can do.')
         if field == "library_delete":
             return ("I can't delete library images from chat - open the library and remove the image there.")
+        if field == "language":
+            names = {"en": "English", "ro": "Romanian", "es": "Spanish", "fr": "French", "de": "German", "it": "Italian",
+                     "pt": "Portuguese", "nl": "Dutch", "pl": "Polish", "ru": "Russian", "tr": "Turkish", "uk": "Ukrainian"}
+            code = (req.language or "en").strip().lower()
+            return (f"This short is in {names.get(code[:2], code)}. The script, voice and subtitles all follow the language "
+                    "it was written in.")
         if field == "duration":
             secs = int(round(plan.duration if plan else req.duration_s))
             return f'About {secs} seconds. Say "60 seconds" (or any length) to change it.'
@@ -1240,6 +1354,15 @@ class ChatService:
                     return f'The music is "{track["title"]}". Say "list music" for your tracks or "find music <words>" for more.' + pending
                 return "The music is a track that is no longer in your library." + pending
             return 'The music is the generated ambient bed. Say "find music <words>" to pick a real track.' + pending
+        if field == "video_styles":
+            return self._style_list_text(req.style_profile)
+        if field == "video_style":
+            from app.services.styles import get_entry
+            try:
+                e = get_entry(self.pl.s.root, req.style_profile)
+                return f'This short uses the {e.name} style ({e.category}): {e.description} Say "list styles" to see the others.'
+            except ValueError:
+                return f'This short uses the style "{req.style_profile}". Say "list styles" to see what is available.'
         if field == "colours":
             preset = req.theme_preset or "the style default"
             return f'Video colours: {preset}. Options: royal, midnight, forest, mono, or "default colours".'
@@ -1262,7 +1385,7 @@ class ChatService:
                     "it was written in.")
         if field == "publish":
             return ("I can't post or publish anywhere. Say \"download\" and post the MP4 yourself - it is sized "
-                    "for Shorts, Reels and TikTok.")
+                    "for Shorts, Reels and TikTok." + self._post_copy(pid))
         if field == "send":
             return "I can't send it to anyone. Say \"download\" and share the MP4 yourself."
         if field == "logo":

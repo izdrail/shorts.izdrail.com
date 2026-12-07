@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Video styles{% endblock %}
+{% block body %}
+<h1>Video styles</h1>
+<p class="muted">Pick how your short looks. Switching a style keeps the script, narration and images; only the look changes at the next render.{% if pid %} Choosing a style here applies it to this short.{% endif %}</p>
+<style>
+.sg{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;margin:8px 0 24px}
+.sc{border:1px solid #3a3a44;border-radius:10px;overflow:hidden;background:#17171c;display:flex;flex-direction:column}
+.sc.cur{outline:2px solid #c9a24b}
+.sc .th{aspect-ratio:9/16;max-height:300px;background:#22222a;display:flex;align-items:center;justify-content:center;color:#888;font-size:13px;overflow:hidden}
+.sc .th img,.sc .th video{width:100%;height:100%;object-fit:cover}
+.sc .bd{padding:8px 10px;display:flex;flex-direction:column;gap:4px;flex:1}
+.sc .bd p{margin:0;font-size:12.5px;color:#aaa;flex:1}
+.sc .badge-cur{color:#c9a24b;font-weight:600;font-size:12px}
+</style>
+{% if not groups %}<p>No styles registered.</p>{% endif %}
+{% for cat, items in groups %}
+<h2>{{ cat | capitalize }}</h2>
+<div class="sg">
+{% for e, has_jpg, has_mp4 in items %}
+<div class="sc {{ 'cur' if e.id == current }}">
+ <div class="th">{% if has_mp4 %}<video src="/style-previews/{{ e.id }}.mp4" poster="{% if has_jpg %}/style-previews/{{ e.id }}.jpg{% endif %}" controls preload="none" playsinline></video>
+ {% elif has_jpg %}<img src="/style-previews/{{ e.id }}.jpg" alt="{{ e.name }} preview" loading="lazy">{% else %}Preview coming soon{% endif %}</div>
+ <div class="bd"><b>{{ e.name }}</b>{% if e.id == current %} <span class="badge-cur">Selected</span>{% endif %}
+ <p>{{ e.description }}</p>
+ {% if pid %}<form method="post" action="/projects/{{ pid }}/video-style" class="inline"><input type="hidden" name="video_style" value="{{ e.id }}"><button {{ 'disabled' if e.id == current }}>{{ 'Selected' if e.id == current else 'Use this style' }}</button></form>
+ {% else %}<small class="muted">Open a short, then choose a style here, or say &ldquo;use the {{ e.name }} style&rdquo; in chat.</small>{% endif %}</div>
+</div>
+{% endfor %}
+</div>
+{% endfor %}
+{% endblock %}

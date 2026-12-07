@@ -124,7 +124,8 @@ class ScriptService:
             return fit_script_to_duration(self._offline(req), req.duration_s)
         words = int(req.duration_s * 124 / 60)
         prompt = PROMPT.format(dur=req.duration_s, words=words, topic=req.topic or "the article below",
-                               source=f"Source text:\n{source_text[:4000]}" if source_text else "")
+                               source=("Source page (write the short from it: use only facts stated in this text, no outside claims; for a product, "
+                                       f"say what it is, what stands out and who it suits):\n{source_text[:4000]}") if source_text else "")
         try:
             data = parse_json_block(self.llm.complete(prompt, json_mode=True))
             sc = Script(title=data["title"], hook=data["hook"],

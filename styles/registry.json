@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "styles": [
+    {
+      "id": "reference-style",
+      "name": "Royal News Cards",
+      "description": "The reference look: cream and gold editorial cards on a deep burgundy ground, Playfair Display headlines, gold edge slide transitions.",
+      "category": "cinematic",
+      "thumbnail": "styles/previews/reference-style.jpg",
+      "sample_video": "styles/previews/reference-style.mp4",
+      "defaults": {},
+      "options": ["theme_preset", "palette", "transition"],
+      "capabilities": {"caption_modes": ["cards", "none"], "layouts": ["title", "photo_headline", "stat", "outro"]}
+    }
+  ]
+}

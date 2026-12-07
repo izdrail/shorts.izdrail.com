@@ -97,7 +97,7 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
             "voices_by_engine": {e: ctx.pipeline.tts.voices(e) for e in engines},
             "tracks": ctx.pipeline.music.list(), "presets": PRESETS, "video_keys": VIDEO_KEYS,
             "defaults": {**PRESETS["royal"], **saved.get("video_palette", {})},
-            "style_choices": STYLE_CHOICES, "default_preset": saved.get("video_preset", "royal"), "xtts_ok": ctx.pipeline.tts.engines["xtts"].available()})
+            "style_choices": STYLE_CHOICES, "video_styles": video_styles_by_category(), "default_preset": saved.get("video_preset", "royal"), "xtts_ok": ctx.pipeline.tts.engines["xtts"].available()})
 
     @api.post("/projects")
     def create_project(topic: str = Form(""), script_text: str = Form(""), source_url: str = Form(""),
@@ -107,7 +107,10 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
                        offline: bool = Form(False), auto_render: bool = Form(False), music_track: str = Form(""),
                        theme_preset: str = Form(""), custom_colors: bool = Form(False), pal_bg_top: str = Form(""),
                        pal_bg_bottom: str = Form(""), pal_panel: str = Form(""), pal_cream: str = Form(""),
-                       pal_gold: str = Form(""), pal_gold_dim: str = Form(""), pal_frame_line: str = Form(""), image_style: str = Form("")):
+                       pal_gold: str = Form(""), pal_gold_dim: str = Form(""), pal_frame_line: str = Form(""), image_style: str = Form(""), video_style: str = Form("")):
+        from app.services.styles import style_ids
+        if video_style and video_style not in style_ids(ctx.settings.root):
+            raise HTTPException(422, "unknown video style")
         pal = {}
         if custom_colors:
             pal = {k: v for k, v in {"bg_top": pal_bg_top, "bg_bottom": pal_bg_bottom, "panel": pal_panel, "cream": pal_cream,
@@ -117,7 +120,8 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
                                     language=language, voice=voice, tts_engine=tts_engine,
                                     visual_source=VisualSource(visual_source), music=music, sfx=sfx, captions=captions,
                                     series_title=series_title, offline=offline, music_track=music_track,
-                                    theme_preset=theme_preset, palette=pal, image_style=image_style if image_style in STYLE_CHOICES else "")
+                                    theme_preset=theme_preset, palette=pal, image_style=image_style if image_style in STYLE_CHOICES else "",
+                                    **({"style_profile": video_style} if video_style else {}))
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         pid = ctx.pipeline.create(req, topic)
@@ -150,8 +154,52 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
             "scene_history": scene_image_history(pid, ctx.pipeline.load_plan(pid)),
             "history": ctx.db.history(pid)[:15], "assets": ctx.pipeline.lib.all()[:60],
             "req": ctx.pipeline.request(pid), "transitions": TRANSITIONS_MAP,
-            "style_choices": STYLE_CHOICES, "style_note": MODEL_STYLE_NOTE.get(ctx.settings.image_offline_model, ""),
+            "style_choices": STYLE_CHOICES, "video_styles": video_styles_by_category(),
+            "style_note": MODEL_STYLE_NOTE.get(ctx.settings.image_offline_model, ""),
             "default_style": ctx.settings.image_style})
+
+    def video_styles_by_category() -> list[tuple[str, list]]:
+        from app.services.styles import CATEGORIES, load_registry
+        reg = load_registry(ctx.settings.root)
+        return [(c, [e for e in reg if e.category == c]) for c in CATEGORIES if any(e.category == c for e in reg)]
+
+    def _preview_file(name: str):
+        from app.services.styles import style_ids
+        stem, _, ext = name.rpartition(".")
+        if ext not in ("jpg", "mp4") or stem not in style_ids(ctx.settings.root):
+            return None
+        for base in (ctx.settings.root, BASE.parent):
+            f = base / "styles" / "previews" / name
+            if f.is_file():
+                return f
+        return None
+
+    @api.get("/style-previews/{name}")
+    def style_preview(name: str):
+        f = _preview_file(name)
+        if f is None:
+            raise HTTPException(404, "no preview for that style yet")
+        return FileResponse(f)
+
+    @api.get("/styles", response_class=HTMLResponse)
+    def styles_page(request: Request, pid: str = ""):
+        cur = ""
+        if pid:
+            project_or_404(pid)
+            cur = ctx.pipeline.request(pid).style_profile
+        groups = [(c, [(e, _preview_file(e.id + ".jpg") is not None, _preview_file(e.id + ".mp4") is not None) for e in es])
+                  for c, es in video_styles_by_category()]
+        return tpl.TemplateResponse(request, "styles.html", {"groups": groups, "pid": pid, "current": cur})
+
+    @api.post("/projects/{pid}/video-style")
+    def set_video_style(pid: str, video_style: str = Form(...)):
+        from app.services.styles import style_ids
+        project_or_404(pid)
+        if video_style not in style_ids(ctx.settings.root):
+            raise HTTPException(422, "unknown video style")
+        req = ctx.pipeline.request(pid).model_copy(update={"style_profile": video_style})
+        ctx.db.update_project(pid, request=req.model_dump(mode="json"))  # takes effect at the next render; script, voice and images stay
+        return RedirectResponse(f"/projects/{pid}", 303)
 
     @api.post("/projects/{pid}/image-style")
     def set_image_style(pid: str, image_style: str = Form("")):

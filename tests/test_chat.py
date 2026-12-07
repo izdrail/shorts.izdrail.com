@@ -1756,3 +1756,215 @@ def test_pick_varies_voice_across_scripts_and_is_stable_per_script():
     voices = {s.pick(t).voice for t in texts}
     assert len(voices) > 1 and all(v.startswith("bm_") for v in voices)  # varies, still male British for a news script
     assert s.pick(texts[0]).voice == s.pick(texts[0]).voice  # same script, same voice (retries stay stable)
+
+
+def _link_env(env, monkeypatch, images):
+    """A pasted article link: the page is faked at the edge, the script writer is faked, everything else is real."""
+    ctx, c, *_, chat = env[0], env[1], env[2], env[4]
+    from app.services.media import article as art
+    page = art.Article(url="https://news.example.com/a/council-bridge", title="Council approves new bridge", site="Daily Example",
+                       text="The council voted 7 to 2 on Tuesday to approve a river bridge.", images=images)
+    monkeypatch.setattr(art, "read_article", lambda url, session=None: page)
+    seen = {}
+
+    class LLM:
+        def complete(self, p, json_mode=False):
+            seen.setdefault("prompt", p)  # the first call is the script writer; later ones are title refinement
+            return json.dumps({"title": "Bridge Approved", "hook": "A new bridge is coming.", "cta": "",
+                               "sections": [{"text": "The council voted seven to two on Tuesday.", "visual": "river bridge"},
+                                            {"text": "The bridge crosses the river at the old ferry site.", "visual": "river crossing"},
+                                            {"text": "Work could start next spring.", "visual": "construction site"}],
+                               "description": "d", "hashtags": ["#news"]})
+    chat.llm = LLM()
+    ctx.pipeline.scripts.llm = chat.llm
+
+    def dl(url, dest):
+        from PIL import ImageDraw  # distinct layouts: flat colours would all hash the same and read as duplicates
+        im = Image.new("RGB", (800, 600), (30, 40, 90)); d = ImageDraw.Draw(im)
+        n = 1 if url.endswith("1.jpg") else 2
+        d.rectangle([0, 0, 800 // (n + 1), 600], fill=(240, 240, 240)) if n == 1 else d.ellipse([300, 100, 700, 500], fill=(250, 200, 0))
+        b = io.BytesIO(); im.save(b, "PNG"); Path(dest).write_bytes(b.getvalue())
+    ctx.pipeline.discovery._download = dl
+    return ctx, c, seen
+
+
+def test_link_becomes_a_short_from_the_page_with_its_pictures(env, monkeypatch):
+    ctx, c, seen = _link_env(env, monkeypatch, ["https://news.example.com/i/1.jpg", "https://news.example.com/i/2.jpg"])
+    r = c.post("/api/chat", json={"text": "make a short from https://news.example.com/a/council-bridge"})
+    assert r.status_code == 200, r.text
+    pid = r.json()["project_id"]
+    idle(ctx, pid)
+    assert ctx.pipeline.request(pid).source_url == "https://news.example.com/a/council-bridge"
+    assert "voted 7 to 2" in seen["prompt"] and "only facts stated" in seen["prompt"]
+    plan = ctx.pipeline.load_plan(pid)
+    srcs = [s.media.source for s in plan.scenes if s.media]
+    assert srcs.count("source-page") == 2, srcs     # both page pictures were used, in order, then the normal route took over
+    assert [s.media.source_url for s in plan.scenes if s.media and s.media.source == "source-page"] == \
+        ["https://news.example.com/i/1.jpg", "https://news.example.com/i/2.jpg"]
+    assert (ctx.pipeline.pdir(pid) / "article.json").exists()
+    assert ctx.pipeline.load_script(pid).description.endswith("Source: https://news.example.com/a/council-bridge")
+
+
+def test_youtube_link_and_long_scripts_with_a_link_are_not_link_shorts(env):
+    from app.services.media.article import find_link
+    assert find_link("https://youtu.be/dQw4w9WgXcQ") is None
+    ctx, c, *_ = env
+    r = c.post("/api/chat", json={"text": SCRIPT + " Read more at https://news.example.com/a/1"})
+    assert r.status_code == 200
+    pid = r.json()["project_id"]
+    idle(ctx, pid)
+    assert ctx.pipeline.request(pid).source_url == ""
+
+
+def test_unreadable_link_fails_with_a_plain_reason(env, monkeypatch):
+    ctx, c, seen = _link_env(env, monkeypatch, [])
+    from app.services.media import article as art
+    from app.services.media.safety import UnsafeInput
+
+    def boom(url, session=None):
+        raise UnsafeInput("news.example.com resolves to a non-public address")
+    monkeypatch.setattr(art, "read_article", boom)
+    r = c.post("/api/chat", json={"text": "https://news.example.com/a/x"})
+    pid = r.json()["project_id"]
+    idle(ctx, pid)
+    msgs = " ".join(m["text"] for m in c.get(f"/api/chat/{pid}").json()["messages"] if m["role"] == "assistant")
+    assert "can't use that link" in msgs, msgs
+
+
+@pytest.mark.parametrize("text,kind", [
+    ("https://news.example.com/a/council-bridge", "new_project"),
+    ("make a short from https://shop.example.com/p/blue-mug", "new_project"),
+    ("turn this into a video https://news.example.com/a/1", "new_project"),
+    ("https://youtu.be/dQw4w9WgXcQ", "music_youtube"),
+    ("the voice sounds odd, see https://news.example.com/a/1 for how it should read, thanks a lot for everything you did today", None),
+])
+def test_links_in_a_project_chat(text, kind):
+    it = parse_rules(text)
+    assert (it.kind if it else None) == kind, (text, it)
+
+
+def test_link_pasted_in_a_project_chat_starts_a_new_short_from_the_page(env, monkeypatch):
+    ctx, c, seen = _link_env(env, monkeypatch, ["https://news.example.com/i/1.jpg"])
+    pid = start(env)
+    r = c.post(f"/api/chat/{pid}/messages", json={"text": "make a short from https://news.example.com/a/council-bridge"})
+    assert r.status_code == 200, r.text
+    new = [p for p in ctx.db.list_projects() if p["id"] != pid and ctx.pipeline.request(p["id"]).source_url]
+    assert len(new) == 1
+    idle(ctx, new[0]["id"])
+    assert any("voted seven to two" in t for t in ctx.pipeline.load_script(new[0]["id"]).narration)  # written from the page
+
+
+@pytest.mark.parametrize("text", ["give me the title and hashtags", "write the description and hashtags",
+                                  "what title and hashtags should I use to post it"])
+def test_post_copy_phrases_reach_publish_info(text):
+    from app.services.chat.intents import parse_rules
+    it = parse_rules(text)
+    assert it is not None and it.kind == "project_info" and it.args == {"field": "publish"}
+
+
+def test_help_mentions_page_links_and_post_copy():
+    from app.services.chat.service import HELP
+    assert "news or product page link" in HELP
+    assert "title and hashtags" in HELP
+
+
+@pytest.mark.parametrize("text,which", [("give me the thumbnail", "thumbnail"), ("show me the cover image", "thumbnail"),
+                                        ("send me the srt", "srt"), ("get the subtitles file", "srt"),
+                                        ("download the report", "report"), ("where's my thumbnail", "thumbnail")])
+def test_file_requests_parse_to_files_intent(text, which):
+    from app.services.chat.intents import parse_rules
+    it = parse_rules(text)
+    assert it is not None and it.kind == "files" and it.args == {"which": which}
+
+
+def test_file_requests_do_not_steal_download_or_script():
+    from app.services.chat.intents import parse_rules
+    assert parse_rules("download").kind == "download"
+    assert parse_rules("give me the zip").kind == "download"
+    assert parse_rules("show me the script").kind == "project_info"
+
+
+def test_files_handler_links_existing_file_and_refuses_missing(tmp_path):
+    from types import SimpleNamespace
+    from app.services.chat.service import ChatError, ChatService
+    sent = []
+    fake = SimpleNamespace(db=SimpleNamespace(get_project=lambda pid: {"dir": str(tmp_path)},
+                                              add_message=lambda pid, role, text, kind="text", data=None: sent.append(data)))
+    with pytest.raises(ChatError):
+        ChatService._files(fake, "p1", "thumbnail")
+    (tmp_path / "thumbnail.jpg").write_bytes(b"x")
+    ChatService._files(fake, "p1", "thumbnail")
+    assert sent == [{"links": [{"label": "Thumbnail", "url": "/files/p1/thumbnail.jpg"}]}]
+    with pytest.raises(ChatError):
+        ChatService._files(fake, "p1", "nonsense")
+
+
+@pytest.mark.parametrize("text,field", [("how many words is it", "words"), ("how many words are in the script", "words"),
+                                        ("word count", "words"), ("what is the hook", "hook"),
+                                        ("what's the opening line", "hook"), ("what is the introduction", "hook")])
+def test_word_count_and_hook_questions_parse(text, field):
+    from app.services.chat.intents import parse_rules
+    it = parse_rules(text)
+    assert it is not None and it.kind == "project_info" and it.args == {"field": field}
+
+
+def test_word_count_and_hook_do_not_shadow_script_or_intro_edit():
+    from app.services.chat.intents import parse_rules
+    assert parse_rules("show me the script").args == {"field": "script"}
+    assert parse_rules("change the introduction").kind == "change_intro"
+
+
+def test_word_count_and_hook_answers():
+    from types import SimpleNamespace
+    from app.services.chat.service import ChatService
+    script = SimpleNamespace(narration=["One two three four five.", "Six seven eight nine ten eleven."])
+    fake = SimpleNamespace(pl=SimpleNamespace(load_script=lambda pid: script))
+    hook = ChatService._project_info(fake, "p1", "hook")
+    assert "One two three four five." in hook and "change the introduction" in hook
+    words = ChatService._project_info(fake, "p1", "words")
+    assert "11 words across 2 scenes" in words and "5 seconds" in words
+    fake.pl = SimpleNamespace(load_script=lambda pid: None)
+    assert "no script yet" in ChatService._project_info(fake, "p1", "words")
+
+
+@pytest.mark.parametrize("text,line", [("add a call to action", "Follow for more."), ("add a cta", "Follow for more."),
+                                       ("end with a call to action", "Follow for more."),
+                                       ("ask viewers to subscribe at the end", "Subscribe for more."),
+                                       ("tell them to like and subscribe", "Like and follow for more."),
+                                       ("tell them to share", "Share this with a friend."),
+                                       ("add a call to action saying follow my page", "follow my page")])
+def test_call_to_action_adds_a_closing_scene(text, line):
+    from app.services.chat.intents import parse_rules
+    it = parse_rules(text)
+    assert it is not None and it.kind == "scene_add" and it.args == {"text": line, "after": 0}
+
+
+def test_call_to_action_rule_leaves_other_scene_edits_alone():
+    from app.services.chat.intents import parse_rules
+    assert parse_rules("add a scene about prices").args == {"text": "prices", "after": 0}
+    assert parse_rules("scene 2 should say add a call to action").kind == "scene_say"
+
+
+@pytest.mark.parametrize("text,field", [("is the voice a man or woman", "voice"), ("who is the narrator", "voice"),
+                                        ("what voice is this", "voice"), ("what language is it", "language"),
+                                        ("what language", "language"), ("what's the total duration", "duration"),
+                                        ("what is the length", "duration")])
+def test_questions_about_voice_language_duration_never_change_anything(text, field):
+    from app.services.chat.intents import parse_rules
+    it = parse_rules(text)
+    assert it is not None and it.kind == "project_info" and it.args == {"field": field}
+
+
+def test_voice_change_commands_still_change_the_voice():
+    from app.services.chat.intents import parse_rules
+    for t in ("change the voice to a woman", "use a calmer voice", "make the voice deeper"):
+        assert parse_rules(t).kind == "change_voice"
+
+
+def test_language_answer_names_the_language():
+    from types import SimpleNamespace
+    from app.services.chat.service import ChatService
+    fake = SimpleNamespace(pl=SimpleNamespace(request=lambda pid: SimpleNamespace(language="ro"), load_plan=lambda pid: None))
+    assert "Romanian" in ChatService._project_info(fake, "p1", "language")
+    fake.pl = SimpleNamespace(request=lambda pid: SimpleNamespace(language="xx"), load_plan=lambda pid: None)
+    assert "xx" in ChatService._project_info(fake, "p1", "language")

@@ -70,6 +70,66 @@ def generate(req: GenerationRequest, title: str = "", render: bool = True) -> in
     return 0
 
 
+def previews(style_id: str = "", render: bool = False) -> int:
+    """Build the canonical sample short for each registered style and snapshot (or render)
+    preview assets into styles/previews/<id>.jpg (and .mp4 with --render).
+    Runs HyperFrames for real, so run it where node/npx is installed (the render host)."""
+    import math
+    import struct
+    import tempfile
+    import wave
+    from PIL import Image
+    from app.services.hyperframes.builder import HyperframesBuilder
+    from app.services.hyperframes.runner import HyperframesRunner, normalize_loudness
+    from app.services.pipeline import load_style
+    from app.services.styles import canonical_sample, get_entry, load_registry
+
+    s = get_settings()
+    entries = [get_entry(s.root, style_id)] if style_id else load_registry(s.root)
+    if not entries:
+        print("no styles registered")
+        return 1
+    out_dir = Path(__file__).resolve().parents[1] / "styles" / "previews"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    runner = HyperframesRunner(s.hyperframes_cmd)
+    rc = 0
+    for e in entries:
+        try:
+            style = load_style(s, e.id)
+            script, plan = canonical_sample(e.id)
+            with tempfile.TemporaryDirectory(prefix=f"preview-{e.id}-") as tmp:
+                tmp = Path(tmp)
+                media = tmp / "sample.jpg"
+                Image.new("RGB", (1080, 1350), style.palette.get("panel", "#333333")).save(media, "JPEG")
+                for sc in plan.scenes:
+                    if sc.media:
+                        sc.media.path = str(media)
+                voice = tmp / "voice.wav"
+                with wave.open(str(voice), "wb") as w:
+                    w.setnchannels(1)
+                    w.setsampwidth(2)
+                    w.setframerate(22050)
+                    frames = b"".join(
+                        struct.pack("<h", int(12000 * math.sin(2 * math.pi * 220 * t / 22050)))
+                        for t in range(int(22050 * plan.duration)))
+                    w.writeframes(frames)
+                b = HyperframesBuilder(style, hf_version=s.hyperframes_version,
+                                       default_transition=s.default_transition, style_id=e.id)
+                hf = b.build(tmp / "project", plan, script, voice_wav=voice, cache_dir=tmp / "cache",
+                             music=False, sfx=False, captions=True, series="Style Preview")
+                pngs = runner.snapshot(hf, [plan.duration * 0.35], tmp / "shots")
+                Image.open(pngs[0]).convert("RGB").save(out_dir / f"{e.id}.jpg", "JPEG", quality=85)
+                if render:
+                    mp4 = runner.render(hf, tmp / "sample.mp4", quality="standard")
+                    normalize_loudness(mp4)
+                    shutil.copy2(mp4, out_dir / f"{e.id}.mp4")
+            print(f"[ok] {e.id}: {out_dir / (e.id + '.jpg')}")
+        except Exception as exc:  # noqa: BLE001 - report every style, fail at the end
+            print(f"[FAIL] {e.id}: {exc}")
+            rc = 1
+    return rc
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser("shorts-studio")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -94,6 +154,9 @@ def main(argv: list[str] | None = None) -> int:
     bp = sub.add_parser("bench-images", help="time local image generation (seconds per image) with the configured cartoon model")
     bp.add_argument("-n", type=int, default=3)
     sub.add_parser("hash-password", help="print an ADMIN_PASSWORD_HASH for the login gate")
+    pv = sub.add_parser("previews", help="snapshot (or render) the canonical sample short per registered style into styles/previews/")
+    pv.add_argument("--style", default="", help="one style id (default: every registered style)")
+    pv.add_argument("--render", action="store_true", help="also render a sample MP4 per style (slower)")
     sv = sub.add_parser("serve")
     sv.add_argument("--host", default="127.0.0.1")
     sv.add_argument("--port", type=int, default=8000)
@@ -147,6 +210,8 @@ def main(argv: list[str] | None = None) -> int:
                 t1 = time.time(); b.generate(p, 512, 512, 2 + i); ts.append(time.time() - t1)
             print(f"{label}: first call (incl. load) {load:.1f}s; per image {sum(ts)/len(ts):.1f}s (runs: {[round(t,1) for t in ts]})")
         return 0
+    if a.cmd == "previews":
+        return previews(a.style, a.render)
     if a.cmd == "hash-password":
         import getpass
         from app.auth import hash_password

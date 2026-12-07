@@ -415,7 +415,9 @@ def test_xtts_isolated_failure_is_honest_tts_error(tmp_path, monkeypatch):
         assert "isolated XTTS failed" in str(e) and "TTS" in str(e)
 
 
-def test_xtts_without_env_falls_back_to_inprocess(tmp_path):
+def test_xtts_without_env_falls_back_to_inprocess(tmp_path, monkeypatch):
+    import sys
+    monkeypatch.setitem(sys.modules, "TTS", None)  # hermetic: pretend coqui TTS is not installed (it is on the production image)
     from app.services.voice.clone import VoiceLibrary, XTTSEngine
     lib = VoiceLibrary(tmp_path / "voice_samples")
     eng = XTTSEngine(lib, env_python=str(tmp_path / "nope" / "python"))
@@ -439,3 +441,21 @@ def test_auto_engine_lists_kokoro_voices_when_available(settings, monkeypatch):
     assert "bf_emma" in vs or "bm_george" in vs and len(vs) > 3  # the default engine offers a real choice of voices
     monkeypatch.setattr(t.engines["kokoro"], "available", lambda: False)
     assert settings.coqui_speaker in t.voices("auto")
+
+
+def test_kokoro_synth_writes_wav_without_scipy(tmp_path, monkeypatch):
+    import sys
+    import wave
+    np = pytest.importorskip("numpy")
+    from app.services.voice.tts import KokoroEngine
+    monkeypatch.setitem(sys.modules, "scipy", None)  # prove scipy is not needed
+    monkeypatch.setitem(sys.modules, "scipy.io", None)
+    monkeypatch.setitem(sys.modules, "scipy.io.wavfile", None)
+    eng = KokoroEngine.__new__(KokoroEngine)
+    eng.default_voice = "af_heart"
+    audio = (np.sin(np.linspace(0, 200, 2400)) * 0.5).astype("float32")
+    eng._pipeline = lambda code: (lambda text, voice, speed: iter([(None, None, audio)]))
+    out = tmp_path / "k.wav"
+    eng.synth("hello there", "af_heart", "en", 1.0, out)
+    with wave.open(str(out), "rb") as w:
+        assert (w.getnchannels(), w.getsampwidth(), w.getframerate(), w.getnframes()) == (1, 2, 24000, 2400)
