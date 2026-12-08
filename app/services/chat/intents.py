@@ -449,7 +449,8 @@ def parse_rules(text: str) -> Intent | None:
         return Intent("project_info", {"field": "translate"})
     if re.search(r"\b(put|add|show|burn)\s+(the\s+)?words?\s+on(\s+the)?\s*(screen|video)\b", t):
         return Intent("captions", {"on": True})
-    if re.search(r"\bhow long is (the|this|my) (video|short)\b", t) or \
+    if re.search(r"\bhow long is (the|this|my) (video|short)\b|\bhow long is (it|that)\b", t) or \
+            re.fullmatch(r"(how long|duration|length|runtime|the duration|the length)[?.!]*", t) or \
             re.fullmatch(r"(what'?s|whats|what is) the (total |full )?(duration|length|runtime)( of (it|this|the (video|short)))?[.?!]?", t):
         return Intent("project_info", {"field": "duration"})
     if re.search(r"\bwhat('?s| is)\b.*\b(called|titled|the (title|name))\b", t) or \
@@ -633,7 +634,7 @@ def parse_rules(text: str) -> Intent | None:
         return Intent("style", {"word": "", "clear": True})
     if re.search(r"\b(what|which)\b.*\b(style|look|vibe|aesthetic)\b", t) or \
             re.search(r"\b(style|look)\s+(is|am)\s+(it|this|i)\s+using\b", t):
-        return Intent("project_info", {"field": "engine"})
+        return Intent("project_info", {"field": "style_both"})   # video style and image style together
     for w, desc in STYLES.items():
         if re.search(rf"\b{w}\b", t) and re.search(r"\b(more|make|look|style|feel|go|add|bit|slightly|much|should be|be|colou?rs?|lighting)\b", t):
             return Intent("style", {"word": w, "note": desc})
@@ -664,14 +665,41 @@ Message: {msg}
 JSON:"""
 
 
+LLM_TIMEOUT_S = 4.0       # a chat message must never wait on a dead Ollama for minutes
+LLM_COOLDOWN_S = 60.0     # after a failed or slow call, skip the LLM for this long (circuit breaker)
+_llm_down_until = 0.0
+
+
+def _complete_with_timeout(llm, prompt: str, timeout: float) -> str:
+    import threading
+    box: dict = {}
+
+    def run():
+        try:
+            box["out"] = llm.complete(prompt, json_mode=True)
+        except Exception as exc:  # noqa: BLE001
+            box["err"] = exc
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    t.join(timeout)
+    if t.is_alive():
+        raise TimeoutError(f"LLM did not answer within {timeout:g}s")
+    if "err" in box:
+        raise box["err"]
+    return box["out"]
+
+
 def parse_llm(text: str, llm) -> Intent | None:
     """Classify with the LLM. Returns None when it is unavailable or answers outside the whitelist."""
-    if llm is None:
+    global _llm_down_until
+    import time
+    if llm is None or time.monotonic() < _llm_down_until:
         return None
     from app.services.script.llm import parse_json_block
     try:
-        d = parse_json_block(llm.complete(LLM_PROMPT.format(kinds=sorted(KINDS), msg=text.strip()[:600]), json_mode=True))
-    except Exception:  # noqa: BLE001 - LLM down or malformed: the caller says so honestly
+        d = parse_json_block(_complete_with_timeout(llm, LLM_PROMPT.format(kinds=sorted(KINDS), msg=text.strip()[:600]), LLM_TIMEOUT_S))
+    except Exception:  # noqa: BLE001 - LLM down, slow or malformed: the caller says so honestly
+        _llm_down_until = time.monotonic() + LLM_COOLDOWN_S
         return None
     kind = d.get("kind")
     if kind not in KINDS:

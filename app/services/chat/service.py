@@ -1415,6 +1415,16 @@ class ChatService:
             return ans
         if field == "scenes":
             return f"This short has {len(scenes)} scene{'s' if len(scenes) != 1 else ''}."
+        if field == "style_both":
+            from app.services.styles import get_entry
+            try:
+                vname = get_entry(self.pl.s.root, req.style_profile).name
+            except Exception:  # noqa: BLE001 - cosmetic
+                vname = req.style_profile
+            istyle = req.image_style or getattr(self.pl.s, "image_style", "") or "default"
+            imodel = req.image_model or getattr(self.pl.s, "image_offline_model", "")
+            return (f"Video style: {vname}" + (f" ({req.style_note})" if req.style_note else "")
+                    + f". Images: {istyle}" + (f" ({imodel})" if imodel else "") + '. Say "list styles" to see the video styles.')
         if field == "engine":
             style = req.image_style or getattr(self.pl.s, "image_style", "")
             if not made:
@@ -1425,7 +1435,7 @@ class ChatService:
             gen = [s for s in made if s.media.source == "ai-generated"]
             if gen:
                 models = sorted({s.media.creator or "the local model" for s in gen})
-                parts.append(f"{len(gen)} made here with {', '.join(models)}")
+                parts.append(f"{len(gen)} AI-generated ({', '.join(models)})")
             stock = [s for s in made if s.media.source not in ("", "ai-generated", "offline-placeholder")]
             if stock:
                 srcs = sorted({s.media.source for s in stock})

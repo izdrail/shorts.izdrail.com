@@ -1646,7 +1646,7 @@ def test_project_info_engine_reports_actual_provenance(env):
     ctx.pipeline.s.image_offline_model = "some-new-default"
     st = say(env, pid, "what engine makes the images?")
     ans = st["messages"][-1]["text"]
-    assert recorded in ans and "some-new-default" not in ans and "made here" in ans
+    assert recorded in ans and "some-new-default" not in ans and "AI-generated" in ans
     # with nothing generated yet, the answer is labelled as the configured default
     for s in made:
         Path(s.media.path).unlink()
