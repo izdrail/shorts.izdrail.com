@@ -1,0 +1,45 @@
+<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'><link rel=stylesheet href='app/static/studio.css'><style>:root{--bg:#0f172a;--panel:#151c34;--panel2:#1a2340;--ink:#e5e7eb;--line:#2b3556;--gold:#a78bfa;--ongold:#0f172a;--muted:#94a3b8}body{background:#0f172a;color:#e5e7eb;font-family:sans-serif}.badge{padding:2px 8px;border-radius:10px;background:#2f6f3e}.badge.failed{background:#8a2a2a}</style></head><body><main>
+<h1>Queue <small class="muted">1 active</small></h1>
+<section class="card">
+
+<div class="tscroll"><table class="queue" id="queue-table" data-active="1"><thead><tr><th>Project</th><th>Job</th><th>Status</th><th>Stage</th><th>Progress</th><th>Left</th><th>Started</th><th>Age</th><th></th></tr></thead><tbody>
+<tr id="job-acf9f1c000a6">
+ <td><a href="/projects/p">AI Agent Alliance</a></td>
+ <td><code>acf9f1c000a6</code> <small class="muted">chat_action</small></td>
+ <td><span class="badge done">done</span></td>
+ <td>done</td>
+ <td><div class="bar small"><div style="width:100%"></div></div> <small>100%</small></td>
+ <td><span class="muted">-</span></td>
+ <td>08 Dec 10:00</td><td>3 h</td>
+ <td class="acts">
+  
+  
+  <form method="post" action="/jobs/acf9f1c000a6/delete"><input type="hidden" name="next" value="/queue"><button class="danger">Delete</button></form>
+ </td></tr><tr id="job-dcebc09a5731">
+ <td><a href="/projects/p">AI Agent Alliance</a></td>
+ <td><code>dcebc09a5731</code> <small class="muted">chat_action</small></td>
+ <td><span class="badge failed">failed</span><br><small class="err">images failed for 3 scene(s): s02, s03, s04</small></td>
+ <td>media</td>
+ <td><div class="bar small"><div style="width:50%"></div></div> <small>50%</small></td>
+ <td><span class="muted">-</span></td>
+ <td>08 Dec 10:00</td><td>3 h</td>
+ <td class="acts">
+  
+  <form method="post" action="/jobs/dcebc09a5731/retry"><button class="primary">Retry</button></form>
+  <form method="post" action="/jobs/dcebc09a5731/delete"><input type="hidden" name="next" value="/queue"><button class="danger">Delete</button></form>
+ </td></tr><tr id="job-e2564aaf3cba">
+ <td><a href="/projects/p">End corridor care</a></td>
+ <td><code>e2564aaf3cba</code> <small class="muted">chat_action</small></td>
+ <td><span class="badge running">running</span></td>
+ <td>media</td>
+ <td><div class="bar small"><div style="width:40%"></div></div> <small>40%</small></td>
+ <td>about 2 min 10 s</td>
+ <td>08 Dec 10:00</td><td>3 h</td>
+ <td class="acts">
+  <form method="post" action="/jobs/e2564aaf3cba/cancel"><input type="hidden" name="next" value="/queue"><button>Stop</button></form>
+  
+  
+ </td></tr></tbody></table></div>
+<form method="post" action="/queue/clear-finished" class="clear"><button>Clear finished jobs</button></form>
+</section>
+</main></body></html>

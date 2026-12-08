@@ -3,7 +3,9 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from urllib.parse import quote
+
+from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 from app.services.chat.service import ChatError, ChatService
@@ -27,6 +29,14 @@ def install(api: FastAPI, ctx, tpl) -> ChatService:
     @api.get("/chat", response_class=HTMLResponse)
     def chat_home(request: Request):
         return tpl.TemplateResponse(request, "chat.html", {"pid": ""})
+
+    @api.get("/chat/latest")
+    def chat_latest(q: str = ""):
+        """Open the most recently updated short's chat (used by "Use in chat" links); ?q= is prefilled, never sent."""
+        rows = ctx.db.list_projects(1)
+        if not rows:
+            return RedirectResponse("/", 303)
+        return RedirectResponse(f"/chat/{rows[0]['id']}" + (f"?q={quote(q[:500])}" if q else ""), 303)
 
     @api.get("/chat/{pid}", response_class=HTMLResponse)
     def chat_page(request: Request, pid: str):

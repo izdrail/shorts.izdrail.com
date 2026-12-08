@@ -156,5 +156,10 @@
 
   if (!pid) { document.body.classList.add('empty'); $('hero').hidden = false; $('title').textContent = 'New Short'; }
   else { send.textContent = 'Send'; box.placeholder = 'Ask for a change: "make it shorter", "change the voice", "replace the third image"...'; poll(); }
+  // ?q=... prefills the box (a link like "Use in chat"); it is never sent on its own
+  try {
+    var q0 = new URLSearchParams(location.search).get('q');
+    if (q0) { box.value = q0.slice(0, 500); box.dispatchEvent(new Event('input')); box.focus(); history.replaceState(null, '', location.pathname); }
+  } catch (e) {}
   loadList(); setInterval(loadList, 8000);
 })();

@@ -17,7 +17,8 @@
  <div class="sv-body"><div class="sv-name"><b>{{ e.name }}</b>{% if e.id == current %}<span class="sv-sel">Selected</span>{% endif %}</div>
  <p>{{ e.description }}</p>
  {% if pid %}<form method="post" action="/projects/{{ pid }}/video-style" class="inline"><input type="hidden" name="video_style" value="{{ e.id }}"><button {{ 'disabled' if e.id == current }}>{{ 'Selected' if e.id == current else 'Use this style' }}</button></form>
- {% else %}<small class="muted">Open a short, then say &ldquo;use the {{ e.name }} style&rdquo; in chat.</small>{% endif %}</div>
+ {% else %}<a class="sv-use" href="/chat/latest?q={{ ('use the ' ~ e.name ~ ' style') | urlencode }}">Use in chat</a>
+ <small class="muted">Opens your last short with &ldquo;use the {{ e.name }} style&rdquo; ready to send.</small>{% endif %}</div>
 </article>
 {% endfor %}
 </div>
