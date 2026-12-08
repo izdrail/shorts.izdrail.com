@@ -3,6 +3,7 @@ Internet Archive, Pexels, Pixabay). Every scene is scored for relevance; duplica
 from __future__ import annotations
 import logging
 import re
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -162,6 +163,9 @@ class MediaDiscovery:
         self.providers = providers
         self.generator = None  # ImageGenerator, set by Pipeline
         self.style_override = ""  # per-project image style, set by Pipeline before choosing media
+        self.gen_errors: dict[str, str] = {}   # scene id -> last image-generation error, so a failed job can say why
+        self.GEN_ATTEMPTS = 1   # the remote backend already retries busy answers itself
+        self.gen_down = ""   # set when the image server is down: remaining scenes skip generation instead of waiting for each timeout
         self.on_note: Callable[[str], None] | None = None  # render-log sink (Pipeline sets it to the job log)
         self._download = downloader or self._http_download
         self.dl_dir = settings.cache_dir / "media"
@@ -386,16 +390,27 @@ class MediaDiscovery:
                     self._note(f"{scene.id}   ACCEPT photo {c.title[:50]!r} [{c.source}] score {c.score:.2f}")
                     return self._choice(row, c.score)
         # 3. AI image (his rule: video, then a generated image, never a gradient)
-        if self.generator is not None and visual in (VisualSource.auto, VisualSource.ai) and self._gen_ok():
-            try:
-                seed_var = int(re.sub(r"\D", "", scene.id) or 0)  # each scene gets its own seed, so neighbours never share a picture
-                prompt = scene.ai_prompt or scene.search_query or scene.headline
-                self._note(f"{scene.id}   -> AI image, prompt {prompt!r}, variation {seed_var}")
-                row = self.generator.generate(prompt, scene_text=scene.narration, variation=seed_var, style=self.style_override)
-                return self._choice(row, 0.3)
-            except Exception as exc:  # noqa: BLE001
-                log.info("image generation failed for %s: %s", scene.id, exc)
-                self._note(f"{scene.id}   AI image failed: {str(exc)[:240]}")   # shown in the job log, not only the server log
+        if self.generator is not None and visual in (VisualSource.auto, VisualSource.ai) and self.gen_down:
+            self.gen_errors[scene.id] = self.gen_down
+        elif self.generator is not None and visual in (VisualSource.auto, VisualSource.ai) and self._gen_ok():
+            seed_var = int(re.sub(r"\D", "", scene.id) or 0)  # each scene gets its own seed, so neighbours never share a picture
+            prompt = scene.ai_prompt or scene.search_query or scene.headline
+            for attempt in range(1, self.GEN_ATTEMPTS + 1):
+                try:
+                    if self.slow_remote():
+                        self._note(f"{scene.id}   images are slow right now (about 4 min each on the remote server); still working, not stuck")
+                    self._note(f"{scene.id}   -> AI image, prompt {prompt!r}, variation {seed_var}" + (f" (try {attempt})" if attempt > 1 else ""))
+                    row = self.generator.generate(prompt, scene_text=scene.narration, variation=seed_var, style=self.style_override)
+                    self.gen_errors.pop(scene.id, None)
+                    self._gen_fails = 0
+                    return self._choice(row, 0.3)
+                except Exception as exc:  # noqa: BLE001
+                    log.info("image generation failed for %s: %s", scene.id, exc)
+                    self.gen_errors[scene.id] = str(exc)[:240]
+                    self._gen_fails = getattr(self, "_gen_fails", 0) + 1
+                    if self._gen_fails >= 2 and attempt >= self.GEN_ATTEMPTS:
+                        self.gen_down = str(exc)[:160]   # two scenes in a row failed: stop waiting on a dead server
+                    self._note(f"{scene.id}   AI image failed: {str(exc)[:240]}")   # shown in the job log, not only the server log
         return self._offline(scene) if allow_offline else None
 
     def _page_image(self, scene: Scene, used_ids: set[str], used_hashes: list[str]) -> MediaChoice | None:
@@ -420,6 +435,10 @@ class MediaDiscovery:
             self._note(f"{scene.id}   ACCEPT page image {img['url'][:70]}")
             return self._choice(row, 0.9)
         return None
+
+    def slow_remote(self) -> bool:
+        """True when the only image source is the remote server (CPU fallback on the Dell shim: minutes per image)."""
+        return str(getattr(self.s, "image_backend", "")) == "remote"
 
     def _note(self, msg: str) -> None:
         log.info(msg)

@@ -199,6 +199,15 @@ class Pipeline:
         self.discovery.style_override = req.image_style
         self.discovery.page_images = self._page_images(pid) if (getattr(req, "source_url", "") or "").strip() else []
         self.discovery._page_i = 0
+        self.discovery.gen_down = ""
+        gen = getattr(self.discovery, "generator", None)
+        if gen is not None and hasattr(gen, "health"):
+            try:
+                self.discovery.gen_down = gen.health()
+            except Exception:  # noqa: BLE001 - a failing pre-check must not block the render
+                self.discovery.gen_down = ""
+            if self.discovery.gen_down and ctx:
+                ctx.log(f"image pre-check: {self.discovery.gen_down}; stock photos only for this run")
         attention = self.discovery.assign(
             plan.scenes, VisualSource.local if req.offline else req.visual_source, allow_offline,
             progress=lambda i, n: self._media_checkpoint(pid, plan, i, n, ctx))
@@ -208,8 +217,13 @@ class Pipeline:
             self.db.log_event(pid, "media_attention", ",".join(attention))
             if strict:
                 self.save_plan(pid, plan)   # scenes already done stay saved; retry only makes the missing ones
-                raise ValueError(f"images failed for {len(attention)} scene(s): {', '.join(attention)}. Finished scenes are kept; "
-                                 "retry continues from here. Check Settings > images (model and steps) if every photo fails.")
+                why = next(iter(dict.fromkeys(self.discovery.gen_errors.get(a, "") for a in attention if self.discovery.gen_errors.get(a))), "")
+                if self.discovery.gen_down:
+                    raise ValueError(f"The image server is down ({self.discovery.gen_down}), so {len(attention)} scene(s) have no picture "
+                                     f"({', '.join(attention)}). Nothing was lost: finished scenes are kept. Say retry later and it continues from here.")
+                raise ValueError(f"images failed for {len(attention)} scene(s): {', '.join(attention)}"
+                                 + (f" (cause: {why})" if why else "") + ". Finished scenes are kept; retry continues from here."
+                                 + ("" if why else " Check Settings > images (model and steps) if every photo fails."))
         return plan
 
     # ---------- storyboard edits (only the affected parts are rebuilt) ----------

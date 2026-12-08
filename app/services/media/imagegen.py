@@ -252,47 +252,75 @@ class RemoteBackend:
     name = "remote"
     HYPER_IDS = ("hyper-sd15-8step-cfg", "hyper-sd15-2step")
 
-    def __init__(self, url: str, key: str, timeout: int = 180, model: str = "", negative: str = ""):
+    RETRY_STATUS = (502, 503, 504)   # not ready / gateway: try again a few times
+    ATTEMPTS = 4
+    BUSY_WAIT_S = 420.0   # the shim serializes work and answers 429 while another image is running: wait for it, up to this long
+
+    def __init__(self, url: str, key: str, timeout: int = 420, model: str = "", negative: str = "",
+                 backoff: float = 15.0, busy_poll: float = 10.0):
         self.url, self.key, self.timeout = url, key, timeout
+        self.backoff, self.busy_poll = backoff, busy_poll
         self.remote_model, self.negative = (model or "").strip(), negative
         self.model = self.remote_model or "stabilityai/sd-turbo"   # recorded as the image's creator
 
     def available(self) -> bool:
         return bool(self.url and self.key)
 
-    def _post(self, payload: dict):
+    def _post(self, payload: dict, retry_503: bool = True):
+        """POST with the shim's rules: 429 = busy with another image, so wait and ask again (not a failure, up to BUSY_WAIT_S);
+        timeouts, connection errors and 502/503/504 retry a few times; anything else is returned for the caller to judge."""
+        import time
         import requests
-        return requests.post(self.url, json=payload, headers={"X-API-Key": self.key}, timeout=self.timeout)
+        retry = tuple(c for c in self.RETRY_STATUS if retry_503 or c != 503)
+        last, tries, busy_waited = "", 0, 0.0
+        while True:
+            try:
+                r = requests.post(self.url, json=payload, headers={"X-API-Key": self.key}, timeout=(10, self.timeout))
+            except (requests.ConnectionError, requests.Timeout) as exc:
+                last = f"image service unreachable or too slow ({type(exc).__name__})"
+                tries += 1
+            else:
+                if r.status_code == 429:
+                    if busy_waited >= self.BUSY_WAIT_S:
+                        raise ImageGenError(f"remote image server still busy (HTTP 429) after waiting {int(busy_waited)}s")
+                    time.sleep(self.busy_poll)
+                    busy_waited += self.busy_poll
+                    continue
+                if r.status_code not in retry:
+                    return r
+                last = f"remote image server busy or not ready (HTTP {r.status_code})"
+                tries += 1
+            if tries >= self.ATTEMPTS:
+                raise ImageGenError(f"{last} after {tries} tries")
+            time.sleep(self.backoff * tries)
+
+    def _check(self, r):
+        from urllib.parse import urlparse
+        if r.status_code in (401, 403):
+            raise ImageGenError(f"image service refused the request ({r.status_code}): check IMAGE_API_URL / IMAGE_API_KEY")
+        if r.status_code >= 400:
+            raise ImageGenError(f"remote image server {urlparse(self.url).netloc} answered HTTP {r.status_code}")
+        return r.content
 
     def generate(self, prompt, width, height, seed):
         from app.services.media.safety import validate_url
         validate_url(self.url)
         base = {"prompt": prompt, "width": width, "height": height, "format": "png"}
-        r = None
         if self.remote_model:
-            # Hyper-SD on the Dell shim: portrait 512x768 PNG, width/height ignored. 503 = GPU busy, 429 = shim busy, 400 = unknown model:
-            # all three fall back to the plain request (sd-turbo, exactly as before the model field existed).
+            # Hyper-SD on the Dell shim: portrait 512x768 PNG, width/height ignored. 400 = unknown model and 503 = GPU not available
+            # fall back to the plain request (sd-turbo, exactly as before the model field existed). 429 waits, it never falls back.
             payload = dict(base, model=self.remote_model, seed=int(seed))
             if self.negative:
                 payload["negative"] = self.negative
-            r = self._post(payload)
-            if r.status_code in (400, 429, 503):
+            r = self._post(payload, retry_503=False)
+            if r.status_code in (400, 503):
                 log.info("image shim refused model %s (%s); falling back to the default model", self.remote_model, r.status_code)
                 self.model = "stabilityai/sd-turbo"
-                r = None
-            elif r.status_code == 401:
-                raise ImageGenError("image service refused the request (401): check IMAGE_API_URL / IMAGE_API_KEY")
             else:
-                r.raise_for_status()
+                content = self._check(r)
                 self.model = self.remote_model
-                return r.content
-        r = self._post(base)
-        if r.status_code == 429:
-            raise ImageGenError("image service busy, retry in a moment")
-        if r.status_code in (401, 503):
-            raise ImageGenError(f"image service refused the request ({r.status_code}): check IMAGE_API_URL / IMAGE_API_KEY")
-        r.raise_for_status()
-        return r.content
+                return content
+        return self._check(self._post(base))
 
 
 class LocalBackend:
@@ -396,7 +424,8 @@ class ImageGenerator:
         self.backends = backends if backends is not None else [
             LocalBackend(settings.image_model, getattr(settings, "image_steps", 1)),  # local GPU first
             RemoteBackend(settings.image_api_url, settings.image_api_key, model=getattr(settings, "image_api_model", ""),
-                          negative=getattr(settings, "image_negative", "")),  # optional fallback
+                          negative=getattr(settings, "image_negative", ""),
+                          timeout=getattr(settings, "image_api_timeout", 420)),  # optional fallback
         ]
         if backends is None and settings.image_backend in ("auto", "offline") and getattr(settings, "image_offline_enabled", True):
             self.backends.insert(0, OfflineImagesBackend(settings, settings.image_offline_model, settings.image_offline_steps,
@@ -417,6 +446,33 @@ class ImageGenerator:
         if b is not None:
             b.model, b.steps, b.threads, b.nice = (self.s.image_offline_model, self.s.image_offline_steps,
                                                    self.s.image_offline_threads, self.s.image_offline_nice)
+
+    def health(self) -> str:
+        """Quick pre-check before the media stage: '' when an image backend looks reachable, else a plain-language reason.
+        Remote backends get a 5 s GET /health (200 = up; 404 falls back to the root). Other backends only need to be installed."""
+        reasons = []
+        for b in self.backends:
+            if b.name != "remote":
+                if b.available():
+                    return ""
+                continue
+            if not b.available():
+                continue
+            try:
+                import requests
+                from urllib.parse import urlparse
+                u = urlparse(b.url)
+                r = requests.get(f"{u.scheme}://{u.netloc}/health", timeout=5)
+                if r.status_code == 404:   # no /health on this server: any answer from the root below 500 means it is up
+                    r = requests.get(f"{u.scheme}://{u.netloc}/", timeout=5)
+                    if r.status_code < 500:
+                        return ""
+                elif r.status_code == 200:
+                    return ""
+                reasons.append(f"the image server answered {r.status_code}")
+            except Exception as exc:  # noqa: BLE001
+                reasons.append(f"the image server is unreachable ({type(exc).__name__})")
+        return "; ".join(reasons)
 
     def status(self) -> list[dict]:
         return [{"backend": b.name, "available": b.available()} for b in self.backends]
