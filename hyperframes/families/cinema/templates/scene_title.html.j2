@@ -10,7 +10,7 @@
   </style>
   <div id="root" data-composition-id="{{ sid }}" data-width="{{ c.width }}" data-height="{{ c.height }}">
     <div id="{{ sid }}-scene" class="scene">
-      <div class="vig"></div><div class="bar top"></div><div class="bar bot"></div>
+      <div class="vig" data-layout-allow-occlusion></div><div class="bar top" data-layout-allow-occlusion></div><div class="bar bot" data-layout-allow-occlusion></div>
       <div id="{{ sid }}-over" class="over tag">{{ series }}</div>
       {% for ln in lines %}
       <div id="{{ sid }}-l{{ loop.index }}" class="big disp" style="top:{{ title_y + loop.index0 * line_h }}px">{{ ln }}</div>
@@ -18,7 +18,7 @@
       <div id="{{ sid }}-rule" class="rule" style="top:{{ title_y + lines|length * line_h + 30 }}px"></div>
       <div id="{{ sid }}-sub" class="sub disp">{{ subtitle }}</div>
       <div id="{{ sid }}-date" class="date tag">{{ date_text }}</div>
-      <div class="grain"></div>
+      <div class="grain" data-layout-allow-occlusion></div>
     </div>
   </div>
   <script>

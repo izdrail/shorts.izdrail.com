@@ -5,7 +5,7 @@
     #root .photo { position:absolute; left:0; top:0; width:{{ c.width }}px; height:{{ photo_h }}px; overflow:hidden; }
     #root .photo img { position:absolute; left:50%; top:50%; width:{{ img_w }}px; height:{{ img_h }}px; margin-left:-{{ img_w // 2 }}px; margin-top:-{{ img_h // 2 }}px; }
     #root .fade { position:absolute; left:0; top:{{ photo_h - fade_h }}px; width:{{ c.width }}px; height:{{ fade_h }}px; background:linear-gradient(180deg,rgba(0,0,0,0) 0%,rgba(0,0,0,.92) 100%); }
-    #root .header { position:absolute; left:0; width:{{ c.width }}px; top:{{ k.bar_px + 36 }}px; text-align:center; font-size:22px; opacity:.8; }
+    #root .header { position:absolute; left:0; width:{{ c.width }}px; top:{{ k.bar_px + 36 }}px; text-align:center; font-size:22px; opacity:1; background:rgba(0,0,0,.55); padding:10px 0; }
     #root .kicker-line { position:absolute; left:{{ L.left_margin_px }}px; top:{{ L.kicker_y_px }}px; }
     #root .rule { position:absolute; left:{{ L.left_margin_px }}px; top:{{ L.rule_y_px }}px; width:140px; height:1px; background:{{ p.gold }}; transform-origin:0 50%; }
     #root .headline-box { position:absolute; left:{{ L.left_margin_px }}px; top:{{ L.headline_y_px }}px; width:{{ c.width - 2 * L.left_margin_px }}px; font-size:{{ t.headline.px }}px; text-shadow:0 2px 24px rgba(0,0,0,.8); }
@@ -18,8 +18,8 @@
   <div id="root" data-composition-id="{{ sid }}" data-width="{{ c.width }}" data-height="{{ c.height }}">
     <div id="{{ sid }}-scene" class="scene">
       <div class="photo"><img id="{{ sid }}-img" src="{{ img_src }}" alt="" /></div>
-      <div class="fade"></div><div class="vig"></div>
-      <div class="bar top"></div><div class="bar bot"></div>
+      <div class="fade" data-layout-allow-occlusion></div><div class="vig" data-layout-allow-occlusion></div>
+      <div class="bar top" data-layout-allow-occlusion></div><div class="bar bot" data-layout-allow-occlusion></div>
       <div id="{{ sid }}-header" class="header tag" style="z-index:7">{{ series }}</div>
       <div id="{{ sid }}-kicker" class="tag kicker-line">{{ kicker }}</div>
       <div id="{{ sid }}-rule" class="rule"></div>
@@ -30,7 +30,7 @@
       <div id="{{ sid }}-headline" class="headline-box disp">{{ headline_html }}</div>
 {% endif %}
       <div id="{{ sid }}-credit" class="credit-line tag" style="color:{{ p.cream }}">{{ credit }}</div>
-      <div class="grain"></div>
+      <div class="grain" data-layout-allow-occlusion></div>
     </div>
     <div id="{{ sid }}-edge" class="edge"></div>
   </div>
@@ -38,7 +38,7 @@
     const tl = gsap.timeline({ paused: true });
 {% include "transition.js.j2" %}
     tl.fromTo("#{{ sid }}-img", { scale: {{ m.photo_drift.scale_from }}, x: 0 }, { scale: {{ m.photo_drift.scale_to }}, x: -18, duration: {{ dur }}, ease: "none" }, 0);
-    tl.fromTo("#{{ sid }}-header", { opacity: 0 }, { opacity: 0.8, duration: 1.2, ease: "power1.out" }, {{ t0 + 0.2 }});
+    tl.fromTo("#{{ sid }}-header", { opacity: 0 }, { opacity: 1, duration: 1.2, ease: "power1.out" }, {{ t0 + 0.2 }});
     tl.fromTo("#{{ sid }}-kicker", { opacity: 0 }, { opacity: 1, duration: 1.2, ease: "power2.out" }, {{ t0 + 0.3 }});
     tl.fromTo("#{{ sid }}-rule", { scaleX: 0 }, { scaleX: 1, duration: 0.9, ease: "power2.inOut" }, {{ t0 + 0.5 }});
 {% if stat %}
