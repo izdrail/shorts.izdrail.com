@@ -52,7 +52,25 @@ def _beats(script: Script, lo: float, hi: float) -> list[str]:
     if len(beats) > 1 and est_seconds(beats[-1]) < lo * 0.7 and est_seconds(beats[-2] + " " + beats[-1]) <= hi * 1.15:
         beats[-2] = beats[-2] + " " + beats[-1]
         beats.pop()
-    return beats
+    return _cap_beats(beats)
+
+
+SHORT_SCRIPT_WORDS = 30   # the cap only applies to very short scripts
+WORDS_PER_BEAT = 10   # a short script is not cut into more scenes than it has words for (about one beat per 8-10 words)
+
+
+def _cap_beats(beats: list[str]) -> list[str]:
+    """A very short script made too many scenes (about 15 words gave 4 photo beats). Merge the neighbouring pair with the fewest
+    words until there is at most one beat per WORDS_PER_BEAT words (and never fewer than one)."""
+    words = sum(len(b.split()) for b in beats)
+    if words > SHORT_SCRIPT_WORDS:
+        return beats   # normal scripts keep their natural beats (an "add a scene" edit must grow the count)
+    cap = max(1, -(-words // WORDS_PER_BEAT))
+    out = list(beats)
+    while len(out) > cap and len(out) > 1:
+        i = min(range(len(out) - 1), key=lambda k: len(out[k].split()) + len(out[k + 1].split()))
+        out[i:i + 2] = [out[i] + " " + out[i + 1]]
+    return out
 
 
 _DANGLING_TITLE_ENDS = {"a", "an", "the", "of", "in", "on", "at", "for", "with", "and", "or", "but", "to",

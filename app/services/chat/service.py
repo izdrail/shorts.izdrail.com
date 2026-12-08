@@ -308,7 +308,11 @@ class ChatService:
             queued = self.db.actions(pid, ("queued",))
             for q in queued:
                 self.db.update_action(q["id"], state="cancelled")
-            if n:
+            running = [j for j in self.jobs.active_jobs(pid) if j["status"] == "running"]
+            if running:
+                msg = ("Stopping. Waiting for the current step to finish (an image can take up to 4 minutes on the slow server). "
+                       "Finished images and audio are kept; say \"retry\" to continue once it has stopped.")
+            elif n:
                 msg = "Stopped. Finished images and audio are kept; say \"retry\" to continue."
             elif queued:
                 msg = f"Cancelled {len(queued)} queued change{'s' if len(queued) != 1 else ''}. Nothing is running."
@@ -724,6 +728,16 @@ class ChatService:
         """The user typed delete and then yes: stop its jobs, remove the folder and rows (same helper as the classic page)."""
         from app.jobs.manager import JobBusy
         from app.services.projects import DeleteRefused, delete_project
+        running = [j for j in self.jobs.active_jobs(pid) if j["status"] == "running"]
+        if running:
+            # a running job cannot be removed. Answer at once (never a silent or slow reply), make sure it is stopping, and keep
+            # the delete pending so the next "yes" works as soon as the stop has finished.
+            if not any(j.get("cancel") for j in running):
+                self.jobs.stop_project(pid)
+            self._pending[pid] = {"kind": "delete_project"}
+            self.db.add_message(pid, "assistant", "Wait for the stop to finish (the current step has to end first, an image can take up to 4 minutes), "
+                                'then say "yes" again to delete it.', "note")
+            return
         try:
             delete_project(self.db, self.jobs, self.ctx.settings.projects_dir, pid)
         except JobBusy:

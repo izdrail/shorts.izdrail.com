@@ -1467,7 +1467,7 @@ def test_stop_with_a_queued_edit_says_cancelled(env):
     c.post(f"/api/chat/{pid}/messages", json={"text": "make it longer"})    # queues behind it
     r = c.post(f"/api/chat/{pid}/messages", json={"text": "stop"})
     msgs = ctx.db.messages(pid, 0)
-    assert any(m["text"].startswith(("Stopped.", "Cancelled ")) for m in msgs if m["role"] == "assistant")
+    assert any(m["text"].startswith(("Stopped.", "Stopping.", "Cancelled ")) for m in msgs if m["role"] == "assistant")
     assert not [a for a in ctx.db.actions(pid) if a["state"] == "queued"]
     idle(ctx, pid)
 
@@ -2017,3 +2017,64 @@ def test_compound_message_runs_every_change(env):
     assert req.captions is True and req.music_volume == 0.25
     texts = [m["text"] for m in ctx.db.messages(pid)] if hasattr(ctx.db, "messages") else []
     assert not texts or any("2 changes" in t for t in texts)
+
+
+def _bare_chat(running, cancel_flag):
+    """A ChatService with only the parts the stop/delete paths touch."""
+    from app.services.chat.service import ChatService
+    svc = ChatService.__new__(ChatService)
+    notes, stopped = [], []
+
+    class Jobs:
+        def active_jobs(self, pid=None):
+            return [{"id": "j1", "status": "running", "cancel": cancel_flag}] if running else []
+        def stop_project(self, pid, wait=0):
+            stopped.append(pid); return 1
+
+    class DB:
+        def add_message(self, pid, role, text, kind="text", *a):
+            notes.append(text)
+    svc.jobs, svc.db, svc._pending = Jobs(), DB(), {}
+    svc.ctx = type("C", (), {"settings": type("S", (), {"projects_dir": "/nonexistent"})()})()
+    return svc, notes, stopped
+
+
+def test_delete_while_job_running_answers_at_once_and_stays_pending():
+    svc, notes, stopped = _bare_chat(running=True, cancel_flag=0)
+    svc._delete_confirmed("p1")
+    assert stopped == ["p1"]                                   # makes sure the job is stopping
+    assert "Wait for the stop to finish" in notes[-1] and 'say "yes" again' in notes[-1]
+    assert svc._pending["p1"] == {"kind": "delete_project"}     # the next yes works
+
+
+def test_delete_while_already_stopping_does_not_signal_again():
+    svc, notes, stopped = _bare_chat(running=True, cancel_flag=1)
+    svc._delete_confirmed("p1")
+    assert stopped == [] and "Wait for the stop" in notes[-1]
+
+
+def test_short_script_is_not_cut_into_many_scenes(style):
+    from app.services.script.generator import script_from_text
+    from app.services.planning.planner import plan_scenes
+    text = "Bees make honey. They fly far. Each bee works hard. Hives stay warm."   # 13 words
+    photo = [s for s in plan_scenes(script_from_text(text, "Bees"), style).scenes if s.layout.value in ("photo_headline", "stat")]
+    assert 1 <= len(photo) <= 2
+    twenty = "Bees make honey. They fly far. Each bee works hard. Hives stay warm. Honey is sweet. Wax is useful too."   # 20 words, 6 sentences
+    n20 = len([s for s in plan_scenes(script_from_text(twenty, "Bees"), style).scenes if s.layout.value in ("photo_headline", "stat")])
+    assert n20 <= 2
+    # a normal script keeps its natural beats, so "add a scene" always grows the plan
+    base = ("Every year millions of people travel to see the northern lights. The lights are caused by solar particles hitting the air. "
+            "They appear most often near the poles. Winter nights give the clearest view. Clouds can hide them completely. "
+            "Cameras often see more colour than your eyes do. Tour guides track the forecast every evening. Pack warm clothes and plan for a long wait.")
+    more = base + " The aurora dances over the ice."
+    count = lambda t: len([s for s in plan_scenes(script_from_text(t, "Lights"), style).scenes if s.layout.value in ("photo_headline", "stat")])
+    assert count(more) == count(base) + 1
+    long_text = " ".join(["The quick brown fox jumps over the lazy dog today."] * 8)    # 72 words
+    n_long = len([s for s in plan_scenes(script_from_text(long_text, "Fox"), style).scenes if s.layout.value in ("photo_headline", "stat")])
+    assert 6 <= n_long <= 9
+
+
+def test_sidebar_links_have_tap_height():
+    from pathlib import Path
+    css = (Path(__file__).resolve().parents[1] / "app/static/chat.css").read_text()
+    assert ".plist a{min-height:44px" in css

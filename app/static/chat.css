@@ -54,3 +54,7 @@ body.empty .composer{margin-top:0}body.empty .composer textarea{min-height:140px
 .chip{background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:4px 12px;color:var(--ink);font-size:12px;margin-left:10px;cursor:pointer}
 .chip:hover{border-color:var(--accent)}
 .card .strip figure{cursor:pointer}
+
+/* sidebar project links: comfortable tap targets */
+.plist a{min-height:44px;box-sizing:border-box}
+@media (max-width:640px){.plist a{min-height:48px;font-size:15px}}
