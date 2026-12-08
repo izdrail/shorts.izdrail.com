@@ -404,7 +404,10 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
         if not f.is_file() or f.suffix.lower() not in ALLOWED_PREVIEW:
             raise HTTPException(404)
         mt = PREVIEW_TYPES.get(f.suffix.lower())
-        return FileResponse(f, media_type=mt) if mt else FileResponse(f)
+        # A re-render rewrites thumbnail.jpg / final.mp4 under the same URL (style switch, voice change...). Without a
+        # validator policy browsers reuse the old poster by heuristic freshness, so the first frame keeps the old style.
+        hdr = {"Cache-Control": "no-cache"}
+        return FileResponse(f, media_type=mt, headers=hdr) if mt else FileResponse(f, headers=hdr)
 
     @api.get("/media/{asset_id}")
     def media(asset_id: str):

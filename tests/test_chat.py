@@ -1726,6 +1726,18 @@ def test_files_route_serves_report_md_as_markdown(env):
     assert r.headers["content-type"].startswith("text/markdown")
 
 
+def test_files_route_revalidates_so_a_rerender_shows_the_new_poster(env):
+    """Style switch re-renders thumbnail.jpg under the same URL; browsers must revalidate, not reuse the old first frame."""
+    ctx, c, *_ = env
+    pid = start(env)
+    from pathlib import Path
+    Path(ctx.db.get_project(pid)["dir"], "thumbnail.jpg").write_bytes(b"\xff\xd8\xff\xd9")
+    r = c.get(f"/files/{pid}/thumbnail.jpg")
+    assert r.status_code == 200
+    assert r.headers["cache-control"] == "no-cache"
+    assert r.headers.get("etag") or r.headers.get("last-modified")
+
+
 def test_clearing_the_style_note_is_honest_when_none_is_set(env):
     ctx, c, tts, be, chat = env
     pid = start(env)
