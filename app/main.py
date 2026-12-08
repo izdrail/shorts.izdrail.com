@@ -83,6 +83,9 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
     from app.api.chat import install as install_chat
     install_chat(api, ctx, tpl)  # chat workflow at / (registered before the classic home so it wins)
 
+    for _src, _dst in (("/projects", "/classic"), ("/images", "/library"), ("/colours", "/appearance"), ("/colors", "/appearance")):
+        api.add_api_route(_src, (lambda d: (lambda: RedirectResponse(d, 307)))(_dst), methods=["GET"], include_in_schema=False)
+
     @api.get("/classic", response_class=HTMLResponse)
     def home(request: Request):
         projects = ctx.db.list_projects()
