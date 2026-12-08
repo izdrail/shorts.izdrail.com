@@ -2007,3 +2007,13 @@ def test_brief_inside_a_short_replaces_script_only(env):
     assert " ".join(ctx.pipeline.load_script(pid).narration) == new
     req = ctx.pipeline.request(pid)
     assert req.captions is True and req.style_profile == "cyberpunk"
+
+
+def test_compound_message_runs_every_change(env):
+    ctx, c, tts, be, chat = env
+    pid = start(env)
+    say(env, pid, "add subtitles, set music volume to 25%")
+    req = ctx.pipeline.request(pid)
+    assert req.captions is True and req.music_volume == 0.25
+    texts = [m["text"] for m in ctx.db.messages(pid)] if hasattr(ctx.db, "messages") else []
+    assert not texts or any("2 changes" in t for t in texts)

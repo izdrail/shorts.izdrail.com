@@ -12,7 +12,7 @@ KINDS = {
     "rename", "scene_say", "sfx", "colours", "project_info", "smalltalk", "clarify_edit",
     "music_volume", "library_asset", "library_info", "new_project", "music_youtube", "image_model", "scene_move",
     "undo", "voice_speed", "scene_remove", "scene_add", "revoice", "upload_voice", "files",
-    "video_style", "video_style_preview", "look",
+    "video_style", "video_style_preview", "look", "music_mood",
 }
 ORD = {"first": 1, "1st": 1, "second": 2, "2nd": 2, "third": 3, "3rd": 3, "fourth": 4, "4th": 4, "fifth": 5, "5th": 5,
        "sixth": 6, "6th": 6, "seventh": 7, "7th": 7, "eighth": 8, "8th": 8, "ninth": 9, "9th": 9, "tenth": 10, "10th": 10,
@@ -45,6 +45,26 @@ class Intent:
     kind: str
     args: dict = field(default_factory=dict)
     source: str = "rules"  # rules | llm
+
+
+# word -> name keywords to look for in the Audio Library (it has file names only, no mood tags)
+MUSIC_MOODS = {
+    "dramatic": ["dramatic", "epic", "tension", "cinematic", "intense"],
+    "epic": ["epic", "heroic", "cinematic", "trailer", "powerful"],
+    "cinematic": ["cinematic", "epic", "film", "trailer"],
+    "tense": ["tension", "suspense", "dark", "thriller"],
+    "suspense": ["suspense", "tension", "thriller", "dark"],
+    "calm": ["calm", "peaceful", "relax", "gentle", "ambient"],
+    "chill": ["chill", "relax", "lofi", "calm"],
+    "relaxing": ["relax", "calm", "peaceful", "ambient"],
+    "upbeat": ["upbeat", "happy", "fun", "energetic", "bright"],
+    "happy": ["happy", "upbeat", "fun", "bright"],
+    "energetic": ["energetic", "upbeat", "drive", "power"],
+    "sad": ["sad", "melancholy", "emotional", "piano"],
+    "emotional": ["emotional", "piano", "sad", "inspiring"],
+    "inspiring": ["inspiring", "inspirational", "uplifting", "hope"],
+    "mysterious": ["mystery", "mysterious", "dark", "ambient"],
+}
 
 
 def _num_scene(t: str) -> int | None:
@@ -514,6 +534,10 @@ def parse_rules(text: str) -> Intent | None:
             if up and not down:
                 return Intent("music_volume", {"direction": "up"})
             return Intent("music_volume")  # no direction: the user is asking what it is
+        mood = re.search(r"\b(" + "|".join(MUSIC_MOODS) + r")\b", t)
+        if mood and not re.search(r"\b(remove|without|disable|mute|turn off|drop|kill|no music)\b", t) and \
+                not re.search(r"\b(find|search|list|show)\b|\b(use|play|pick|choose|set)\s+(the\s+)?(track|song|music)\s+\w", t):
+            return Intent("music_mood", {"mood": mood.group(1)})  # "add dramatic music": pick a track by feel
         off = re.search(r"\b(remove|no|without|disable|mute|turn off|drop|off|stop|kill)\b", t)
         if off and not re.search(r"\b(find|search|list|show|use|play|pick)\b", t):
             return Intent("music", {"on": False})
@@ -662,3 +686,27 @@ def looks_like_script(text: str) -> bool:
     words = len(text.split())
     sents = len(re.findall(r"[.!?](?:\s|$)", text))
     return words >= 40 or (sents >= 3 and words >= 12)
+
+
+_CLAUSE_SPLIT = re.compile(r"\s*(?:,\s*(?:and\s+|then\s+)?|;\s*|\s+and\s+then\s+|\s+then\s+|\s+and\s+)", re.I)
+# one message can carry several independent changes; these never ride along with others
+_SOLO = {"delete_project", "regenerate_all", "regenerate_images", "retry", "stop", "undo", "new_project", "edit_script",
+         "help", "smalltalk", "clarify_edit", "status", "project_info", "settings_set"}
+
+
+def split_compound(text: str) -> list[tuple[str, "Intent | None"]] | None:
+    """"Change voice to a woman, add dramatic music and use the Retro VHS style" -> one (clause, intent) per
+    change, or None when the message is a single command. Only short one-line messages whose pieces mostly parse as
+    different changes split; anything destructive, a question or a pasted script is never split."""
+    t = (text or "").strip()
+    if not t or "\n" in t or len(t) > 240 or len(t.split()) < 4:
+        return None
+    parts = [p.strip(" .!") for p in _CLAUSE_SPLIT.split(t) if p.strip(" .!")]
+    if len(parts) < 2 or len(parts) > 5:
+        return None
+    parsed = [(p, parse_rules(p)) for p in parts]
+    ok = [i for _p, i in parsed if i is not None]
+    kinds = {i.kind for i in ok}
+    if len(ok) != len(parsed) or len(kinds) < 2 or kinds & _SOLO:
+        return None
+    return parsed

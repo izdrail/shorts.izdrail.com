@@ -14,7 +14,7 @@ from app.services.audio.library import MusicError
 from app.services.media.imagegen import offline_models_status
 from app.services.chat import scripting
 from app.services.chat.briefing import resolve_style, split_brief
-from app.services.chat.intents import Intent, STYLES, looks_like_script, parse_llm, parse_rules, spoken_seconds
+from app.services.chat.intents import Intent, MUSIC_MOODS, STYLES, looks_like_script, parse_llm, split_compound, parse_rules, spoken_seconds
 from app.services.chat.voices import VoicePick, VoiceSelector
 from app.services.media.article import find_link
 from app.services.planning.planner import plan_scenes
@@ -256,6 +256,20 @@ class ChatService:
                 self.db.add_message(pid, "assistant", "From your instructions: " + "; ".join(said) + ". Only the text after \"Script:\" is narrated.", "note")
             intent = Intent("edit_script", {"text": brief.script})
         else:
+            multi = None if looks_like_script(text) else split_compound(text)
+            if multi:  # several changes in one message: do every one, in the order given, and say so
+                self.db.add_message(pid, "assistant", f"That is {len(multi)} changes; I'll do them in order: "
+                                    + "; ".join(c for c, _i in multi) + ".", "note")
+                skipped = []
+                for clause, it in multi:
+                    try:
+                        self._dispatch(pid, it)
+                    except ChatError as exc:
+                        skipped.append(clause)
+                        self.db.add_message(pid, "assistant", f'"{clause}": {exc}', "note")
+                if skipped:
+                    self.db.add_message(pid, "assistant", "Not done: " + "; ".join(skipped) + ". Say each one again on its own.", "note")
+                return None
             intent = Intent("edit_script", {"text": text}) if looks_like_script(text) else parse_rules(text)
         if intent is None:
             intent = parse_llm(text, self.llm)
@@ -462,6 +476,8 @@ class ChatService:
                         f"Music: {track['title'][:40]}",
                         f"Setting the music to \"{track['title']}\" from your YouTube link and re-rendering. "
                         f"Images and narration are reused.{note}")
+        elif k == "music_mood":
+            self._music_mood(pid, str(a.get("mood") or ""))
         elif k == "music_pick":
             track = self._resolve_track(a.get("title", ""))
             dl = not any(m["id"] == track["id"] for m in self.pl.music.list())
@@ -882,6 +898,33 @@ class ChatService:
                             "\nTap a track to try it, or say \"use music <name>\". "
                             "New downloads start unverified: check the licence in YouTube Studio before publishing.",
                             "text", {"links": links})
+
+    def _music_mood(self, pid: str, mood: str) -> None:
+        """"add dramatic music": the Audio Library has file names, no mood tags, so look for mood words in the names,
+        prefer a track already in the user's library, and say plainly how the pick was made."""
+        words = MUSIC_MOODS.get(mood.lower(), [mood.lower()])
+        pick = None
+        for m in self.pl.music.list():
+            if any(w in m["title"].lower() for w in words):
+                pick = m
+                break
+        if pick is None:
+            try:
+                for w in words:
+                    hits = self.pl.music.index.search(w, 1)
+                    if hits:
+                        pick = hits[0]
+                        break
+            except Exception as exc:  # noqa: BLE001
+                raise ChatError(f"I could not look for {mood} music: the YouTube Audio Library index is not reachable ({exc}).") from exc
+        if pick is None:
+            raise ChatError(f'No track with a {mood} feel in the library. Say "find music <words>" to search by name.')
+        dl = not any(m["id"] == pick["id"] for m in self.pl.music.list())
+        note = "" if pick.get("licence_status") == "user-verified" else " It is unverified: check its licence in YouTube Studio before publishing."
+        self._queue(pid, "music_pick", {"track": pick["id"], "title": pick["title"], "download": dl},
+                    f"Music: {pick['title'][:40]}",
+                    f"The library has no mood tags, so I matched the name: \"{pick['title']}\" for a {mood} feel. "
+                    f"Setting it and re-rendering; images and narration are reused. Say \"list music\" to pick another.{note}")
 
     def _resolve_track(self, title: str) -> dict:
         t = (title or "").strip().lower()
