@@ -21,6 +21,29 @@ from app.services.voice.tts import audio_duration
 HF_DIR = Path(__file__).resolve().parents[3] / "hyperframes"
 
 
+_FF_FAMILY = re.compile(r"font-family:\s*([^;}\"]+)")
+_GENERIC = {"serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui", "inherit", "initial"}
+
+
+def ensure_font_faces(doc: str) -> str:
+    """The renderer cannot supply fonts outside its auto-resolved list, so every family a composition
+    names needs an @font-face. Add a local() one for each family that lacks it (idempotent; any
+    existing declaration, e.g. the host's baked block, wins). Works for every template family."""
+    declared = {m.lower() for m in re.findall(r"@font-face\s*\{[^}]*?font-family:\s*['\"]?([^;'\"}]+)", doc)}
+    need = []
+    for grp in _FF_FAMILY.findall(doc):
+        for fam in grp.split(","):
+            fam = fam.strip().strip("'\"")
+            if fam and fam.lower() not in _GENERIC and fam.lower() not in declared and fam not in need:
+                need.append(fam)
+    if not need:
+        return doc
+    block = "\n".join(
+        "@font-face { font-family:'%s'; src:local('%s'); font-weight:100 900; font-style:normal; font-display:swap; }"
+        % (f, f) for f in need)
+    return doc.replace("<style>", "<style>\n" + block, 1) if "<style>" in doc else doc
+
+
 def _norm(w: str) -> str:
     return re.sub(r"[^\w]", "", w.lower())
 
@@ -223,7 +246,8 @@ class HyperframesBuilder:
                     "more": more or "for more", "pill_w": ol["pill_w"], "pill_h": ol["pill_h"],
                     "pill_y": int(c["height"] * ol["pill_y"]), "more_y": int(c["height"] * ol["sub_y"]),
                     "t_pill": round(max(1.6, t_sub - 0.2), 3)})
-            (hf / "compositions" / f"{sc.id}.html").write_text(self.env.get_template(tpl).render(**{**base, **extra}), "utf-8")
+            (hf / "compositions" / f"{sc.id}.html").write_text(
+                ensure_font_faces(self.env.get_template(tpl).render(**{**base, **extra})), "utf-8")
             hosts.append({"id": sc.id, "start": sc.start, "dur": dur, "track": 1, "kind": "graphics", "z": 10 + i})
             if sfx and has_tr and sc.sfx:
                 sfx_clips.append({"id": f"sfx-{sc.id}", "start": round(max(0.0, sc.start - 0.05), 3), "vol": 0.5})
@@ -237,7 +261,8 @@ class HyperframesBuilder:
                                "words": [{"word": w.word, "start": round(w.start, 3), "end": round(w.end, 3)} for w in g]})
             cap_y = int(c["height"] * 0.865)
             (hf / "compositions/captions.html").write_text(
-                self.env.get_template("captions.html.j2").render(**{**base, "groups": groups, "y": cap_y}), "utf-8")
+                ensure_font_faces(self.env.get_template("captions.html.j2").render(
+                    **{**base, "groups": groups, "y": cap_y})), "utf-8")
             hosts.append({"id": "captions", "start": 0, "dur": plan.duration, "track": 2, "kind": "captions", "z": 100})
         music_on = False
         if music:
