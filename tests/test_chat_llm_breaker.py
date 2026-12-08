@@ -28,6 +28,7 @@ def test_duration_and_style_rules():
     for q in ("how long is it", "duration?", "how long", "How long is this video?"):
         i = parse_rules(q)
         assert i and i.kind == "project_info" and i.args["field"] == "duration", q
-    for q in ("what style is this", "what style is this?"):
+    for q in ("what style is this", "what style is this?", "what style is it"):
         i = parse_rules(q)
         assert i and i.kind == "project_info" and i.args["field"] == "style_both", q
+    assert parse_rules("what style is it using").args["field"] == "engine"

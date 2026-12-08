@@ -634,7 +634,8 @@ def parse_rules(text: str) -> Intent | None:
         return Intent("style", {"word": "", "clear": True})
     if re.search(r"\b(what|which)\b.*\b(style|look|vibe|aesthetic)\b", t) or \
             re.search(r"\b(style|look)\s+(is|am)\s+(it|this|i)\s+using\b", t):
-        return Intent("project_info", {"field": "style_both"})   # video style and image style together
+        # "what style is it using" keeps the image-engine answer; a plain "what style is this" gets video and image style together
+        return Intent("project_info", {"field": "engine" if re.search(r"\busing\b|\bengine\b|\bimage style\b", t) else "style_both"})
     for w, desc in STYLES.items():
         if re.search(rf"\b{w}\b", t) and re.search(r"\b(more|make|look|style|feel|go|add|bit|slightly|much|should be|be|colou?rs?|lighting)\b", t):
             return Intent("style", {"word": w, "note": desc})

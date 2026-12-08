@@ -142,7 +142,7 @@ def _remote(monkeypatch, codes, **kw):
     sent = []
     it = iter(codes)
     b = imagegen.RemoteBackend("http://shim/x", "k", **kw)
-    b._post = lambda payload: (sent.append(payload), _R(next(it)))[1]
+    b._post = lambda payload, **kw: (sent.append(payload), _R(next(it)))[1]
     return b, sent
 
 
@@ -159,7 +159,7 @@ def test_remote_with_model_sends_fields(monkeypatch):
     assert b.model == "hyper-sd15-8step-cfg"
 
 
-@pytest.mark.parametrize("code", [400, 429, 503])
+@pytest.mark.parametrize("code", [400, 503])   # 429 (shim busy) is no longer a refusal: _post waits it out, see tests/test_image_retry.py
 def test_remote_model_refusal_falls_back_to_sd_turbo(monkeypatch, code):
     b, sent = _remote(monkeypatch, [code, 200], model="hyper-sd15-8step-cfg")
     assert b.generate("p", 512, 512, 5) == b"png"
