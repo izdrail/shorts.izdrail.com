@@ -25,12 +25,29 @@ th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut)
 tbody tr:hover td{background:var(--soft)}
 .badge{font-weight:600;letter-spacing:.01em}
 .flash{border-radius:10px}
-/* styles gallery (overrides the page's inline colours) */
-main .sg{grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:18px}
-main .sc{border-color:var(--line);background:var(--panel);border-radius:14px;box-shadow:var(--shadow);transition:transform .18s,border-color .18s}
-main .sc:hover{transform:translateY(-3px);border-color:color-mix(in srgb,var(--gold) 55%,var(--line))}main .sc.cur{outline-color:var(--gold)}
-main .sc .th{background:radial-gradient(120% 90% at 30% 10%,color-mix(in srgb,var(--gold) 22%,var(--panel2)),var(--bg));color:var(--mut);max-height:280px;letter-spacing:.02em}
-main .sc .bd p{color:var(--mut)}main .sc .badge-cur{color:var(--gold)}
+/* styles gallery, batch 2: poster first, play on click, no native controls over the headline */
+.sv-jump{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 6px;position:sticky;top:56px;z-index:5;padding:8px 0;background:color-mix(in srgb,var(--bg) 92%,transparent);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.sv-jump a{padding:6px 12px;border:1px solid var(--line);border-radius:999px;color:var(--mut);font-size:13px;font-weight:500}
+.sv-jump a:hover{color:var(--ink);border-color:color-mix(in srgb,var(--gold) 55%,var(--line))}.sv-jump i{font-style:normal;opacity:.6;margin-left:4px}
+.sv-h{margin:26px 0 12px;scroll-margin-top:110px}
+.sv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,230px));gap:18px;justify-content:start}
+.sv-card{border:1px solid var(--line);background:var(--panel);border-radius:14px;box-shadow:var(--shadow);overflow:hidden;display:flex;flex-direction:column;transition:transform .18s,border-color .18s}
+.sv-card:hover{transform:translateY(-3px);border-color:color-mix(in srgb,var(--gold) 55%,var(--line))}.sv-card.cur{outline:2px solid var(--gold)}
+.sv-media{position:relative;aspect-ratio:3/4;background:radial-gradient(120% 90% at 30% 10%,color-mix(in srgb,var(--gold) 22%,var(--panel2)),var(--bg));overflow:hidden;color:var(--mut);display:flex;align-items:center;justify-content:center;font-size:13px}
+.sv-media.playable{cursor:pointer}
+.sv-media img,.sv-media video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 78%;background:#000}
+.sv-media video{object-position:50% 50%;object-fit:contain}
+.sv-play{position:absolute;right:10px;top:10px;width:38px;height:38px;border-radius:50%;background:#000a;border:1px solid #fff4;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);transition:opacity .15s,transform .15s}
+.sv-play::after{content:"";position:absolute;left:15px;top:11px;border-left:12px solid #fff;border-top:8px solid transparent;border-bottom:8px solid transparent}
+.sv-media:hover .sv-play{transform:scale(1.08)}.sv-media.on .sv-play{opacity:0}
+.sv-media:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+.sv-body{padding:10px 12px 12px;display:flex;flex-direction:column;gap:6px;flex:1}
+.sv-name{display:flex;align-items:center;gap:8px;justify-content:space-between}.sv-name b{font-size:15px}
+.sv-sel{color:var(--gold);font-weight:600;font-size:12px}
+.sv-body p{margin:0;font-size:12.5px;color:var(--mut);flex:1}
+.sv-body form{margin:0}.sv-body button{width:100%}
+@media (min-width:900px){.sv-grid{grid-template-columns:repeat(var(--cols,4),minmax(0,1fr))}}
+@media (max-width:640px){.sv-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.sv-body{padding:8px 10px 10px}.sv-body p{display:none}.sv-jump{top:50px}}
 /* sign-in */
 .login{max-width:380px;margin:12vh auto}.login .card{padding:26px}.login .head{display:flex;align-items:center;gap:12px;margin-bottom:14px}.login .head .logo{width:38px;height:38px}
 .login h1{margin:0;font-size:22px}.login label{margin-bottom:12px}.login button{width:100%;padding:11px;margin-top:4px}
@@ -53,3 +70,15 @@ body.empty .cbox textarea{min-height:104px}
 .msg.assistant{box-shadow:var(--shadow)}
 @media(max-width:760px){header{flex-wrap:wrap;padding:10px 14px}header nav{flex:1 1 100%;width:100%;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}header nav::-webkit-scrollbar{display:none}header nav form{margin-left:8px}.brand b{font-size:16px}.cbox .primary{flex:none;width:auto}}
 label.chk{font-weight:400}
+/* mobile width pass, batch 2: the header nav scrolls sideways instead of being cut off, wide tables scroll inside their own box */
+@media (max-width:760px){
+ header{flex-wrap:wrap;padding:8px 12px;gap:6px 10px}
+ header nav{order:3;flex:1 0 100%;overflow-x:auto;white-space:nowrap;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding-bottom:2px}
+ header nav::-webkit-scrollbar{display:none}
+ nav a{padding:7px 10px;flex:none}
+ header nav form{margin-left:8px;flex:none}
+ main,.wrap{padding-left:12px;padding-right:12px}
+ table{display:block;overflow-x:auto;max-width:100%}
+ h1{font-size:24px}
+}
+label:has(>input[type=checkbox]){display:flex;gap:8px;align-items:center;margin:10px 0 8px;font-weight:400}
