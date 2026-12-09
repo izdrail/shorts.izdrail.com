@@ -187,7 +187,7 @@ class ChatService:
         spec = parse_spec(text)
         prompt = ("Write 3 different opening lines (hooks) for a vertical short video. Brief (JSON): "
                   + json.dumps(spec.as_dict(), ensure_ascii=False)
-                  + '\nHook 1 is a surprising figure, hook 2 is a question the viewer wants answered, hook 3 is a bold claim. '
+                  + '\nHook 1 is a surprising fact (use a number ONLY if the brief gives it or it is a famous, well-established figure; never invent a statistic), hook 2 is a question the viewer wants answered, hook 3 is a bold claim. '
                     'Each is ONE spoken sentence under 16 words, no hashtags, no emoji, only claims you are certain of. '
                     'Return ONLY JSON: {"hooks": [str, str, str]}.')
         try:
