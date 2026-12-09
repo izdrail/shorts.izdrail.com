@@ -561,7 +561,7 @@ class ChatService:
                 self.db.add_message(pid, "assistant", f"This short already uses the {entry.name} style.")
                 return
             self._queue(pid, "video_style", {"id": entry.id}, f"Video style: {entry.name}",
-                        f"Switching to the {entry.name} style. Re-rendering with the same script, narration and images.")
+                        f"Switching to the {entry.name} style, with that style's own colours. Re-rendering with the same script, narration and images.")
         elif k == "look":
             self._look(pid, a)
         elif k == "colours":
@@ -1184,7 +1184,9 @@ class ChatService:
             self._rebuild_script(pid, ctx, script)
         elif kind == "video_style":
             self._ensure_prepared(pid, ctx)
-            self._save_req(pid, pl.request(pid).model_copy(update={"style_profile": args["id"]}))
+            # A colour preset (the classic form preselected "royal") overrides the style's own palette, so a switched style
+            # kept the royal look. Switching style adopts the new style's colours; "make the colours royal" brings it back.
+            self._save_req(pid, pl.request(pid).model_copy(update={"style_profile": args["id"], "theme_preset": ""}))
         elif kind == "look":
             from app.services import style_reco
             from app.services.styles import get_entry

@@ -102,7 +102,7 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
             "voices_by_engine": {e: ctx.pipeline.tts.voices(e) for e in engines},
             "tracks": ctx.pipeline.music.list(), "presets": PRESETS, "video_keys": VIDEO_KEYS,
             "defaults": {**PRESETS["royal"], **saved.get("video_palette", {})},
-            "style_choices": STYLE_CHOICES, "video_styles": video_styles_by_category(), "default_preset": saved.get("video_preset", "royal"), "xtts_ok": ctx.pipeline.tts.engines["xtts"].available()})
+            "style_choices": STYLE_CHOICES, "video_styles": video_styles_by_category(), "default_preset": saved.get("video_preset", ""), "xtts_ok": ctx.pipeline.tts.engines["xtts"].available()})
 
     @api.post("/projects")
     def create_project(topic: str = Form(""), script_text: str = Form(""), source_url: str = Form(""),
@@ -202,7 +202,7 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
         project_or_404(pid)
         if video_style not in style_ids(ctx.settings.root):
             raise HTTPException(422, "unknown video style")
-        req = ctx.pipeline.request(pid).model_copy(update={"style_profile": video_style})
+        req = ctx.pipeline.request(pid).model_copy(update={"style_profile": video_style, "theme_preset": ""})  # the style brings its own colours
         ctx.db.update_project(pid, request=req.model_dump(mode="json"))  # takes effect at the next render; script, voice and images stay
         return RedirectResponse(f"/projects/{pid}", 303)
 

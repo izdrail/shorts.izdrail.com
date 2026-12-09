@@ -1778,6 +1778,17 @@ def test_first_word_starts_after_the_lead_in(env):
     assert not (ctx.pipeline.pdir(pid) / "captions.srt").read_text().startswith("1\n00:00:00,0")
 
 
+def test_chat_style_switch_adopts_the_new_styles_colours(env):
+    """A royal colour preset must not survive a style switch (Stefan 9 Dec: the first frame stayed royal)."""
+    ctx, c, *_ = env
+    pid = start(env)
+    ctx.pipeline.db.update_project(pid, request=ctx.pipeline.request(pid).model_copy(update={"theme_preset": "royal"}).model_dump(mode="json"))
+    say(env, pid, "use the retro vhs style")
+    idle(ctx, pid)
+    req = ctx.pipeline.request(pid)
+    assert req.style_profile == "retro-vhs" and req.theme_preset == ""
+
+
 def test_clearing_the_style_note_is_honest_when_none_is_set(env):
     ctx, c, tts, be, chat = env
     pid = start(env)

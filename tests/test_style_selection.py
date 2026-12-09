@@ -85,3 +85,26 @@ def test_unknown_video_style_is_rejected(client):
     assert r.status_code == 422
     r = client.post("/projects/nope/video-style", data={"video_style": "reference-style"}, follow_redirects=False)
     assert r.status_code == 404
+
+
+def test_switching_video_style_drops_a_colour_preset_so_the_new_style_looks_new(client):
+    """Stefan 9 Dec: after switching style the first frame stayed royal. The classic form preselected the 'royal' colour preset,
+    and a preset overrides the style's own palette, so every style rendered royal."""
+    r = client.post("/projects", data={"topic": "x", "theme_preset": "royal"}, follow_redirects=False)
+    assert r.status_code == 303
+    pid = r.headers["location"].rsplit("/", 1)[-1]
+    pipe = client.app.state.ctx.pipeline
+    assert pipe.request(pid).theme_preset == "royal"
+    r = client.post(f"/projects/{pid}/video-style", data={"video_style": "retro-vhs"}, follow_redirects=False)
+    assert r.status_code == 303
+    req = pipe.request(pid)
+    assert req.style_profile == "retro-vhs" and req.theme_preset == ""
+    from app.services.pipeline import load_style
+    from app.services.theme import resolve_video_palette
+    pal = resolve_video_palette(load_style(client.app.state.ctx.settings, "retro-vhs").palette, req.theme_preset, req.palette)
+    assert pal["bg_top"] != "#480d1a"  # not the royal colours any more
+
+
+def test_classic_form_defaults_to_the_style_colours_not_royal(client):
+    r = client.get("/classic")
+    assert 'value="royal" selected' not in r.text and 'selected>royal' not in r.text.replace(" ", "")
