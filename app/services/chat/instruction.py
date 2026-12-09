@@ -210,6 +210,8 @@ def classify(text: str, *, in_project: bool = False) -> str:
         return "instruction"
     if looks_like_script(t):
         return "script"
+    if len(re.findall(r"[.!?](?:\s|$)", t)) >= 2 and len(t.split()) >= 10 and not in_project:
+        return "script"   # two plain sentences of narration with no request for a video: it is the voiceover
     if not in_project:
         it = parse_rules(t)
         if it is not None and len(t.split()) < 25 and it.kind != "new_project":

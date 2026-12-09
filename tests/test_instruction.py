@@ -75,3 +75,17 @@ def test_mode_script_narrates_the_paste_as_is(env):
     ctx, c, tts, be, chat = env
     pid = chat.start(EXAMPLE, mode="script")
     assert ctx.pipeline.request(pid).script_text == EXAMPLE and ctx.pipeline.request(pid).brief == {}
+
+
+def test_plain_script_is_the_voiceover_word_for_word(env):
+    ctx, c, tts, be, chat = env
+    two = "Cats sleep most of the day. They doze in short bursts to save energy."
+    assert classify(two) == "script"
+    for text in (two, SCRIPT):
+        pid = chat.start(text)
+        idle(ctx, pid)
+        req = ctx.pipeline.request(pid)
+        assert req.script_text == text and req.brief == {}
+        plan = ctx.pipeline.load_plan(pid)
+        assert " ".join(s.narration for s in plan.scenes).split() == text.split()   # not a word changed, added or dropped
+        assert plan.scenes and ctx.pipeline.request(pid) is not None and plan.duration > 0   # scenes and timing were still planned

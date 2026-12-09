@@ -15,6 +15,7 @@ from app.services.media.imagegen import offline_models_status
 from app.services.chat import scripting
 from app.services.chat.briefing import resolve_style, split_brief
 from app.services.chat.intents import Intent, MUSIC_MOODS, STYLES, looks_like_script, parse_llm, split_compound, parse_rules, spoken_seconds
+from app.services.chat.instruction import classify as classify_kind
 from app.services.chat.voices import VoicePick, VoiceSelector
 from app.services.media.article import find_link
 from app.services.planning.planner import plan_scenes
@@ -88,7 +89,7 @@ class ChatService:
             text = (it.args.get("topic") or "").strip()
             if not text:
                 raise ChatError('Tell me the subject: "new short about the army goat".')
-        script_mode = looks_like_script(text) or mode == "script"
+        script_mode = looks_like_script(text) or mode == "script" or (not mode and classify_kind(text) == "script")
         if not script_mode and self.llm is None:
             raise ChatError("To write a script from a short idea I need the writing model, and it is not configured here. "
                             "Paste the script itself and I will do the rest.")
