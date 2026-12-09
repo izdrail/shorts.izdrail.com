@@ -33,7 +33,10 @@ class OllamaProvider(LLMProvider):
     name = "ollama"
 
     def __init__(self, url: str, model: str, client: OllamaClient | None = None, hard_timeout_s: float | None = None):
-        self.client = client or OllamaClient(model=model, url=url, max_retries=2, timeout=120)
+        # Per-attempt HTTP timeout. Defaults to LLM_HARD_TIMEOUT_S so a queued-but-healthy call is not aborted at 120s
+        # while the hard cap would still allow it; override with LLM_CLIENT_TIMEOUT_S.
+        client_timeout = float(os.environ.get("LLM_CLIENT_TIMEOUT_S") or os.environ.get("LLM_HARD_TIMEOUT_S", "300"))
+        self.client = client or OllamaClient(model=model, url=url, max_retries=2, timeout=client_timeout)
         # The client retries and backs off inside one call (up to ~6 minutes when the host is down). A hard wall-clock cap
         # keeps one dead call from holding a worker, so a stop or a delete never waits minutes on it.
         self.hard_timeout_s = float(os.environ.get("LLM_HARD_TIMEOUT_S", "300")) if hard_timeout_s is None else hard_timeout_s
