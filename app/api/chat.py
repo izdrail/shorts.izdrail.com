@@ -65,6 +65,11 @@ def install(api: FastAPI, ctx, tpl) -> ChatService:
             out.update({"spec": sp.as_dict(), "understood": sp.lines(), "warning": platform_warning(sp)})
         return out
 
+    @api.post("/api/chat/warmup")
+    def chat_warmup():
+        """Wake the writing model while the user types, so the first script is not a cold load. Returns at once."""
+        return {"status": chat.warm_llm()}
+
     @api.post("/api/chat/hooks")
     def chat_hooks(body: Say):
         """Three hook options for a brief, read-only."""

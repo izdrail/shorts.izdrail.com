@@ -204,6 +204,7 @@
     });
   }
   if (!pid) {
+    api('/api/chat/warmup', {}).catch(function () {});   // wake the writing model while the user types
     fillTpl();
     $('tpl').onchange = function () { var t = tplAt(+this.value); if (t) { box.value = t; box.dispatchEvent(new Event('input')); box.focus(); } this.value = ''; };
     $('tplsave').onclick = function () {

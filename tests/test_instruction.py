@@ -136,3 +136,24 @@ def test_ollama_call_has_a_hard_timeout():
         assert "did not answer" in str(exc)
     assert time.time() - t0 < 2
     assert OllamaProvider("u", "m", client=Ok(), hard_timeout_s=1).complete("x") == "fine"
+
+
+def test_warmup_pings_once_and_never_blocks(env):
+    import time
+    ctx, c, tts, be, chat = env
+    calls = []
+
+    class LLM:
+        def complete(self, p, json_mode=False):
+            calls.append(p)
+            time.sleep(3)
+            return "ready"
+    chat.llm = LLM()
+    chat._warm_at = 0.0
+    t0 = time.time()
+    assert c.post("/api/chat/warmup").json()["status"] == "started"
+    assert time.time() - t0 < 1.5                      # returned before the slow call ended
+    assert c.post("/api/chat/warmup").json()["status"] == "recent"
+    chat.llm = None
+    chat._warm_at = 0.0
+    assert c.post("/api/chat/warmup").json()["status"] == "no-llm"

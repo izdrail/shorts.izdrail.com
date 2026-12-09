@@ -160,6 +160,24 @@ class ChatService:
         self._queue(pid, "generate", {}, "Generate the Short")
         return pid
 
+    def warm_llm(self) -> str:
+        """Ping the writing model in the background so the first real call is not a cold load (a few minutes on a CPU host).
+        At most one ping per 4 minutes; never blocks the caller."""
+        if self.llm is None:
+            return "no-llm"
+        now = time.time()
+        if now - getattr(self, "_warm_at", 0.0) < 240:
+            return "recent"
+        self._warm_at = now
+
+        def ping() -> None:
+            try:
+                self.llm.complete("Reply with the single word: ready", json_mode=False)
+            except Exception:  # noqa: BLE001 - a warm-up failing is harmless; the real call reports its own error
+                pass
+        threading.Thread(target=ping, daemon=True, name="llm-warmup").start()
+        return "started"
+
     def hook_options(self, text: str) -> list[str]:
         """Three opening lines for a brief (stat, question, bold claim) to pick from. Read-only: nothing is created."""
         from app.services.chat.instruction import parse_spec
