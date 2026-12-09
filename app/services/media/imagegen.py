@@ -7,6 +7,8 @@ from __future__ import annotations
 import hashlib
 import io
 import logging
+import os
+import time
 from pathlib import Path
 from typing import Protocol
 
@@ -477,7 +479,7 @@ class ImageGenerator:
     def status(self) -> list[dict]:
         return [{"backend": b.name, "available": b.available()} for b in self.backends]
 
-    def generate(self, prompt: str, *, scene_text: str = "", size: tuple[int, int] = (1080, 1114), seed: int | None = None,
+    def _generate_once(self, prompt: str, *, scene_text: str = "", size: tuple[int, int] = (1080, 1114), seed: int | None = None,
                  variation: int = 0, model: str = "", style: str = "") -> dict:
         prompt = build_prompt(prompt, normalize_style(style) or getattr(self.s, "image_style", "photo"), self.s, scene_text)
         if not prompt.strip():
@@ -511,3 +513,22 @@ class ImageGenerator:
                                 attribution=f"AI-generated image ({model_used}, seed {seed}). Prompt: {prompt[:120]}",
                                 tags=[w for w in prompt.lower().replace(",", " ").split() if len(w) > 3][:12] + ["ai-generated"])
         raise ImageGenError("no image backend produced an image: " + "; ".join(errs))
+
+    def generate(self, prompt: str, *, scene_text: str = "", size: tuple[int, int] = (1080, 1114), seed: int | None = None,
+                 variation: int = 0, model: str = "", style: str = "") -> dict:
+        """Retry transient backend failures (shim reload 503s, busy 429s, timeouts) for up to
+        IMAGE_RETRY_WINDOW_S seconds (default 60) so a scene rides out an offimg shim reload.
+        Permanent failures (backend not configured, model not installed) return immediately."""
+        window = float(os.environ.get("IMAGE_RETRY_WINDOW_S", "60"))
+        deadline = time.monotonic() + window
+        while True:
+            try:
+                return self._generate_once(prompt, scene_text=scene_text, size=size, seed=seed,
+                                           variation=variation, model=model, style=style)
+            except ImageGenError as exc:
+                msg = str(exc)
+                transient = any(tok in msg for tok in ("busy", "503", "500", "timed out", "timeout", "Connection", "refused"))
+                if not transient or time.monotonic() >= deadline:
+                    raise
+                log.info("image generation failed transiently (%s); retrying within %.0fs window", exc, window)
+                time.sleep(3)
