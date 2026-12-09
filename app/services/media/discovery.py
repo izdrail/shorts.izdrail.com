@@ -3,6 +3,7 @@ Internet Archive, Pexels, Pixabay). Every scene is scored for relevance; duplica
 from __future__ import annotations
 import logging
 import re
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -165,6 +166,7 @@ class MediaDiscovery:
         self.style_override = ""  # per-project image style, set by Pipeline before choosing media
         self.gen_errors: dict[str, str] = {}   # scene id -> last image-generation error, so a failed job can say why
         self.GEN_ATTEMPTS = 1   # the remote backend already retries busy answers itself
+        self.SLOW_IMAGE_S = 60   # one image running longer than this gets a progress note with its measured time
         self.gen_down = ""   # set when the image server is down: remaining scenes skip generation instead of waiting for each timeout
         self.on_note: Callable[[str], None] | None = None  # render-log sink (Pipeline sets it to the job log)
         self._download = downloader or self._http_download
@@ -397,10 +399,8 @@ class MediaDiscovery:
             prompt = scene.ai_prompt or scene.search_query or scene.headline
             for attempt in range(1, self.GEN_ATTEMPTS + 1):
                 try:
-                    if self.slow_remote():
-                        self._note(f"{scene.id}   images are slow right now (about 4 min each on the remote server); still working, not stuck")
                     self._note(f"{scene.id}   -> AI image, prompt {prompt!r}, variation {seed_var}" + (f" (try {attempt})" if attempt > 1 else ""))
-                    row = self.generator.generate(prompt, scene_text=scene.narration, variation=seed_var, style=self.style_override)
+                    row = self._generate_timed(scene, prompt, seed_var)
                     self.gen_errors.pop(scene.id, None)
                     self._gen_fails = 0
                     return self._choice(row, 0.3)
@@ -435,6 +435,25 @@ class MediaDiscovery:
             self._note(f"{scene.id}   ACCEPT page image {img['url'][:70]}")
             return self._choice(row, 0.9)
         return None
+
+    def _generate_timed(self, scene: Scene, prompt: str, seed_var: int) -> dict:
+        """One AI image with honest progress: a note while it runs past SLOW_IMAGE_S and its measured time after.
+        Never promises a fixed duration; the measured elapsed is the truth."""
+        timer = None
+        if self.slow_remote():
+            timer = threading.Timer(self.SLOW_IMAGE_S, lambda: self._note(
+                f"{scene.id}   AI image still rendering after {self.SLOW_IMAGE_S:.0f}s on the remote server; still working, not stuck"))
+            timer.daemon = True
+            timer.start()
+        t0 = time.monotonic()
+        try:
+            return self.generator.generate(prompt, scene_text=scene.narration, variation=seed_var, style=self.style_override)
+        finally:
+            if timer is not None:
+                timer.cancel()
+            elapsed = time.monotonic() - t0
+            if self.slow_remote() and elapsed >= self.SLOW_IMAGE_S:
+                self._note(f"{scene.id}   AI image took {int(elapsed // 60)}m {int(elapsed % 60):02d}s on the remote server")
 
     def slow_remote(self) -> bool:
         """True when the only image source is the remote server (CPU fallback on the Dell shim: minutes per image)."""
