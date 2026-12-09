@@ -1,0 +1,77 @@
+"""Instruction input: spec parsing, message kind detection, the classify endpoint and generation from a brief."""
+import json
+
+from tests.test_chat import env, idle  # noqa: F401  (the chat fixture)
+from app.services.chat.instruction import classify, is_instruction, parse_spec, platform_warning
+
+EXAMPLE = ("Make a 45-second YouTube Short about why UK councils are banning e-scooter rentals. Tone: punchy, neutral news. "
+           "Open with a surprising statistic. 7 scenes, photo style, voice Kokoro male, no music. End with a question to drive comments.")
+SCRIPT = ("Cats sleep most of the day. They doze in short bursts. Researchers say it saves energy for hunting, "
+          "even for indoor cats who never hunt.")
+
+
+def test_spec_from_the_example_instruction():
+    s = parse_spec(EXAMPLE)
+    assert s.topic == "why UK councils are banning e-scooter rentals"
+    assert s.tone == "punchy, neutral news" and s.seconds == 45 and s.scenes == 7
+    assert s.hook_style == "stat" and s.platform == "youtube" and s.music is False
+    assert s.voice == "Kokoro male" and s.ending == "a question to drive comments"
+    assert "audience" in s.gaps and "seconds" not in s.gaps
+    assert any(l.startswith("Length: 45") for l in s.lines())
+
+
+def test_spec_must_include_and_avoid():
+    s = parse_spec("Write a short video about heat pumps. Must include: running costs; noise. Must avoid: politics. Audience: homeowners. Length: 30s")
+    assert s.must_include == ["running costs", "noise"] and s.must_avoid == ["politics"]
+    assert s.audience == "homeowners" and s.seconds == 30
+
+
+def test_message_kinds():
+    assert classify(EXAMPLE) == "instruction" and is_instruction(EXAMPLE)
+    assert classify(SCRIPT) == "script" and not is_instruction(SCRIPT)
+    assert classify("make the voice a woman", in_project=True) == "command"
+    assert classify("the army goat") == "instruction"           # a short idea is a brief
+    marked = "Make a 30-second short. Tone: calm.\n\nScript:\n" + SCRIPT
+    assert classify(marked) == "script"                        # a Script: marker always wins: narrated as written
+
+
+def test_platform_warning():
+    assert "60 s" in platform_warning(parse_spec("Make a 90-second TikTok about cats."))
+    assert platform_warning(parse_spec("Make a 45-second TikTok about cats.")) == ""
+
+
+def test_classify_endpoint(env):
+    ctx, c, *_ = env
+    r = c.post("/api/chat/classify", json={"text": EXAMPLE}).json()
+    assert r["kind"] == "instruction" and r["spec"]["seconds"] == 45 and r["understood"]
+    assert c.post("/api/chat/classify", json={"text": SCRIPT}).json()["kind"] == "script"
+    assert c.post("/api/chat/classify?pid=x", json={"text": "make the voice a woman"}).json()["kind"] == "command"
+
+
+def test_instruction_generates_a_script_it_is_not_narrated_verbatim(env):
+    ctx, c, tts, be, chat = env
+    seen = []
+
+    class LLM:
+        def complete(self, p, json_mode=False):
+            seen.append(p)
+            return json.dumps({"title": "Scooter Ban", "hook": "Forty councils just banned e-scooter rentals.",
+                               "sections": [{"text": f"Beat number {i} about scooters.", "visual": "scooter on a wet street"} for i in range(7)],
+                               "cta": "Would you ban them?", "description": "d", "hashtags": ["#news"]})
+    chat.llm = LLM()
+    ctx.pipeline.scripts.llm = chat.llm
+    pid = chat.start(EXAMPLE)
+    idle(ctx, pid)
+    req = ctx.pipeline.request(pid)
+    assert req.script_text == "" and req.brief["seconds"] == 45 and req.duration_s == 45 and req.music is False
+    assert seen and "hook_style" in seen[0] and "must_include" in seen[0]
+    narr = " ".join(s.narration for s in ctx.pipeline.load_plan(pid).scenes)
+    assert "Tone:" not in narr and "Forty councils" in narr
+    msgs = [m["text"] for m in chat.state(pid)["messages"] if m["role"] == "assistant"]
+    assert any("instructions" in m and "Length: 45" in m for m in msgs)
+
+
+def test_mode_script_narrates_the_paste_as_is(env):
+    ctx, c, tts, be, chat = env
+    pid = chat.start(EXAMPLE, mode="script")
+    assert ctx.pipeline.request(pid).script_text == EXAMPLE and ctx.pipeline.request(pid).brief == {}

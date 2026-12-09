@@ -32,6 +32,19 @@ Return ONLY JSON: {{"title": str, "hook": str, "sections": [{{"text": str, "visu
 Rules: a strong one-sentence hook, 3 to 5 sections of 1 or 2 short sentences each, a visual idea per section,
 one-sentence closing payoff, only claims you are certain of, no filler, no repeated sentences."""
 
+SPEC_PROMPT = """You write scripts for vertical short videos from a brief.
+Brief (JSON, empty fields are yours to decide):
+{spec}
+Length: about {dur:.0f} seconds, about {words} spoken words in total.
+{source}
+Return ONLY JSON: {{"title": str, "hook": str, "sections": [{{"text": str, "visual": str}}], "cta": str,
+"description": str, "hashtags": [str]}}.
+Rules: "hook" is ONE strong opening line that follows hook_style (stat = a surprising figure, question = a question the viewer wants answered,
+bold = a bold claim, story = mid-action, contrast = what people think versus what is true). "sections" has {beats} beats, each ONE short sentence
+(under 22 words), in a clear order. "visual" is a concrete image prompt for that beat (subject, setting, camera, light; no text or logos in the image).
+"cta" is ONE closing line that follows "ending" when given. Cover every item in must_include, never mention anything in must_avoid, match tone and audience,
+only claims you are certain of, no filler, no repeated sentences."""
+
 REVIEW = """Review this short video script for factual consistency, pacing, repetition, weak openings and wording.
 Return ONLY JSON: {{"notes": [str], "fixed": {{"title": str, "hook": str, "sections": [{{"text": str, "visual": str}}], "cta": str}} }}.
 Keep facts you cannot verify out. Script: {script}"""
@@ -123,7 +136,14 @@ class ScriptService:
         if req.offline or self.llm is None or "(demo)" in req.topic.lower():
             return fit_script_to_duration(self._offline(req), req.duration_s)
         words = int(req.duration_s * 124 / 60)
-        prompt = PROMPT.format(dur=req.duration_s, words=words, topic=req.topic or "the article below",
+        if req.brief and not source_text:
+            beats = int(req.brief.get("scenes") or 0) or max(6, min(10, round(req.duration_s / 6)))
+            beats = max(6, min(10, beats))
+            import json as _json
+            spec = {k: v for k, v in req.brief.items() if v not in ("", None, [], 0) and k not in ("gaps", "voice", "music", "captions", "style")}
+            prompt = SPEC_PROMPT.format(spec=_json.dumps(spec, ensure_ascii=False), dur=req.duration_s, words=words, beats=beats, source="")
+        else:
+            prompt = PROMPT.format(dur=req.duration_s, words=words, topic=req.topic or "the article below",
                                source=("Source page (write the short from it: use only facts stated in this text, no outside claims; for a product, "
                                        f"say what it is, what stands out and who it suits):\n{source_text[:4000]}") if source_text else "")
         try:

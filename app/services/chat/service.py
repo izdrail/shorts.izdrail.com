@@ -63,8 +63,9 @@ class ChatService:
         self.jobs.on_finish = lambda j: (prev(j) if prev else None, self._finished(j))
 
     # ------------------------------------------------------------------ entry points
-    def start(self, text: str) -> str:
-        """First message of a new conversation: create the project and queue the generation."""
+    def start(self, text: str, mode: str = "") -> str:
+        """First message of a new conversation: create the project and queue the generation.
+        `mode` is the kind chip the user set (script | instruction | command); empty means auto-detect."""
         text = text.strip()
         if not text:
             raise ChatError("Paste your script or tell me what video to make.")
@@ -72,8 +73,11 @@ class ChatService:
         if link and len(text.replace(link, " ").split()) <= 15:
             return self._start_from_link(text, link)
         brief = split_brief(text)  # instruction block + "Script:" marker: only what follows the marker is narrated
-        if brief is not None:
+        if brief is not None and mode != "instruction":
             return self._start_from_brief(text, brief)
+        from app.services.chat.instruction import is_instruction
+        if mode == "instruction" or (not mode and is_instruction(text) and len(text.split()) >= 12):
+            return self._start_from_instruction(text)
         # short command-like texts never become projects; long pastes are scripts even if a line matches a rule
         it = parse_rules(text)
         if it is not None and len(text.split()) < 25:
@@ -84,7 +88,7 @@ class ChatService:
             text = (it.args.get("topic") or "").strip()
             if not text:
                 raise ChatError('Tell me the subject: "new short about the army goat".')
-        script_mode = looks_like_script(text)
+        script_mode = looks_like_script(text) or mode == "script"
         if not script_mode and self.llm is None:
             raise ChatError("To write a script from a short idea I need the writing model, and it is not configured here. "
                             "Paste the script itself and I will do the rest.")
@@ -152,6 +156,34 @@ class ChatService:
                             f"{applied}\nI'll split this into scenes, generate the images and narration, and render the video.\n"
                             f"Voice: {pick.reason}. Tell me if you want a different one.",
                             "plan", {"voice": pick.voice, "engine": pick.engine, "language": pick.language})
+        self._queue(pid, "generate", {}, "Generate the Short")
+        return pid
+
+    def _start_from_instruction(self, text: str) -> str:
+        """A brief ("Make a 45-second ... Tone: punchy ...") becomes a structured spec; the writing model fills the gaps and writes the script."""
+        from app.services.chat.instruction import parse_spec, platform_warning
+        if self.llm is None:
+            raise ChatError("To write a script from your instructions I need the writing model, and it is not configured here. "
+                            "Paste the script itself (or put it after a \"Script:\" line) and I will do the rest.")
+        spec = parse_spec(text)
+        pick = self.voices.pick(f"{spec.topic} {spec.tone}")
+        dur = float(min(90, max(10, spec.seconds))) if spec.seconds else 30.0
+        title = self._fast_title(spec.topic or text)
+        req = GenerationRequest(topic=spec.topic or text[:200], brief=spec.as_dict(), duration_s=dur, series_title="", language=pick.language,
+                                voice=pick.voice, tts_engine=pick.engine, visual_source=VisualSource.ai,
+                                music=True if spec.music is None else spec.music,
+                                captions=False if spec.captions is None else spec.captions)
+        pid = self.pl.create(req, title or " ".join((spec.topic or text).split()[:7])[:50])
+        self.db.add_message(pid, "user", text)
+        got = spec.lines()
+        warn = platform_warning(spec)
+        fill = (" I will decide " + ", ".join(g.replace("_", " ") for g in spec.gaps if g != "seconds") + " myself.") if [g for g in spec.gaps if g != "seconds"] else ""
+        self.db.add_message(pid, "assistant",
+                            "Got it, I read this as instructions, not a finished script, so I will write the script from them."
+                            + (("\nI understood: " + "; ".join(got) + ".") if got else "") + fill
+                            + (f"\n{warn}" if warn else "")
+                            + f"\nVoice: {pick.reason}. Tell me if you want a different one.",
+                            "plan", {"voice": pick.voice, "engine": pick.engine, "language": pick.language, "kind": "instruction"})
         self._queue(pid, "generate", {}, "Generate the Short")
         return pid
 

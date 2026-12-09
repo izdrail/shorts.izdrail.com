@@ -13,6 +13,7 @@ from app.services.chat.service import ChatError, ChatService
 
 class Say(BaseModel):
     text: str = Field("", max_length=20000)
+    mode: str = Field("", max_length=12)  # the kind chip: script | instruction | command ("" = auto)
 
 
 def install(api: FastAPI, ctx, tpl) -> ChatService:
@@ -52,10 +53,22 @@ def install(api: FastAPI, ctx, tpl) -> ChatService:
                         "updated_at": p["updated_at"], "thumb": (Path(p["dir"]) / "thumbnail.jpg").exists()})
         return {"projects": out}
 
+    @api.post("/api/chat/classify")
+    def chat_classify(body: Say, pid: str = ""):
+        """What kind of message is this (script | instruction | command), for the chip next to the composer. Read-only."""
+        from app.services.chat.instruction import classify, parse_spec, platform_warning
+        text = body.text.strip()
+        kind = classify(text, in_project=bool(pid))
+        out = {"kind": kind, "words": len(text.split()), "seconds": round(len(text.split()) * 60 / 124) if kind == "script" else None}
+        if kind == "instruction":
+            sp = parse_spec(text)
+            out.update({"spec": sp.as_dict(), "understood": sp.lines(), "warning": platform_warning(sp)})
+        return out
+
     @api.post("/api/chat")
     def chat_new(body: Say):
         try:
-            pid = chat.start(body.text)
+            pid = chat.start(body.text, body.mode if body.mode in ("script", "instruction") else "")
         except ChatError as exc:
             raise HTTPException(422, str(exc)) from exc
         return {"project_id": pid}
