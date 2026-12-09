@@ -20,7 +20,7 @@ from app.services.chat.voices import VoicePick, VoiceSelector
 from app.services.media.article import find_link
 from app.services.planning.planner import plan_scenes
 from app.services.script.generator import script_from_text
-from app.services.script.llm import LLMError
+from app.services.script.llm import LLMError, ask
 
 STAGES = ["script", "plan", "voice", "captions", "media", "compose", "check", "qa", "render", "finalize"]
 INVALIDATING = {"edit_script", "shorter", "longer", "set_duration", "change_intro", "regenerate_all"}
@@ -172,7 +172,7 @@ class ChatService:
 
         def ping() -> None:
             try:
-                self.llm.complete("Reply with the single word: ready", json_mode=False)
+                ask(self.llm, "Reply with the single word: ready", num_predict=8)
             except Exception:  # noqa: BLE001 - a warm-up failing is harmless; the real call reports its own error
                 pass
         threading.Thread(target=ping, daemon=True, name="llm-warmup").start()
@@ -191,7 +191,7 @@ class ChatService:
                     'Each is ONE spoken sentence under 16 words, no hashtags, no emoji, only claims you are certain of. '
                     'Return ONLY JSON: {"hooks": [str, str, str]}.')
         try:
-            data = parse_json_block(self.llm.complete(prompt, json_mode=True))
+            data = parse_json_block(ask(self.llm, prompt, json_mode=True, num_predict=400))
             out = [str(h).strip() for h in data["hooks"] if str(h).strip()][:3]
         except (LLMError, KeyError, ValueError, TypeError):
             raise ChatError("I could not get hook ideas from the writing model just now. Try again in a moment.")
@@ -280,8 +280,8 @@ class ChatService:
         """A short title taken from the user's own script: the LLM names it when reachable, otherwise its main nouns."""
         if self.llm is not None:
             try:
-                t = self.llm.complete("Give a 2 to 4 word title for this video script, same language, no quotes, no punctuation. "
-                                      f"Script: {text[:1200]}\nTitle:").strip().splitlines()[0].strip(" \"'.")
+                t = ask(self.llm, "Give a 2 to 4 word title for this video script, same language, no quotes, no punctuation. "
+                                      f"Script: {text[:1200]}\nTitle:", num_predict=40).strip().splitlines()[0].strip(" \"'.")
                 if 1 <= len(t.split()) <= 6:
                     return t
             except Exception:  # noqa: BLE001 - fall back to the deterministic title
@@ -1389,8 +1389,8 @@ class ChatService:
     def _llm_intro(self, script, instruction: str) -> str:
         if self.llm is None:
             raise LLMError("language model not configured")
-        out = self.llm.complete("Rewrite ONLY the opening line of this short video script as one punchy sentence in the same "
-                                f"language. Instruction: {instruction}\nScript: {' '.join(script.narration)[:1500]}\nOpening line:")
+        out = ask(self.llm, "Rewrite ONLY the opening line of this short video script as one punchy sentence in the same "
+                                f"language. Instruction: {instruction}\nScript: {' '.join(script.narration)[:1500]}\nOpening line:", num_predict=100)
         line = out.strip().strip('"').splitlines()[0].strip()
         if not line:
             raise LLMError("empty answer")
@@ -1399,8 +1399,8 @@ class ChatService:
     def _llm_more(self, script, words: int) -> list[str]:
         if self.llm is None:
             raise LLMError("language model not configured")
-        out = self.llm.complete(f"Continue this short video script with about {words} more words as 2-4 short sentences, same language, "
-                                f"before its closing line. Script: {' '.join(script.narration)[:1500]}\nNew sentences:")
+        out = ask(self.llm, f"Continue this short video script with about {words} more words as 2-4 short sentences, same language, "
+                                f"before its closing line. Script: {' '.join(script.narration)[:1500]}\nNew sentences:", num_predict=max(120, int(words * 3)))
         from app.services.script.generator import split_sentences
         sents = split_sentences(out)
         if not sents:

@@ -671,13 +671,14 @@ LLM_COOLDOWN_S = 60.0     # after a failed or slow call, skip the LLM for this l
 _llm_down_until = 0.0
 
 
-def _complete_with_timeout(llm, prompt: str, timeout: float) -> str:
+def _complete_with_timeout(llm, prompt: str, timeout: float, num_predict: int | None = None) -> str:
     import threading
+    from app.services.script.llm import ask
     box: dict = {}
 
     def run():
         try:
-            box["out"] = llm.complete(prompt, json_mode=True)
+            box["out"] = ask(llm, prompt, json_mode=True, num_predict=num_predict)
         except Exception as exc:  # noqa: BLE001
             box["err"] = exc
     t = threading.Thread(target=run, daemon=True)
@@ -698,7 +699,7 @@ def parse_llm(text: str, llm) -> Intent | None:
         return None
     from app.services.script.llm import parse_json_block
     try:
-        d = parse_json_block(_complete_with_timeout(llm, LLM_PROMPT.format(kinds=sorted(KINDS), msg=text.strip()[:600]), LLM_TIMEOUT_S))
+        d = parse_json_block(_complete_with_timeout(llm, LLM_PROMPT.format(kinds=sorted(KINDS), msg=text.strip()[:600]), LLM_TIMEOUT_S, num_predict=200))
     except Exception:  # noqa: BLE001 - LLM down, slow or malformed: the caller says so honestly
         _llm_down_until = time.monotonic() + LLM_COOLDOWN_S
         return None

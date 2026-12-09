@@ -23,7 +23,7 @@ class LLMProvider(ABC):
     name = "base"
 
     @abstractmethod
-    def complete(self, prompt: str, *, json_mode: bool = False) -> str: ...
+    def complete(self, prompt: str, *, json_mode: bool = False, num_predict: int | None = None) -> str: ...
 
     def available(self) -> bool:
         return True
@@ -41,12 +41,14 @@ class OllamaProvider(LLMProvider):
         read_s = int(self.hard_timeout_s) + 5 if self.hard_timeout_s > 0 else 600
         self.client = client or OllamaClient(model=model, url=url, max_retries=2, timeout=max(120, read_s))
 
-    def complete(self, prompt: str, *, json_mode: bool = False) -> str:
+    def complete(self, prompt: str, *, json_mode: bool = False, num_predict: int | None = None) -> str:
         box: dict = {}
+        # num_predict caps the generated tokens. Without it a small model can ramble for minutes on a 100-token answer.
+        options = {"num_predict": int(num_predict)} if num_predict else None
 
         def call() -> None:
             try:
-                box["r"] = self.client.post(prompt, fmt="json" if json_mode else None)
+                box["r"] = self.client.post(prompt, fmt="json" if json_mode else None, **({"options": options} if options else {}))
             except Exception as exc:  # noqa: BLE001 - surfaced below as an LLMError
                 box["e"] = exc
         t = threading.Thread(target=call, daemon=True, name="ollama-call")
@@ -89,11 +91,11 @@ class FallbackChain(LLMProvider):
     def __init__(self, providers: list[LLMProvider]):
         self.providers = providers
 
-    def complete(self, prompt: str, *, json_mode: bool = False) -> str:
+    def complete(self, prompt: str, *, json_mode: bool = False, num_predict: int | None = None) -> str:
         errs = []
         for p in self.providers:
             try:
-                return p.complete(prompt, json_mode=json_mode)
+                return p.complete(prompt, json_mode=json_mode, **({"num_predict": num_predict} if num_predict else {}))
             except Exception as exc:  # noqa: BLE001
                 log.warning("LLM provider %s failed: %s", p.name, exc)
                 errs.append(f"{p.name}: {exc}")
@@ -119,3 +121,14 @@ def parse_json_block(text: str) -> dict:
     if a < 0 or b < 0:
         raise LLMError("no JSON object in LLM output")
     return json.loads(t[a:b + 1])
+
+
+def ask(llm, prompt: str, *, json_mode: bool = False, num_predict: int | None = None) -> str:
+    """Call llm.complete with an output-token cap. A provider (or test double) whose complete() predates num_predict is
+    called without it, so the cap is an optimisation and never a new way to fail."""
+    if num_predict:
+        try:
+            return llm.complete(prompt, json_mode=json_mode, num_predict=num_predict)
+        except TypeError:
+            pass
+    return llm.complete(prompt, json_mode=json_mode)

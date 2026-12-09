@@ -14,6 +14,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from dataclasses import dataclass
 
+from app.services.script.llm import ask
 from app.services.styles import DEFAULT_STYLE, StyleEntry
 
 # tone -> look ingredients. Palettes are theme presets (royal | midnight | forest | mono); transitions are builder.TRANSITIONS keys.
@@ -102,7 +103,7 @@ def classify_tone(text: str, llm=None, timeout: float = 15.0) -> ToneResult:
     if llm is not None and text:
         pool = ThreadPoolExecutor(max_workers=1)
         try:
-            raw = pool.submit(llm.complete, _prompt(text), json_mode=True).result(timeout=timeout)
+            raw = pool.submit(ask, llm, _prompt(text), json_mode=True, num_predict=80).result(timeout=timeout)
             data = json.loads(raw[raw.find("{"): raw.rfind("}") + 1])
             tone = str(data.get("tone", "")).strip().lower()
             if tone in TONES:

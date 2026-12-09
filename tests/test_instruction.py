@@ -163,3 +163,39 @@ def test_ollama_http_timeout_follows_the_hard_cap():
     from app.services.script.llm import OllamaProvider
     assert OllamaProvider("http://x/api/generate", "m", hard_timeout_s=300).client.timeout >= 300   # was a fixed 120 s
     assert OllamaProvider("http://x/api/generate", "m", hard_timeout_s=60).client.timeout == 120
+
+
+def test_num_predict_caps_the_ollama_call_and_old_providers_still_work():
+    from app.services.script.llm import OllamaProvider, FallbackChain, ask
+    seen = {}
+
+    class Client:
+        timeout = 120
+        def post(self, prompt, fmt=None, options=None):
+            seen["options"], seen["fmt"] = options, fmt
+            return {"response": "ok"}
+    p = OllamaProvider("u", "m", client=Client(), hard_timeout_s=5)
+    assert p.complete("x", json_mode=True, num_predict=400) == "ok"
+    assert seen == {"options": {"num_predict": 400}, "fmt": "json"}     # the cap reaches Ollama, json mode stays
+    seen.clear()
+    p.complete("x")
+    assert "options" not in seen or seen["options"] is None              # no cap asked: nothing sent
+    FallbackChain([p]).complete("x", num_predict=50)
+    assert seen["options"] == {"num_predict": 50}
+
+    class Old:                                                           # a provider/test double without num_predict
+        def complete(self, prompt, json_mode=False): return "legacy"
+    assert ask(Old(), "x", num_predict=10) == "legacy"
+
+
+def test_hook_options_caps_output_at_400_tokens(env):
+    ctx, c, tts, be, chat = env
+    seen = {}
+
+    class LLM:
+        def complete(self, p, json_mode=False, num_predict=None):
+            seen.update(json_mode=json_mode, num_predict=num_predict)
+            return '{"hooks": ["a", "b", "c"]}'
+    chat.llm = LLM()
+    assert chat.hook_options("Make a 30-second short about tides.") == ["a", "b", "c"]
+    assert seen == {"json_mode": True, "num_predict": 400}
