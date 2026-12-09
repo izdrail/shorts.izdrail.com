@@ -114,3 +114,25 @@ def test_hook_options_endpoint(env):
     assert r.status_code == 200 and len(r.json()["hooks"]) == 3
     chat.llm = None
     assert c.post("/api/chat/hooks", json={"text": EXAMPLE}).status_code == 409
+
+
+def test_ollama_call_has_a_hard_timeout():
+    import time
+    from app.services.script.llm import LLMError, OllamaProvider
+
+    class Hung:
+        def post(self, prompt, fmt=None):
+            time.sleep(5)
+            return {"response": "late"}
+
+    class Ok:
+        def post(self, prompt, fmt=None):
+            return {"response": "fine"}
+    t0 = time.time()
+    try:
+        OllamaProvider("u", "m", client=Hung(), hard_timeout_s=0.3).complete("x")
+        raise AssertionError("expected a timeout")
+    except LLMError as exc:
+        assert "did not answer" in str(exc)
+    assert time.time() - t0 < 2
+    assert OllamaProvider("u", "m", client=Ok(), hard_timeout_s=1).complete("x") == "fine"

@@ -4,6 +4,9 @@ import json
 import logging
 from abc import ABC, abstractmethod
 
+import os
+import threading
+
 import requests
 
 from app.adapters.vendor.ollama_client import OllamaClient
@@ -29,11 +32,28 @@ class LLMProvider(ABC):
 class OllamaProvider(LLMProvider):
     name = "ollama"
 
-    def __init__(self, url: str, model: str, client: OllamaClient | None = None):
+    def __init__(self, url: str, model: str, client: OllamaClient | None = None, hard_timeout_s: float | None = None):
         self.client = client or OllamaClient(model=model, url=url, max_retries=2, timeout=120)
+        # The client retries and backs off inside one call (up to ~6 minutes when the host is down). A hard wall-clock cap
+        # keeps one dead call from holding a worker, so a stop or a delete never waits minutes on it.
+        self.hard_timeout_s = float(os.environ.get("LLM_HARD_TIMEOUT_S", "100")) if hard_timeout_s is None else hard_timeout_s
 
     def complete(self, prompt: str, *, json_mode: bool = False) -> str:
-        r = self.client.post(prompt, fmt="json" if json_mode else None)
+        box: dict = {}
+
+        def call() -> None:
+            try:
+                box["r"] = self.client.post(prompt, fmt="json" if json_mode else None)
+            except Exception as exc:  # noqa: BLE001 - surfaced below as an LLMError
+                box["e"] = exc
+        t = threading.Thread(target=call, daemon=True, name="ollama-call")
+        t.start()
+        t.join(self.hard_timeout_s if self.hard_timeout_s > 0 else None)
+        if t.is_alive():
+            raise LLMError(f"Ollama did not answer within {self.hard_timeout_s:.0f}s")
+        if "e" in box:
+            raise LLMError(f"Ollama call failed: {box['e']}")
+        r = box.get("r")
         if not r or "response" not in r:
             raise LLMError("Ollama returned no response")
         return str(r["response"])
