@@ -159,3 +159,34 @@ def test_family_templates_differ_between_families():
 
 def test_reference_style_has_no_family():
     assert [e.family for e in load_registry(ROOT) if e.id == DEFAULT_STYLE] == [""]
+
+
+def _top_level_css_problems(css: str) -> list[str]:
+    import re
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)  # comments
+    css = re.sub(r"\{\{.*?\}\}", "0", css)  # jinja values
+    problems, depth, buf = [], 0, ""
+    for ch in css:
+        if ch == "{":
+            if depth == 0 and (";" in buf or not buf.strip() or re.search(r"[A-Za-z]{3,} [A-Za-z]{3,} [A-Za-z]{3,}", buf)):
+                problems.append(buf.strip()[:80])
+            depth += 1
+            buf = ""
+        elif ch == "}":
+            depth -= 1
+            buf = ""
+        elif depth == 0:
+            buf += ch
+    if depth != 0:
+        problems.append("unbalanced braces")
+    if buf.strip():
+        problems.append("trailing text: " + buf.strip()[:80])
+    return problems
+
+
+def test_base_css_template_has_no_bare_text_outside_comments():
+    """The fonts-bake note once sat outside its comment and hyperframes check failed with 'Unknown word Google'."""
+    src = (ROOT / "hyperframes" / "components" / "base.css.j2").read_text()
+    assert _top_level_css_problems(src) == []
+    assert "fonts-bake-start" in src and "fonts-bake-end" in src
+    assert _top_level_css_problems("/* a */ Google Fonts baked in; x\n#r { a:b; }") != []
