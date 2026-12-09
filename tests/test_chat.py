@@ -1753,7 +1753,7 @@ def test_files_route_revalidates_so_a_rerender_shows_the_new_poster(env):
     assert r.headers.get("etag") or r.headers.get("last-modified")
 
 
-def test_default_voice_is_the_female_piper_alba(env):
+def test_default_voice_is_the_female_piper_alba(env, monkeypatch):
     """Stefan 9 Dec: new shorts default to the female Piper voice en_GB-alba-medium."""
     from app.config import Settings
     from app.schemas.models import GenerationRequest
@@ -1762,6 +1762,9 @@ def test_default_voice_is_the_female_piper_alba(env):
     assert Settings.model_fields["piper_voice"].default == "en_GB-alba-medium"
     r = c.get("/classic")
     assert r.status_code == 200 and 'data-default="en_GB-alba-medium"' in r.text
+    monkeypatch.setattr(type(ctx.pipeline.tts.engines["piper"]), "available", lambda self: True)
+    r = c.get("/classic")
+    assert '<option selected>piper</option>' in r.text and '<option selected>en_GB-alba-medium</option>' in r.text
 
 
 def test_clearing_the_style_note_is_honest_when_none_is_set(env):

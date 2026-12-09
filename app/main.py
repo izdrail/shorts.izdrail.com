@@ -95,8 +95,10 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
             p["active"] = p["id"] in active
         saved = ctx.db.get_settings()
         engines = ["auto", "xtts", "coqui", "kokoro", "piper", "gtts", "videos_repo"]
+        # "auto" renders with Coqui/Kokoro, never the default Piper voice, so the form preselects Piper while the default voice exists there.
+        default_engine = "piper" if (ctx.pipeline.tts.engines["piper"].available() and ctx.settings.piper_voice in ctx.pipeline.tts.voices("piper")) else "auto"
         return tpl.TemplateResponse(request, "index.html", {
-            "projects": projects, "voices": ctx.pipeline.tts.voices("auto"), "engines": engines, "default_voice": ctx.settings.piper_voice,
+            "projects": projects, "voices": ctx.pipeline.tts.voices(default_engine), "engines": engines, "default_voice": ctx.settings.piper_voice, "default_engine": default_engine,
             "voices_by_engine": {e: ctx.pipeline.tts.voices(e) for e in engines},
             "tracks": ctx.pipeline.music.list(), "presets": PRESETS, "video_keys": VIDEO_KEYS,
             "defaults": {**PRESETS["royal"], **saved.get("video_palette", {})},
