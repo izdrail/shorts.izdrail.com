@@ -29,7 +29,7 @@ document.querySelectorAll('.presets .preset').forEach(function(b){
 (function(){
   var e=document.getElementById('tts_engine'), v=document.getElementById('voice'), d=document.getElementById('voices-data');
   if(!e||!v||!d) return; var all=JSON.parse(d.textContent);
-  function fill(){ v.innerHTML=''; (all[e.value]||[]).forEach(function(n){var o=document.createElement('option'); o.textContent=n; v.appendChild(o);}); }
+  function fill(){ v.innerHTML=''; (all[e.value]||[]).forEach(function(n){var o=document.createElement('option'); o.textContent=n; v.appendChild(o);}); var w=v.getAttribute('data-default'); if(w&&(all[e.value]||[]).indexOf(w)>=0) v.value=w; }
   e.addEventListener('change',fill); fill();
 })();
 // Typing in a custom colour ticks its "use custom" box.

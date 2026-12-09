@@ -96,7 +96,7 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
         saved = ctx.db.get_settings()
         engines = ["auto", "xtts", "coqui", "kokoro", "piper", "gtts", "videos_repo"]
         return tpl.TemplateResponse(request, "index.html", {
-            "projects": projects, "voices": ctx.pipeline.tts.voices("auto"), "engines": engines,
+            "projects": projects, "voices": ctx.pipeline.tts.voices("auto"), "engines": engines, "default_voice": ctx.settings.piper_voice,
             "voices_by_engine": {e: ctx.pipeline.tts.voices(e) for e in engines},
             "tracks": ctx.pipeline.music.list(), "presets": PRESETS, "video_keys": VIDEO_KEYS,
             "defaults": {**PRESETS["royal"], **saved.get("video_palette", {})},
@@ -104,7 +104,7 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
 
     @api.post("/projects")
     def create_project(topic: str = Form(""), script_text: str = Form(""), source_url: str = Form(""),
-                       duration_s: float = Form(30), language: str = Form("en"), voice: str = Form("en_GB-alan-medium"),
+                       duration_s: float = Form(30), language: str = Form("en"), voice: str = Form("en_GB-alba-medium"),
                        tts_engine: str = Form("auto"), visual_source: str = Form("auto"), music: bool = Form(False),
                        sfx: bool = Form(False), captions: bool = Form(False), series_title: str = Form("Weekly Brief"),
                        offline: bool = Form(False), auto_render: bool = Form(False), music_track: str = Form(""),

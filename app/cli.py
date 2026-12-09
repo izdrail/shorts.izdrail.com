@@ -144,7 +144,7 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--topic", default="")
     g.add_argument("--script-file")
     g.add_argument("--duration", type=float, default=30)
-    g.add_argument("--voice", default="en_GB-alan-medium")
+    g.add_argument("--voice", default="en_GB-alba-medium")
     g.add_argument("--engine", default="auto", help="auto|xtts|coqui|piper|gtts|videos_repo")
     g.add_argument("--series", default="Weekly Brief")
     g.add_argument("--captions", action="store_true")

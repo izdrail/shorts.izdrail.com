@@ -110,6 +110,11 @@ class VoiceSelector:
         tone = detect_tone(text)
         _w, gender, why = TONES[tone]
         eng = self._engine()
+        dv = getattr(getattr(self.tts, "s", None), "piper_voice", "") or ""
+        piper = self.tts.engines.get("piper")
+        if lang == "en" and dv and dv != exclude and piper is not None and piper.available() and dv in self.tts.voices("piper"):
+            # Stefan 9 Dec: new shorts default to the configured Piper voice (en_GB-alba-medium, female); asking for another voice still works.
+            return VoicePick("piper", dv, "en", f"{dv} (default voice)")
         if eng == "kokoro" and self.KOKORO_LANG.get(lang):
             cands = [v for v in self.candidates(lang) if v != exclude]
             pref = "b" if lang == "en" else ""  # British kokoro ids start with b, American with a

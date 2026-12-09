@@ -359,6 +359,21 @@ def test_kokoro_is_the_default_chat_voice_when_available():
     assert all(v.startswith("pt_") or v[:2] in ("af", "am", "bf", "bm") for v in s.candidates("pt"))
 
 
+def test_new_shorts_default_to_the_configured_piper_voice():
+    """Stefan 9 Dec: default voice is the female Piper en_GB-alba-medium, whatever the script tone; asking for another voice still works."""
+    t = T(kokoro=True)
+    t.s = type("S", (), {"piper_voice": "en_GB-alba-medium"})()
+    s = VoiceSelector(t)
+    for text in ("The government announced a new report on market prices today, officials said.",
+                 "Once a mother told her child a story about love and family they always remember."):
+        p = s.pick(text)
+        assert (p.engine, p.voice) == ("piper", "en_GB-alba-medium"), p
+    pick, _ = s.from_request("try George", "en_GB-alba-medium", "en")
+    assert pick is not None and pick.voice != "en_GB-alba-medium"
+    t.engines["piper"] = type("E", (), {"available": lambda self: False})()
+    assert s.pick("The government announced a new report today, officials said.").engine == "kokoro"  # no Piper: old behaviour
+
+
 def test_voice_choice_explains_and_respects_request():
     s = VoiceSelector(T())
     p = s.pick("The government announced a new report on market prices today, officials said.")
@@ -889,7 +904,7 @@ def test_revoice_rerecords_with_the_same_voice(env):
     n_img, n_vo = len(be.calls), len(tts.calls)
     say(env, pid, "re-record the narration")
     assert len(tts.calls) == n_vo + len(ctx.pipeline.load_plan(pid).scenes)   # cache evicted: every scene re-synths
-    assert len(be.calls) == n_img and ctx.pipeline.request(pid).voice == "en_GB-alan-medium"
+    assert len(be.calls) == n_img and ctx.pipeline.request(pid).voice == "en_GB-alba-medium"
 
 
 def test_honest_not_supported_answers(env):
@@ -1736,6 +1751,17 @@ def test_files_route_revalidates_so_a_rerender_shows_the_new_poster(env):
     assert r.status_code == 200
     assert r.headers["cache-control"] == "no-cache"
     assert r.headers.get("etag") or r.headers.get("last-modified")
+
+
+def test_default_voice_is_the_female_piper_alba(env):
+    """Stefan 9 Dec: new shorts default to the female Piper voice en_GB-alba-medium."""
+    from app.config import Settings
+    from app.schemas.models import GenerationRequest
+    ctx, c, *_ = env
+    assert GenerationRequest(topic="x").voice == "en_GB-alba-medium"
+    assert Settings.model_fields["piper_voice"].default == "en_GB-alba-medium"
+    r = c.get("/classic")
+    assert r.status_code == 200 and 'data-default="en_GB-alba-medium"' in r.text
 
 
 def test_clearing_the_style_note_is_honest_when_none_is_set(env):
