@@ -157,3 +157,9 @@ def test_warmup_pings_once_and_never_blocks(env):
     chat.llm = None
     chat._warm_at = 0.0
     assert c.post("/api/chat/warmup").json()["status"] == "no-llm"
+
+
+def test_ollama_http_timeout_follows_the_hard_cap():
+    from app.services.script.llm import OllamaProvider
+    assert OllamaProvider("http://x/api/generate", "m", hard_timeout_s=300).client.timeout >= 300   # was a fixed 120 s
+    assert OllamaProvider("http://x/api/generate", "m", hard_timeout_s=60).client.timeout == 120
