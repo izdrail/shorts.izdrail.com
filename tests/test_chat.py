@@ -1039,7 +1039,7 @@ def test_unknown_message_says_so_and_lists_commands(env):
 
 def test_pages_and_projects_list(env):
     ctx, c, *_ = env
-    assert "Let's create your next Short." in c.get("/").text and "Paste your video script here" in c.get("/").text
+    assert "Let's create your next Short." in c.get("/").text and "Paste your script (used word for word)" in c.get("/").text
     pid = start(env)
     assert c.get(f"/chat/{pid}").status_code == 200 and c.get("/classic").status_code == 200
     p = c.get("/api/chat/projects").json()["projects"]
