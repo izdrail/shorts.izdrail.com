@@ -65,6 +65,14 @@ def install(api: FastAPI, ctx, tpl) -> ChatService:
             out.update({"spec": sp.as_dict(), "understood": sp.lines(), "warning": platform_warning(sp)})
         return out
 
+    @api.post("/api/chat/hooks")
+    def chat_hooks(body: Say):
+        """Three hook options for a brief, read-only."""
+        try:
+            return {"hooks": chat.hook_options(body.text.strip())}
+        except ChatError as exc:
+            raise HTTPException(409, str(exc))
+
     @api.post("/api/chat")
     def chat_new(body: Say):
         try:

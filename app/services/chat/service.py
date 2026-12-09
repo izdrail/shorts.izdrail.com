@@ -160,6 +160,27 @@ class ChatService:
         self._queue(pid, "generate", {}, "Generate the Short")
         return pid
 
+    def hook_options(self, text: str) -> list[str]:
+        """Three opening lines for a brief (stat, question, bold claim) to pick from. Read-only: nothing is created."""
+        from app.services.chat.instruction import parse_spec
+        from app.services.script.generator import parse_json_block
+        if self.llm is None:
+            raise ChatError("I need the writing model to suggest hooks, and it is not configured here.")
+        spec = parse_spec(text)
+        prompt = ("Write 3 different opening lines (hooks) for a vertical short video. Brief (JSON): "
+                  + json.dumps(spec.as_dict(), ensure_ascii=False)
+                  + '\nHook 1 is a surprising figure, hook 2 is a question the viewer wants answered, hook 3 is a bold claim. '
+                    'Each is ONE spoken sentence under 16 words, no hashtags, no emoji, only claims you are certain of. '
+                    'Return ONLY JSON: {"hooks": [str, str, str]}.')
+        try:
+            data = parse_json_block(self.llm.complete(prompt, json_mode=True))
+            out = [str(h).strip() for h in data["hooks"] if str(h).strip()][:3]
+        except (LLMError, KeyError, ValueError, TypeError):
+            raise ChatError("I could not get hook ideas from the writing model just now. Try again in a moment.")
+        if not out:
+            raise ChatError("I could not get hook ideas from the writing model just now. Try again in a moment.")
+        return out
+
     def _start_from_instruction(self, text: str) -> str:
         """A brief ("Make a 45-second ... Tone: punchy ...") becomes a structured spec; the writing model fills the gaps and writes the script."""
         from app.services.chat.instruction import parse_spec, platform_warning

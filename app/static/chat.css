@@ -60,3 +60,7 @@ body.empty .composer{margin-top:0}body.empty .composer textarea{min-height:140px
 @media (max-width:640px){.plist a{min-height:48px;font-size:15px}}
 .kind{font-size:12px;margin:6px 4px 0;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .kind .link{background:none;border:0;color:var(--accent,#7aa2ff);cursor:pointer;padding:0;min-height:24px;text-decoration:underline;font:inherit}
+.kind label{display:inline-flex;gap:6px;align-items:center}
+.kind select{font:inherit;font-size:12px;padding:2px 6px;min-height:24px;background:transparent;color:inherit;border:1px solid rgba(255,255,255,.18);border-radius:6px}
+#kindinfo{flex-basis:100%}
+.kind label{display:inline-flex!important;flex-direction:row!important;align-items:center!important}

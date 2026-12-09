@@ -100,6 +100,8 @@ def _seconds(text: str) -> int | None:
 def _hook(text: str) -> str:
     low = text.lower()
     v = _value(text, "hook")
+    if v and (v[:1] in "\"'\u201c" or len(v.split()) > 4):
+        return v.strip("\"'\u201c\u201d ")          # a full opening line the user chose: used word for word
     if v:
         return next((k for k, w in (("stat", "stat"), ("question", "question"), ("bold", "bold"), ("story", "story"), ("contrast", "contrast"))
                      if w in v.lower()), v)

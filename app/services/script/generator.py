@@ -42,7 +42,7 @@ Return ONLY JSON: {{"title": str, "hook": str, "sections": [{{"text": str, "visu
 Rules: "hook" is ONE strong opening line that follows hook_style (stat = a surprising figure, question = a question the viewer wants answered,
 bold = a bold claim, story = mid-action, contrast = what people think versus what is true). "sections" has {beats} beats, each ONE short sentence
 (under 22 words), in a clear order. "visual" is a concrete image prompt for that beat (subject, setting, camera, light; no text or logos in the image).
-"cta" is ONE closing line that follows "ending" when given. Cover every item in must_include, never mention anything in must_avoid, match tone and audience,
+When hook_style is a full sentence instead of a style word, that exact sentence is the "hook", word for word. "cta" is ONE closing line that follows "ending" when given. Cover every item in must_include, never mention anything in must_avoid, match tone and audience,
 only claims you are certain of, no filler, no repeated sentences."""
 
 REVIEW = """Review this short video script for factual consistency, pacing, repetition, weak openings and wording.

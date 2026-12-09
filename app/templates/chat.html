@@ -31,6 +31,10 @@
       <div class="cbox"><textarea id="box" rows="1" placeholder="Paste your script (used word for word) or describe the video: &quot;Make a 45-second YouTube Short about ... Tone: punchy. Open with a surprising statistic. End with a question.&quot;" aria-label="Script or message"></textarea>
       <button id="send" class="primary" type="submit">Generate Short</button></div>
       <div id="kind" class="kind" hidden><span id="kindlbl" class="muted"></span> <button type="button" id="kindflip" class="link"></button> <span id="kindinfo" class="muted"></span></div>
+      <div id="tools" class="kind"><label class="muted">Template <select id="tpl" aria-label="Instruction template"><option value="">Choose&hellip;</option></select></label>
+        <button type="button" id="tplsave" class="link">Save this as a template</button>
+        <button type="button" id="hookbtn" class="link" hidden>Suggest 3 hooks</button></div>
+      <div id="hooks" class="kind" hidden></div>
       <p id="err" class="err" role="alert" hidden></p>
     </form>
   </section>

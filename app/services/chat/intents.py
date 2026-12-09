@@ -605,7 +605,7 @@ def parse_rules(text: str) -> Intent | None:
     # imperative verbs only: "about/under 30 seconds" inside a create request ("a 30 second short about X") is a topic, not a command
     # the verb must not come from the topic itself ("how bees make honey") - a duration that directly modifies
     # "short"/"video" ("a 10 second short about ...") describes the video, it is never a set_duration command
-    if (secs and re.search(r"\b(make|set|should|be|exactly|aim|cut|trim|extend)\b", t)
+    if (secs and re.search(r"\b(make|set|should|be|exactly|aim|cut|trim|tighten|extend)\b", t)
             and not re.search(r"\b\d{1,3}\s*(?:-?\s*)(s|sec|secs|second|seconds|m|min|mins|minute|minutes)\s+(?:short|video)\b", t)):
         return Intent("set_duration", {"seconds": secs})
     if re.fullmatch(r"(?:(?:make it|about|around|roughly) )?\d{1,3}\s*(?:s|sec|secs|second|seconds|m|min|mins|minute|minutes)( long)?( please)?[.!]?", t) and secs:
@@ -620,7 +620,7 @@ def parse_rules(text: str) -> Intent | None:
             or re.search(r"\btitle\b.*\b(shorter|longer|better|different)\b", t)) \
             and not re.search(r"\bto\b\s*\S", t):
         return Intent("project_info", {"field": "title_edit"})
-    if re.search(r"\b(shorter|shorten|trim|cut it down|cut down|tighter|more concise|too long)\b", t) and \
+    if re.search(r"\b(shorter|shorten|tighten|trim|cut it down|cut down|tighter|more concise|too long)\b", t) and \
             not re.search(r"\btitle\b", t):
         return Intent("shorter")
     if re.search(r"\b(longer|lengthen|extend|expand|too short|add more)\b", t):

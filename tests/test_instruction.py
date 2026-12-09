@@ -89,3 +89,28 @@ def test_plain_script_is_the_voiceover_word_for_word(env):
         plan = ctx.pipeline.load_plan(pid)
         assert " ".join(s.narration for s in plan.scenes).split() == text.split()   # not a word changed, added or dropped
         assert plan.scenes and ctx.pipeline.request(pid) is not None and plan.duration > 0   # scenes and timing were still planned
+
+
+def test_chosen_hook_line_is_kept_word_for_word():
+    s = parse_spec('Make a 30-second short about cats.\nHook: "Cats sleep 16 hours a day, and science finally knows why."')
+    assert s.hook_style == "Cats sleep 16 hours a day, and science finally knows why"
+    assert parse_spec("Make a short about cats. Hook: question").hook_style == "question"
+
+
+def test_tighten_phrases_are_commands():
+    from app.services.chat.intents import parse_rules
+    assert parse_rules("tighten to 30 seconds").kind == "set_duration"
+    assert parse_rules("tighten it up").kind == "shorter"
+
+
+def test_hook_options_endpoint(env):
+    ctx, c, tts, be, chat = env
+
+    class LLM:
+        def complete(self, p, json_mode=False):
+            return json.dumps({"hooks": ["40 councils banned them.", "Why are scooters vanishing?", "Scooter rentals are finished."]})
+    chat.llm = LLM()
+    r = c.post("/api/chat/hooks", json={"text": EXAMPLE})
+    assert r.status_code == 200 and len(r.json()["hooks"]) == 3
+    chat.llm = None
+    assert c.post("/api/chat/hooks", json={"text": EXAMPLE}).status_code == 409

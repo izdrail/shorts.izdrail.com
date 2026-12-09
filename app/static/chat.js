@@ -54,7 +54,8 @@
       [['Regenerate all', function () { say('regenerate everything'); }], ['Make it shorter', function () { say('make it shorter'); }],
        ['Change voice', function () { box.value = 'change the voice to '; box.focus(); }],
        ['Edit script', function () { box.value = window.__script || ''; box.dispatchEvent(new Event('input')); box.focus(); }]
-      ].forEach(function (b) { var x = el('button', '', b[0]); x.type = 'button'; x.onclick = b[1]; a.appendChild(x); });
+      ].concat(r.duration > 14 ? [['Tighten to ' + Math.max(10, Math.round(r.duration * 0.75)) + ' s', function () { say('tighten to ' + Math.max(10, Math.round(r.duration * 0.75)) + ' seconds'); }]] : [])
+       .forEach(function (b) { var x = el('button', '', b[0]); x.type = 'button'; x.onclick = b[1]; a.appendChild(x); });
       if (r.download_url) { var d = el('a', '', 'Download'); d.href = r.download_url; d.download = ''; a.appendChild(d); }
       var ns = el('a', '', 'New short'); ns.href = '/'; a.appendChild(ns);
       side.appendChild(a);
@@ -163,6 +164,7 @@
     el.hidden = false;
     $('kindlbl').textContent = (kindMode ? 'Sending as ' : 'Detected ') + '\u2192 ' + KIND[k];
     $('kindinfo').hidden = k !== kindAuto;
+    $('hookbtn').hidden = k !== 'instruction'; if (k !== 'instruction') showHooks([]);
     $('kindflip').textContent = 'Switch to ' + (k === 'script' ? 'instruction' : 'script');
   }
   function classify() {
@@ -178,7 +180,44 @@
       }).catch(function () {});
     }, 350);
   }
+  // instruction templates: four built in, plus the user's own (kept in this browser)
+  var TPL = [
+    ['News recap', 'Make a 40-second YouTube Short recapping the news story: . Tone: punchy, neutral news. Open with a surprising statistic. 7 scenes, photo style. End with a question to drive comments.'],
+    ['Product explainer', 'Make a 30-second Short explaining what  is, what stands out and who it suits. Tone: clear, friendly. Open with a question. 6 scenes, clean product style. End with who should try it.'],
+    ['Listicle', 'Make a 35-second Short: 5 surprising facts about . Tone: upbeat. Open with a bold claim. 7 scenes. End with a question asking which fact surprised them most.'],
+    ['Story', 'Make a 45-second Short telling the story of . Tone: calm, dramatic. Open mid-action. 8 scenes, cinematic style. End on a twist.']];
+  function mine() { try { return JSON.parse(localStorage.getItem('shorts.tpl') || '[]'); } catch (e) { return []; } }
+  function fillTpl() {
+    var sel = $('tpl'); while (sel.options.length > 1) sel.remove(1);
+    TPL.concat(mine().map(function (m) { return [m[0] + ' (mine)', m[1]]; })).forEach(function (t, i) { sel.add(new Option(t[0], String(i))); });
+  }
+  function tplAt(i) { var all = TPL.concat(mine()); return all[i] ? all[i][1] : ''; }
+  function showHooks(list) {
+    var h = $('hooks'); h.textContent = ''; h.hidden = !list.length;
+    list.forEach(function (line) {
+      var b = el('button', 'link', '\u201c' + line + '\u201d'); b.type = 'button';
+      b.onclick = function () {
+        box.value = box.value.replace(/\n?Hook:[^\n]*$/i, '').trimEnd() + '\nHook: "' + line.replace(/"/g, "'") + '"';
+        box.dispatchEvent(new Event('input')); h.hidden = true;
+      };
+      h.appendChild(b);
+    });
+  }
   if (!pid) {
+    fillTpl();
+    $('tpl').onchange = function () { var t = tplAt(+this.value); if (t) { box.value = t; box.dispatchEvent(new Event('input')); box.focus(); } this.value = ''; };
+    $('tplsave').onclick = function () {
+      var t = box.value.trim(); if (!t) return;
+      var name = (window.prompt('Name this template') || '').trim(); if (!name) return;
+      var m = mine().filter(function (x) { return x[0] !== name; }); m.push([name, t]); localStorage.setItem('shorts.tpl', JSON.stringify(m)); fillTpl();
+    };
+    $('hookbtn').onclick = function () {
+      var b = $('hookbtn'), text = box.value.trim(); if (!text) return;
+      b.disabled = true; b.textContent = 'Thinking\u2026';
+      api('/api/chat/hooks', { text: text }).then(function (d) { showHooks(d.hooks || []); })
+        .catch(function (x) { showErr((x && x.message) || 'I could not get hook ideas just now.'); })
+        .then(function () { b.disabled = false; b.textContent = 'Suggest 3 hooks'; });
+    };
     box.addEventListener('input', classify);
     $('kindflip').onclick = function () { kindMode = (kindMode || kindAuto) === 'script' ? 'instruction' : 'script'; showKind(); };
   }
