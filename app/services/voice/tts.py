@@ -289,9 +289,18 @@ class TTSService:
             return REPO_ENGINES
         return ["default"]
 
-    def assemble(self, clips: list[Path], gap_s: float, out_wav: Path) -> list[tuple[float, float]]:
-        """Concatenate clips with silence gaps. Returns (start, end) of speech for each clip."""
-        spans, t = [], 0.0
+    def _silence(self, seconds: float) -> Path:
+        sil = self.cache / f"sil_{int(round(seconds * 1000))}.wav"
+        if not sil.exists():
+            r = run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=24000:cl=mono", "-t", f"{seconds}", str(sil)], 30)
+            if r.returncode != 0:
+                raise TTSError(r.stderr[-200:])
+        return sil
+
+    def assemble(self, clips: list[Path], gap_s: float, out_wav: Path, lead_s: float = 0.0) -> list[tuple[float, float]]:
+        """Concatenate clips with silence gaps. Returns (start, end) of speech for each clip.
+        lead_s of silence goes first so the voice never starts on the very first sample of the video (the opening was clipped)."""
+        spans, t = [], max(0.0, lead_s)
         lists = []
         for i, c in enumerate(clips):
             d = audio_duration(c)
@@ -306,6 +315,8 @@ class TTSService:
                 raise TTSError(r.stderr[-200:])
         listing = out_wav.with_suffix(".txt")
         lines = []
+        if lead_s > 0:
+            lines.append(f"file '{self._silence(lead_s).resolve()}'")
         for i, c in enumerate(clips):
             lines.append(f"file '{c.resolve()}'")
             if i < len(clips) - 1:

@@ -32,6 +32,7 @@ from app.services.script.llm import build_llm
 from app.services.voice.tts import TTSService
 
 GAP_S = 0.65
+LEAD_IN_S = 0.6  # silence before the first word: the voice starts after a short lead-in, so the opening is never clipped
 
 
 def load_style(settings: Settings, name: str = "reference-style") -> StyleProfile:
@@ -174,7 +175,7 @@ class Pipeline:
             if ctx:
                 ctx.progress("voice", 0.3 + 0.15 * (i + 1) / len(plan.scenes))
         voice_wav = d / "tmp" / "voice.wav"
-        spans = self.tts.assemble(clips, GAP_S, voice_wav)
+        spans = self.tts.assemble(clips, GAP_S, voice_wav, lead_s=LEAD_IN_S)
         if ctx:
             ctx.progress("captions", 0.47, "word timestamps")
         for sc, clip, (a, b) in zip(plan.scenes, clips, spans):

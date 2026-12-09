@@ -1767,6 +1767,17 @@ def test_default_voice_is_the_female_piper_alba(env, monkeypatch):
     assert '<option selected>piper</option>' in r.text and '<option selected>en_GB-alba-medium</option>' in r.text
 
 
+def test_first_word_starts_after_the_lead_in(env):
+    """The narration starts after LEAD_IN_S of silence; the title scene still begins at 0 and the .srt follows the voice."""
+    from app.services.pipeline import LEAD_IN_S
+    ctx, c, *_ = env
+    pid = start(env)
+    plan = ctx.pipeline.load_plan(pid)
+    assert plan.scenes[0].start == 0.0
+    assert plan.scenes[0].words[0].start >= LEAD_IN_S - 0.01
+    assert not (ctx.pipeline.pdir(pid) / "captions.srt").read_text().startswith("1\n00:00:00,0")
+
+
 def test_clearing_the_style_note_is_honest_when_none_is_set(env):
     ctx, c, tts, be, chat = env
     pid = start(env)
