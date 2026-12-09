@@ -20,15 +20,17 @@
     <div id="scroll" class="scroll"><div id="stream" class="stream" aria-live="polite"></div>
       <div id="hero" class="hero" hidden>
         <h1>Let's create your next Short.</h1>
-        <p class="muted">Paste a script and I'll split it into scenes, pick a voice, make the images, narrate and render it.</p>
+        <p class="muted">Paste your script and I'll use your words exactly: scenes, images, timing and style are on me. Or describe the video (topic, tone, length) and I'll write the script.</p>
         <div id="ideas" class="acts ideas">
+          <button type="button" id="tryex" data-fill="Make a 45-second YouTube Short about why UK councils are banning e-scooter rentals. Tone: punchy, neutral news. Open with a surprising statistic. 7 scenes, photo style, voice Kokoro male, no music. End with a question to drive comments.">Try an example instruction</button>
           <button type="button" data-fill="Make a 30-second short about ">Make a short about &hellip;</button>
           <button type="button" data-fill="The Moon slowly drifts away from Earth. Each year it moves about four centimetres further. One day its pull on our tides will weaken.">Try an example script</button>
         </div>
       </div></div>
     <form id="composer" class="composer" autocomplete="off">
-      <div class="cbox"><textarea id="box" rows="1" placeholder="Paste your video script here or tell me what video you want to create..." aria-label="Script or message"></textarea>
+      <div class="cbox"><textarea id="box" rows="1" placeholder="Paste your script (used word for word) or describe the video: &quot;Make a 45-second YouTube Short about ... Tone: punchy. Open with a surprising statistic. End with a question.&quot;" aria-label="Script or message"></textarea>
       <button id="send" class="primary" type="submit">Generate Short</button></div>
+      <div id="kind" class="kind" hidden><span id="kindlbl" class="muted"></span> <button type="button" id="kindflip" class="link"></button> <span id="kindinfo" class="muted"></span></div>
       <p id="err" class="err" role="alert" hidden></p>
     </form>
   </section>

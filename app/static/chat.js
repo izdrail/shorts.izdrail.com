@@ -2,6 +2,7 @@
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   var pid = document.body.dataset.pid || '', lastKey = '', timer = null, busy = false;
+  var kindMode = '', kindAuto = '', kindT = null;
   var stream = $('stream'), box = $('box'), send = $('send'), err = $('err');
 
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -25,10 +26,10 @@
     e.preventDefault();
     var text = box.value.trim(); if (!text || busy) return;
     busy = true; send.disabled = true; showErr('');
-    var p = pid ? api('/api/chat/' + pid + '/messages', { text: text }) : api('/api/chat', { text: text });
+    var p = pid ? api('/api/chat/' + pid + '/messages', { text: text }) : api('/api/chat', { text: text, mode: kindMode || '' });
     if (!pid) send.textContent = 'Creating…';
     p.then(function (d) {
-      box.value = ''; box.style.height = 'auto';
+      box.value = ''; box.style.height = 'auto'; kindMode = ''; kindAuto = ''; if (!pid) showKind();
       if (!pid) { location.href = '/chat/' + d.project_id; return; }
       render(d);
     }).catch(function (x) { showErr(x.message); }).then(function () {
@@ -154,6 +155,33 @@
     });
   }
 
+  // message-kind chip (new Short only): shows what I think the paste is and lets the user flip it before sending
+  var KIND = { script: 'Script: I narrate your words exactly', instruction: 'Instruction: I write the script from your brief' };
+  function showKind() {
+    var k = kindMode || kindAuto, el = $('kind');
+    if (!k || !box.value.trim()) { el.hidden = true; return; }
+    el.hidden = false;
+    $('kindlbl').textContent = (kindMode ? 'Sending as ' : 'Detected ') + '\u2192 ' + KIND[k];
+    $('kindinfo').hidden = k !== kindAuto;
+    $('kindflip').textContent = 'Switch to ' + (k === 'script' ? 'instruction' : 'script');
+  }
+  function classify() {
+    var text = box.value.trim();
+    if (!text) { kindAuto = ''; kindMode = ''; showKind(); return; }
+    clearTimeout(kindT);
+    kindT = setTimeout(function () {
+      api('/api/chat/classify', { text: text }).then(function (d) {
+        kindAuto = d.kind === 'command' ? 'instruction' : d.kind;
+        $('kindinfo').textContent = d.kind === 'script' ? (d.words + ' words, about ' + d.seconds + ' s spoken')
+          : (d.understood && d.understood.length ? 'I read: ' + d.understood.join('; ') : '') + (d.warning ? '  ' + d.warning : '');
+        showKind();
+      }).catch(function () {});
+    }, 350);
+  }
+  if (!pid) {
+    box.addEventListener('input', classify);
+    $('kindflip').onclick = function () { kindMode = (kindMode || kindAuto) === 'script' ? 'instruction' : 'script'; showKind(); };
+  }
   if (!pid) { document.body.classList.add('empty'); $('hero').hidden = false; $('title').textContent = 'New Short'; }
   else { send.textContent = 'Send'; box.placeholder = 'Ask for a change: "make it shorter", "change the voice", "replace the third image"...'; poll(); }
   // ?q=... prefills the box (a link like "Use in chat"); it is never sent on its own
