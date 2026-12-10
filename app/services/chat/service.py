@@ -185,19 +185,43 @@ class ChatService:
         if self.llm is None:
             raise ChatError("I need the writing model to suggest hooks, and it is not configured here.")
         spec = parse_spec(text)
-        prompt = ("Write 3 different opening lines (hooks) for a vertical short video. Brief (JSON): "
-                  + json.dumps(spec.as_dict(), ensure_ascii=False)
-                  + '\nHook 1 is a surprising fact (use a number ONLY if the brief gives it or it is a famous, well-established figure; never invent a statistic), hook 2 is a question the viewer wants answered, hook 3 is a bold claim. '
-                    'Each is ONE spoken sentence under 16 words, no hashtags, no emoji, only claims you are certain of. '
-                    'Return ONLY JSON: {"hooks": [str, str, str]}.')
+        # Plain lines, not JSON: a verbose model spends hundreds of tokens on JSON scaffolding and "thinking" around three
+        # short sentences. Only the filled brief fields go in, so the prompt stays short too.
+        brief = "; ".join(l for l in spec.lines() if l)[:600] or text.strip()[:300]
+        prompt = (f"Brief: {brief}\n"
+                  "Write exactly 3 opening lines for this short video, one per line, nothing else: no numbering, no labels, "
+                  "no quotes, no blank lines. Line 1 is a surprising fact (a number only if the brief gives it or it is a famous, "
+                  "well-established figure; never invent a statistic). Line 2 is a question the viewer wants answered. "
+                  "Line 3 is a bold claim. Each is ONE spoken sentence under 16 words, no hashtags, no emoji, only claims you are certain of.")
+        err = "I could not get hook ideas from the writing model just now. Try again in a moment."
         try:
-            data = parse_json_block(ask(self.llm, prompt, json_mode=True, num_predict=1200))
-            out = [str(h).strip() for h in data["hooks"] if str(h).strip()][:3]
-        except (LLMError, KeyError, ValueError, TypeError):
-            raise ChatError("I could not get hook ideas from the writing model just now. Try again in a moment.")
+            raw = ask(self.llm, prompt, num_predict=250)
+        except (LLMError, ValueError, TypeError):
+            raise ChatError(err)
+        out = self._parse_hook_lines(raw)
         if not out:
-            raise ChatError("I could not get hook ideas from the writing model just now. Try again in a moment.")
+            raise ChatError(err)
         return out
+
+    @staticmethod
+    def _parse_hook_lines(raw: str) -> list[str]:
+        """Three hooks from plain lines. Tolerates numbering, bullets, quotes and a JSON answer from a model that ignores the format."""
+        raw = (raw or "").strip()
+        if raw.startswith("{") or raw.startswith("["):
+            from app.services.script.generator import parse_json_block
+            try:
+                data = parse_json_block(raw)
+                items = data.get("hooks", []) if isinstance(data, dict) else data
+                return [str(h).strip() for h in items if str(h).strip()][:3]
+            except (ValueError, TypeError, KeyError):
+                pass
+        out = []
+        for line in raw.splitlines():
+            line = re.sub(r"^\s*(?:[-*\u2022]+|\(?\d{1,2}[.):])\s*", "", line)
+            line = re.sub(r"^(?:hook|line)\s*\d\s*[:.-]\s*", "", line, flags=re.I).strip().strip('"\u201c\u201d\'').strip()
+            if len(line.split()) >= 3:
+                out.append(line)
+        return out[:3]
 
     def _start_from_instruction(self, text: str) -> str:
         """A brief ("Make a 45-second ... Tone: punchy ...") becomes a structured spec; the writing model fills the gaps and writes the script."""

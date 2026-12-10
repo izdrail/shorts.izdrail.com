@@ -188,21 +188,41 @@ def test_num_predict_caps_the_ollama_call_and_old_providers_still_work():
     assert ask(Old(), "x", num_predict=10) == "legacy"
 
 
-def test_hook_options_survives_a_model_that_needs_900_tokens(env):
-    """The real model spends ~900 tokens on three hooks (it is verbose). A cap that truncates the JSON breaks hooks, so the
-    fake below cuts its answer off the way Ollama does when num_predict is too small."""
+def test_hook_options_plain_lines_short_prompt_small_cap(env):
     ctx, c, tts, be, chat = env
     seen = {}
-    full = '{"hooks": ["' + '", "'.join("word " * 40 for _ in range(3)) + '"]}'
 
     class LLM:
         def complete(self, p, json_mode=False, num_predict=None):
-            seen["cap"] = num_predict
-            need = 900
-            return full if not num_predict or num_predict >= need else full[: num_predict // 4]
+            seen.update(prompt=p, json_mode=json_mode, cap=num_predict)
+            return '1. "Bees see ultraviolet colours humans never notice."\n\n2) Why do bees ignore some flowers?\n- Hook 3: Bees run the planet\'s best delivery network.'
     chat.llm = LLM()
-    assert len(chat.hook_options("Make a 30-second short about tides.")) == 3
-    assert seen["cap"] is None or seen["cap"] >= 1200
+    out = chat.hook_options(EXAMPLE)
+    assert out == ["Bees see ultraviolet colours humans never notice.", "Why do bees ignore some flowers?",
+                   "Bees run the planet's best delivery network."]
+    assert seen["json_mode"] is False and seen["cap"] == 250
+    assert "JSON" not in seen["prompt"] and len(seen["prompt"]) < 900   # no scaffolding, only the filled brief fields
+    assert "never invent a statistic" in seen["prompt"]
+
+
+def test_parse_hook_lines_edge_cases():
+    from app.services.chat.service import ChatService
+    f = ChatService._parse_hook_lines
+    assert f("") == [] and f("ok") == []
+    assert f('{"hooks": ["One two three four.", "Five six seven eight?", "Nine ten eleven twelve."]}')[1] == "Five six seven eight?"
+    assert len(f("a b c d\ne f g h\ni j k l\nm n o p")) == 3
+
+
+def test_hook_options_empty_answer_is_a_friendly_error(env):
+    import pytest
+    from app.services.chat.service import ChatError
+    ctx, c, tts, be, chat = env
+
+    class LLM:
+        def complete(self, p, json_mode=False, num_predict=None): return "  "
+    chat.llm = LLM()
+    with pytest.raises(ChatError):
+        chat.hook_options(EXAMPLE)
 
 
 def test_json_calls_have_generous_caps():
