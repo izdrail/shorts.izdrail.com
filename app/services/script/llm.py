@@ -45,10 +45,14 @@ class OllamaProvider(LLMProvider):
         box: dict = {}
         # num_predict caps the generated tokens. Without it a small model can ramble for minutes on a 100-token answer.
         options = {"num_predict": int(num_predict)} if num_predict else None
+        # OLLAMA_THINK=false sends think:false so a thinking model (gemma4, qwen3...) does not burn its token budget on hidden
+        # reasoning and return an empty answer. Off by default: only sent when the host has confirmed it behaves.
+        think = os.environ.get("OLLAMA_THINK", "").strip().lower()
+        extra = {"think": think in ("1", "true", "yes", "on")} if think in ("0", "false", "no", "off", "1", "true", "yes", "on") else None
 
         def call() -> None:
             try:
-                box["r"] = self.client.post(prompt, fmt="json" if json_mode else None, **({"options": options} if options else {}))
+                box["r"] = self.client.post(prompt, fmt="json" if json_mode else None, **({"options": options} if options else {}), **({"extra": extra} if extra else {}))
             except Exception as exc:  # noqa: BLE001 - surfaced below as an LLMError
                 box["e"] = exc
         t = threading.Thread(target=call, daemon=True, name="ollama-call")
@@ -125,10 +129,19 @@ def parse_json_block(text: str) -> dict:
 
 def ask(llm, prompt: str, *, json_mode: bool = False, num_predict: int | None = None) -> str:
     """Call llm.complete with an output-token cap. A provider (or test double) whose complete() predates num_predict is
-    called without it, so the cap is an optimisation and never a new way to fail."""
-    if num_predict:
+    called without it, so the cap is an optimisation and never a new way to fail. A thinking model can spend the whole
+    budget on hidden reasoning and answer 200 with an EMPTY response: that is retried once with a 4x cap (max 2000), then
+    once with no cap, so an empty answer never reaches the user as an error."""
+    if not num_predict:
+        return llm.complete(prompt, json_mode=json_mode)
+    caps = [num_predict, min(2000, num_predict * 4), None]
+    out = ""
+    for cap in caps:
         try:
-            return llm.complete(prompt, json_mode=json_mode, num_predict=num_predict)
+            out = llm.complete(prompt, json_mode=json_mode, num_predict=cap) if cap else llm.complete(prompt, json_mode=json_mode)
         except TypeError:
-            pass
-    return llm.complete(prompt, json_mode=json_mode)
+            out = llm.complete(prompt, json_mode=json_mode)   # a double that predates num_predict
+        if (out or "").strip():
+            return out
+        log.warning("LLM returned an empty answer at num_predict=%s; retrying with a larger budget", cap)
+    return out

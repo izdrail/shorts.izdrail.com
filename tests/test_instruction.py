@@ -200,7 +200,7 @@ def test_hook_options_plain_lines_short_prompt_small_cap(env):
     out = chat.hook_options(EXAMPLE)
     assert out == ["Bees see ultraviolet colours humans never notice.", "Why do bees ignore some flowers?",
                    "Bees run the planet's best delivery network."]
-    assert seen["json_mode"] is False and seen["cap"] == 250
+    assert seen["json_mode"] is False and seen["cap"] == 600
     assert "JSON" not in seen["prompt"] and len(seen["prompt"]) < 900   # no scaffolding, only the filled brief fields
     assert "never invent a statistic" in seen["prompt"]
 
@@ -233,3 +233,49 @@ def test_json_calls_have_generous_caps():
     for mod in (intents, service, style_reco):
         for n in re.findall(r"json_mode=True, num_predict=(\d+)", inspect.getsource(mod)):
             assert int(n) >= 600, (mod.__name__, n)
+
+
+def test_empty_answer_from_a_thinking_model_is_retried_with_a_bigger_budget(env):
+    """gemma4 with a small num_predict and no JSON format answered 200 with an empty response (budget spent on hidden thinking).
+    The fake below behaves like that: empty until the cap is large enough."""
+    ctx, c, tts, be, chat = env
+    calls = []
+
+    class Thinker:
+        def complete(self, p, json_mode=False, num_predict=None):
+            calls.append(num_predict)
+            return "" if (num_predict or 10**9) < 1500 else "Bees see ultraviolet.\nWhy do bees dance?\nBees are tiny navigators."
+    chat.llm = Thinker()
+    out = chat.hook_options(EXAMPLE)
+    assert len(out) == 3
+    assert calls[0] == 600 and calls[1] == 2000        # first try, then 4x capped at 2000
+
+
+def test_ask_gives_up_after_an_uncapped_retry():
+    from app.services.script.llm import ask
+    calls = []
+
+    class Mute:
+        def complete(self, p, json_mode=False, num_predict=None):
+            calls.append(num_predict)
+            return " "
+    assert ask(Mute(), "x", num_predict=100).strip() == ""
+    assert calls == [100, 400, None]
+
+
+def test_think_false_is_sent_only_when_the_host_asks_for_it(monkeypatch):
+    from app.services.script.llm import OllamaProvider
+    seen = {}
+
+    class Client:
+        timeout = 120
+        def post(self, prompt, fmt=None, options=None, extra=None):
+            seen["extra"] = extra
+            return {"response": "ok"}
+    p = OllamaProvider("u", "m", client=Client(), hard_timeout_s=5)
+    monkeypatch.delenv("OLLAMA_THINK", raising=False)
+    p.complete("x", num_predict=50)
+    assert seen["extra"] is None
+    monkeypatch.setenv("OLLAMA_THINK", "false")
+    p.complete("x", num_predict=50)
+    assert seen["extra"] == {"think": False}

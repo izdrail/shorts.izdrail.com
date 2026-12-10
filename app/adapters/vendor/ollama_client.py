@@ -72,6 +72,7 @@ class OllamaClient:
         options: Optional[Dict[str, Any]] = None,
         fmt: Optional[str] = None,
         timeout: Optional[int] = None,
+        extra: Optional[Dict[str, Any]] = None,
     ) -> Optional[Dict[str, Any]]:
         """Send a generate request to Ollama with retries and caching.
 
@@ -86,6 +87,8 @@ class OllamaClient:
             payload["options"] = options
         if fmt:
             payload["format"] = fmt
+        if extra:   # top-level generate fields such as think=false
+            payload.update(extra)
 
         cache_key = self._make_cache_key(payload)
 

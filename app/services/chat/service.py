@@ -195,7 +195,7 @@ class ChatService:
                   "Line 3 is a bold claim. Each is ONE spoken sentence under 16 words, no hashtags, no emoji, only claims you are certain of.")
         err = "I could not get hook ideas from the writing model just now. Try again in a moment."
         try:
-            raw = ask(self.llm, prompt, num_predict=250)
+            raw = ask(self.llm, prompt, num_predict=600)
         except (LLMError, ValueError, TypeError):
             raise ChatError(err)
         out = self._parse_hook_lines(raw)
