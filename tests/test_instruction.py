@@ -188,14 +188,28 @@ def test_num_predict_caps_the_ollama_call_and_old_providers_still_work():
     assert ask(Old(), "x", num_predict=10) == "legacy"
 
 
-def test_hook_options_caps_output_at_400_tokens(env):
+def test_hook_options_survives_a_model_that_needs_900_tokens(env):
+    """The real model spends ~900 tokens on three hooks (it is verbose). A cap that truncates the JSON breaks hooks, so the
+    fake below cuts its answer off the way Ollama does when num_predict is too small."""
     ctx, c, tts, be, chat = env
     seen = {}
+    full = '{"hooks": ["' + '", "'.join("word " * 40 for _ in range(3)) + '"]}'
 
     class LLM:
         def complete(self, p, json_mode=False, num_predict=None):
-            seen.update(json_mode=json_mode, num_predict=num_predict)
-            return '{"hooks": ["a", "b", "c"]}'
+            seen["cap"] = num_predict
+            need = 900
+            return full if not num_predict or num_predict >= need else full[: num_predict // 4]
     chat.llm = LLM()
-    assert chat.hook_options("Make a 30-second short about tides.") == ["a", "b", "c"]
-    assert seen == {"json_mode": True, "num_predict": 400}
+    assert len(chat.hook_options("Make a 30-second short about tides.")) == 3
+    assert seen["cap"] is None or seen["cap"] >= 1200
+
+
+def test_json_calls_have_generous_caps():
+    import inspect
+    from app.services.chat import intents, service
+    from app.services import style_reco
+    import re
+    for mod in (intents, service, style_reco):
+        for n in re.findall(r"json_mode=True, num_predict=(\d+)", inspect.getsource(mod)):
+            assert int(n) >= 600, (mod.__name__, n)

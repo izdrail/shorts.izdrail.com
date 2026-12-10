@@ -103,7 +103,7 @@ def classify_tone(text: str, llm=None, timeout: float = 15.0) -> ToneResult:
     if llm is not None and text:
         pool = ThreadPoolExecutor(max_workers=1)
         try:
-            raw = pool.submit(ask, llm, _prompt(text), json_mode=True, num_predict=80).result(timeout=timeout)
+            raw = pool.submit(ask, llm, _prompt(text), json_mode=True, num_predict=600).result(timeout=timeout)
             data = json.loads(raw[raw.find("{"): raw.rfind("}") + 1])
             tone = str(data.get("tone", "")).strip().lower()
             if tone in TONES:

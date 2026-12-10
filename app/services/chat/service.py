@@ -191,7 +191,7 @@ class ChatService:
                     'Each is ONE spoken sentence under 16 words, no hashtags, no emoji, only claims you are certain of. '
                     'Return ONLY JSON: {"hooks": [str, str, str]}.')
         try:
-            data = parse_json_block(ask(self.llm, prompt, json_mode=True, num_predict=400))
+            data = parse_json_block(ask(self.llm, prompt, json_mode=True, num_predict=1200))
             out = [str(h).strip() for h in data["hooks"] if str(h).strip()][:3]
         except (LLMError, KeyError, ValueError, TypeError):
             raise ChatError("I could not get hook ideas from the writing model just now. Try again in a moment.")
@@ -1390,7 +1390,7 @@ class ChatService:
         if self.llm is None:
             raise LLMError("language model not configured")
         out = ask(self.llm, "Rewrite ONLY the opening line of this short video script as one punchy sentence in the same "
-                                f"language. Instruction: {instruction}\nScript: {' '.join(script.narration)[:1500]}\nOpening line:", num_predict=100)
+                                f"language. Instruction: {instruction}\nScript: {' '.join(script.narration)[:1500]}\nOpening line:", num_predict=200)
         line = out.strip().strip('"').splitlines()[0].strip()
         if not line:
             raise LLMError("empty answer")
@@ -1400,7 +1400,7 @@ class ChatService:
         if self.llm is None:
             raise LLMError("language model not configured")
         out = ask(self.llm, f"Continue this short video script with about {words} more words as 2-4 short sentences, same language, "
-                                f"before its closing line. Script: {' '.join(script.narration)[:1500]}\nNew sentences:", num_predict=max(120, int(words * 3)))
+                                f"before its closing line. Script: {' '.join(script.narration)[:1500]}\nNew sentences:", num_predict=max(300, int(words * 6)))
         from app.services.script.generator import split_sentences
         sents = split_sentences(out)
         if not sents:

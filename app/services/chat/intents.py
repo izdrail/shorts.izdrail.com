@@ -699,7 +699,7 @@ def parse_llm(text: str, llm) -> Intent | None:
         return None
     from app.services.script.llm import parse_json_block
     try:
-        d = parse_json_block(_complete_with_timeout(llm, LLM_PROMPT.format(kinds=sorted(KINDS), msg=text.strip()[:600]), LLM_TIMEOUT_S, num_predict=200))
+        d = parse_json_block(_complete_with_timeout(llm, LLM_PROMPT.format(kinds=sorted(KINDS), msg=text.strip()[:600]), LLM_TIMEOUT_S, num_predict=800))
     except Exception:  # noqa: BLE001 - LLM down, slow or malformed: the caller says so honestly
         _llm_down_until = time.monotonic() + LLM_COOLDOWN_S
         return None
