@@ -7,7 +7,8 @@
       height:{{ sub_y - title_y + 80 }}px; display:flex; flex-direction:column; gap:12px; font-size:{{ font_px }}px; }
     #root .big { flex:0 0 auto; text-align:left; font-size:inherit; line-height:{{ t.display.line_height }};
       overflow-wrap:anywhere; }
-    #root .over { position:absolute; left:{{ inset }}px; top:{{ over_y }}px; }
+    #root .over { position:absolute; left:{{ inset }}px; right:{{ inset }}px; top:{{ over_y }}px; white-space:normal; }
+    #root .over .chip { box-sizing:border-box; max-width:100%; overflow-wrap:anywhere; line-height:1.15; }
     #root .sub { position:absolute; left:{{ inset }}px; width:{{ c.width - 2 * inset }}px; top:{{ sub_y + 110 }}px; font-size:{{ t.subtitle.px }}px; font-weight:800; color:{{ p.bg_bottom }}; }
     #root .date { position:absolute; left:{{ inset }}px; top:{{ date_y + 100 }}px; font-size:26px; color:{{ p.bg_bottom }}; opacity:.8; }
   </style>
@@ -26,6 +27,19 @@
   </div>
   <script>
     const title = document.getElementById("{{ sid }}-title");
+    const label = document.querySelector("#{{ sid }}-over .chip");
+    function fitLabel() {
+      if (!label.clientWidth) return;
+      const maxHeight = {{ title_y - over_y - 30 }};
+      let low = 1, high = {{ t.kicker.px }};
+      while (low < high) {
+        const size = Math.ceil((low + high) / 2);
+        label.style.fontSize = size + "px";
+        if (label.offsetHeight <= maxHeight) low = size;
+        else high = size - 1;
+      }
+      label.style.fontSize = low + "px";
+    }
     function fitTitle() {
       // Measure the actual wrapped lines once the composition is visible.
       if (!title.clientWidth) return;
@@ -39,8 +53,9 @@
       title.style.fontSize = low + "px";
     }
     fitTitle();
-    if (document.fonts) document.fonts.ready.then(fitTitle);
-    const titleObserver = new ResizeObserver(fitTitle);
+    fitLabel();
+    if (document.fonts) document.fonts.ready.then(() => { fitTitle(); fitLabel(); });
+    const titleObserver = new ResizeObserver(() => { fitTitle(); fitLabel(); });
     titleObserver.observe(title);
 
     const tl = gsap.timeline({ paused: true });
