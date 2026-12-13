@@ -5,9 +5,10 @@
     #root .photo { position:absolute; left:0; top:0; width:{{ c.width }}px; height:{{ photo_h }}px; overflow:hidden; }
     #root .photo img { position:absolute; left:50%; top:50%; width:{{ img_w }}px; height:{{ img_h }}px; margin-left:-{{ img_w // 2 }}px; margin-top:-{{ img_h // 2 }}px; }
     #root .shade { position:absolute; left:0; top:0; width:{{ c.width }}px; height:{{ c.height }}px; background:linear-gradient(180deg,rgba(0,0,0,.55) 0%,rgba(0,0,0,0) 22%,rgba(0,0,0,0) 38%,rgba(0,0,0,.88) 100%); }
-    #root .header { position:absolute; left:{{ L.left_margin_px }}px; top:{{ L.header_y_px }}px; }
+    #root .header { position:absolute; left:{{ L.left_margin_px }}px; right:{{ L.left_margin_px }}px; top:{{ L.header_y_px }}px; }
+    #root .header .chip { box-sizing:border-box; max-width:100%; white-space:normal; overflow-wrap:anywhere; text-wrap:balance; }
     #root .sticker { position:absolute; left:{{ L.left_margin_px }}px; top:{{ L.kicker_y_px }}px; transform:rotate(-3deg); transform-origin:0 100%; }
-    #root .headline-box { position:absolute; left:{{ L.left_margin_px }}px; top:{{ L.headline_y_px }}px; width:{{ c.width - 2 * L.left_margin_px }}px; font-size:{{ t.headline.px }}px; color:{{ p.cream }}; text-shadow:0 4px 18px rgba(0,0,0,.6); }
+    #root .headline-box { position:absolute; left:{{ L.left_margin_px }}px; top:{{ L.headline_y_px }}px; width:{{ c.width - 2 * L.left_margin_px }}px; font-size:{{ t.headline.px }}px; overflow-wrap:anywhere; color:{{ p.cream }}; text-shadow:0 4px 18px rgba(0,0,0,.6); }
     #root .credit-line { position:absolute; left:{{ L.left_margin_px }}px; top:{{ L.credit_y_px }}px; font-size:{{ t.credit.px }}px; opacity:.8; letter-spacing:{{ t.credit.letter_spacing_em }}em; text-transform:uppercase; white-space:nowrap; }
 {% if stat %}
     #root .stat-num { position:absolute; left:{{ L.left_margin_px }}px; top:{{ L.headline_y_px - 40 }}px; font-size:300px; line-height:1; color:{{ p.gold }}; white-space:nowrap; text-shadow:0 6px 30px rgba(0,0,0,.6); }
@@ -42,7 +43,27 @@
     tl.fromTo("#{{ sid }}-statnum", { opacity: 0, scale: 1.5, transformOrigin: "0% 50%" }, { opacity: 1, scale: 1, duration: 0.45, ease: "power4.out" }, {{ t_text }});
     tl.fromTo("#{{ sid }}-statlabel", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, {{ t_text + 0.3 }});
 {% else %}
-    tl.fromTo("#{{ sid }}-headline", { opacity: 0, scale: 1.18, y: 30, transformOrigin: "0% 100%" }, { opacity: 1, scale: 1, y: 0, duration: 0.42, ease: "back.out(1.6)" }, {{ t_text }});
+    // Keep the full headline above the credit, including throughout the entrance.
+    const headline = document.getElementById("{{ sid }}-headline");
+    const maxFont = {{ t.headline.px }};
+    const maxHeight = {{ L.credit_y_px - L.headline_y_px - 36 }};
+    function fitHeadline() {
+      // When a composition is hidden, wait until its layout can be measured.
+      if (!headline.clientWidth) return;
+      let low = 1, high = maxFont;
+      while (low < high) {
+        const size = Math.ceil((low + high) / 2);
+        headline.style.fontSize = size + "px";
+        if (headline.scrollHeight <= maxHeight && headline.scrollWidth <= headline.clientWidth) low = size;
+        else high = size - 1;
+      }
+      headline.style.fontSize = low + "px";
+    }
+    fitHeadline();
+    if (document.fonts) document.fonts.ready.then(fitHeadline);
+    const headlineObserver = new ResizeObserver(fitHeadline);
+    headlineObserver.observe(document.getElementById("{{ sid }}-scene"));
+    tl.fromTo("#{{ sid }}-headline", { opacity: 0 }, { opacity: 1, duration: 0.42, ease: "power2.out" }, {{ t_text }});
 {% endif %}
     tl.fromTo("#{{ sid }}-credit", { opacity: 0 }, { opacity: 0.8, duration: 0.4 }, {{ t_text + 0.6 }});
     window.__timelines["{{ sid }}"] = tl;
