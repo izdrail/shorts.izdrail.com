@@ -3,8 +3,12 @@
 {% include "base.css.j2" %}
 {% set k = S.look %}
     #root .bg2 { position:absolute; left:-10%; top:66%; width:130%; height:44%; background:{{ p.gold }}; transform:rotate(-8deg); opacity:.95; }
-    #root .big { position:absolute; left:{{ inset }}px; width:{{ c.width - 2 * inset }}px; text-align:left; font-size:{{ font_px }}px; line-height:{{ t.display.line_height }}; }
-    #root .over { position:absolute; left:{{ inset }}px; top:{{ over_y }}px; }
+    #root .title-stack { position:absolute; left:{{ inset }}px; right:{{ inset }}px; top:{{ title_y }}px;
+      height:{{ sub_y - title_y + 80 }}px; display:flex; flex-direction:column; gap:12px; font-size:{{ font_px }}px; }
+    #root .big { flex:0 0 auto; text-align:left; font-size:inherit; line-height:{{ t.display.line_height }};
+      overflow-wrap:anywhere; }
+    #root .over { position:absolute; left:{{ inset }}px; right:{{ inset }}px; top:{{ over_y }}px; white-space:normal; }
+    #root .over .chip { box-sizing:border-box; max-width:100%; overflow-wrap:anywhere; line-height:1.15; }
     #root .sub { position:absolute; left:{{ inset }}px; width:{{ c.width - 2 * inset }}px; top:{{ sub_y + 110 }}px; font-size:{{ t.subtitle.px }}px; font-weight:800; color:{{ p.bg_bottom }}; }
     #root .date { position:absolute; left:{{ inset }}px; top:{{ date_y + 100 }}px; font-size:26px; color:{{ p.bg_bottom }}; opacity:.8; }
   </style>
@@ -12,19 +16,53 @@
     <div id="{{ sid }}-scene" class="scene">
       <div id="{{ sid }}-bg2" class="bg2"></div>
       <div id="{{ sid }}-over" class="over tag"><span class="chip">{{ series }}</span></div>
-      {% for ln in lines %}
-      <div id="{{ sid }}-l{{ loop.index }}" class="big disp" style="top:{{ title_y + loop.index0 * line_h }}px;color:{{ p.cream if loop.index0 % 2 == 0 else k.accent2 }}">{{ ln }}</div>
-      {% endfor %}
+      <div id="{{ sid }}-title" class="title-stack">
+        {% for ln in lines %}
+        <div id="{{ sid }}-l{{ loop.index }}" class="big disp" style="color:{{ p.cream if loop.index0 % 2 == 0 else k.accent2 }}">{{ ln }}</div>
+        {% endfor %}
+      </div>
       <div id="{{ sid }}-sub" class="sub disp">{{ subtitle }}</div>
       <div id="{{ sid }}-date" class="date tag">{{ date_text }}</div>
     </div>
   </div>
   <script>
+    const title = document.getElementById("{{ sid }}-title");
+    const label = document.querySelector("#{{ sid }}-over .chip");
+    function fitLabel() {
+      if (!label.clientWidth) return;
+      const maxHeight = {{ title_y - over_y - 30 }};
+      let low = 1, high = {{ t.kicker.px }};
+      while (low < high) {
+        const size = Math.ceil((low + high) / 2);
+        label.style.fontSize = size + "px";
+        if (label.offsetHeight <= maxHeight) low = size;
+        else high = size - 1;
+      }
+      label.style.fontSize = low + "px";
+    }
+    function fitTitle() {
+      // Measure the actual wrapped lines once the composition is visible.
+      if (!title.clientWidth) return;
+      let low = 1, high = {{ font_px }};
+      while (low < high) {
+        const size = Math.ceil((low + high) / 2);
+        title.style.fontSize = size + "px";
+        if (title.scrollHeight <= title.clientHeight && title.scrollWidth <= title.clientWidth) low = size;
+        else high = size - 1;
+      }
+      title.style.fontSize = low + "px";
+    }
+    fitTitle();
+    fitLabel();
+    if (document.fonts) document.fonts.ready.then(() => { fitTitle(); fitLabel(); });
+    const titleObserver = new ResizeObserver(() => { fitTitle(); fitLabel(); });
+    titleObserver.observe(title);
+
     const tl = gsap.timeline({ paused: true });
     tl.fromTo("#{{ sid }}-bg2", { x: {{ c.width }} }, { x: 0, duration: 0.5, ease: "power4.out" }, 0);
     tl.fromTo("#{{ sid }}-over", { opacity: 0, y: -30 }, { opacity: 1, y: 0, duration: 0.35, ease: "back.out(2)" }, 0.2);
     {% for tm in times %}
-    tl.fromTo("#{{ sid }}-l{{ loop.index }}", { opacity: 0, scale: 1.5, x: {{ -80 if loop.index0 % 2 == 0 else 80 }}, transformOrigin: "0% 50%" }, { opacity: 1, scale: 1, x: 0, duration: 0.4, ease: "power4.out" }, {{ tm }});
+    tl.fromTo("#{{ sid }}-l{{ loop.index }}", { opacity: 0 }, { opacity: 1, duration: 0.4, ease: "power4.out" }, {{ tm }});
     {% endfor %}
     tl.fromTo("#{{ sid }}-sub", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, {{ t2 + 0.7 }});
     tl.fromTo("#{{ sid }}-date", { opacity: 0 }, { opacity: 0.8, duration: 0.4 }, {{ t2 + 1.1 }});
