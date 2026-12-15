@@ -59,6 +59,8 @@ class Settings(BaseSettings):
     data_dir: str = "."
     max_upload_mb: int = 50
     max_concurrent_jobs: int = 1
+    ralph_fixture_enabled: bool = False  # permits the offline-only RALPH worker, never real project rendering
+    ralph_environment: str = "disabled"  # both settings must explicitly opt in; local / staging only
     temp_retention_days: int = 3
     style_profile: str = "styles/reference-style.json"
     # Login gate (all required in production; there is no default password)

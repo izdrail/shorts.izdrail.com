@@ -4,6 +4,7 @@ import hashlib
 import json
 import statistics
 import subprocess
+import time
 from pathlib import Path
 
 from PIL import Image
@@ -12,18 +13,26 @@ from app.schemas.models import ScenePlan, StyleProfile
 from app.services.voice.tts import run
 
 
-def ffprobe(path: Path) -> dict:
-    r = run(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(path)], 60)
+def ffprobe(path: Path, *, timeout: float = 60) -> dict:
+    r = run(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(path)], timeout)
     if r.returncode != 0:
         raise RuntimeError(f"ffprobe failed: {r.stderr[-200:]}")
     return json.loads(r.stdout)
 
 
 def verify_mp4(path: Path, width: int = 1080, height: int = 1920, fps: int = 30, expect_duration: float | None = None,
-               tol: float = 0.6) -> dict:
+               tol: float = 0.6, *, deadline: float | None = None) -> dict:
     """Returns {'ok': bool, 'problems': [...], 'info': {...}}. Also decodes the whole file to prove integrity."""
     problems: list[str] = []
-    info = ffprobe(path)
+    def remaining(limit: int) -> float:
+        if deadline is None:
+            return limit
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise subprocess.TimeoutExpired("media QA", 0)
+        return min(limit, left)
+
+    info = ffprobe(path) if deadline is None else ffprobe(path, timeout=remaining(60))
     v = next((s for s in info["streams"] if s["codec_type"] == "video"), None)
     a = next((s for s in info["streams"] if s["codec_type"] == "audio"), None)
     if not v:
@@ -41,10 +50,10 @@ def verify_mp4(path: Path, width: int = 1080, height: int = 1920, fps: int = 30,
     dur = float(info["format"]["duration"])
     if expect_duration and abs(dur - expect_duration) > tol:
         problems.append(f"duration {dur:.2f}s differs from plan {expect_duration:.2f}s")
-    dec = run(["ffmpeg", "-v", "error", "-i", str(path), "-f", "null", "-"], 600)
+    dec = run(["ffmpeg", "-v", "error", "-i", str(path), "-f", "null", "-"], remaining(600))
     if dec.returncode != 0 or dec.stderr.strip():
         problems.append(f"decode errors: {dec.stderr[-200:]}")
-    loud = run(["ffmpeg", "-nostats", "-i", str(path), "-af", "ebur128", "-f", "null", "-"], 120)
+    loud = run(["ffmpeg", "-nostats", "-i", str(path), "-af", "ebur128", "-f", "null", "-"], remaining(120))
     lufs = None
     for line in loud.stderr.splitlines()[::-1]:
         if line.strip().startswith("I:") and "LUFS" in line:
