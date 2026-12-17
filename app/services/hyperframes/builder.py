@@ -107,6 +107,49 @@ def title_layout(headline: str, canvas: dict, style: StyleProfile) -> dict:
     return {"lines": lines, "font_px": int(px), "line_h": int(px * lh)}
 
 
+def outro_title_layout(headline: str, canvas: dict, style: StyleProfile, *, pill: bool) -> dict:
+    """Measure reference outro text using its bundled display font and reserve the CTA/caption rows."""
+    from PIL import ImageFont
+    inset = int(canvas.get("safe_margin_px", 0)) + 36
+    title_y = int(canvas["height"] * style.layouts["outro"]["title_y"])
+    bottom = int(canvas["height"] * (style.layouts["outro"]["pill_y"] if pill else 0.76))
+    usable = canvas["width"] - 2 * inset
+    height = bottom - title_y - 30
+    font_path = HF_DIR.parent / "fonts" / "PlayfairDisplay[wght].ttf"
+    words = headline.split() or [headline]
+
+    def wrap(font, max_width):
+        lines, text = [], ""
+        for word in words:
+            next_line = f"{text} {word}".strip()
+            if text and font.getlength(next_line) > max_width:
+                lines.append(text)
+                text = word
+            else:
+                text = next_line
+        if text:
+            lines.append(text)
+        return lines
+
+    for size in range(min(130, int(style.typography["display"]["title_px"])), 39, -2):
+        font = ImageFont.truetype(str(font_path), size)
+        font.set_variation_by_axes([700])
+        lines = wrap(font, usable * 0.94)
+        line_height = round(size * 1.14)
+        if len(lines) <= 4 and len(lines) * line_height <= height and all(font.getlength(line) <= usable * 0.94 for line in lines):
+            return {"outro_lines": lines, "outro_size": size, "outro_line_height": line_height, "outro_inset": inset}
+    # The full title stays in the project and metadata. Only an extreme display title is shortened.
+    size = 40
+    font = ImageFont.truetype(str(font_path), size)
+    font.set_variation_by_axes([700])
+    lines = wrap(font, usable * 0.94)[:4] or [""]
+    for i in range(len(lines)):
+        while lines[i] and font.getlength(lines[i] + "…") > usable * 0.94:
+            lines[i] = lines[i][:-1]
+    lines[-1] = lines[-1].rstrip() + "…"
+    return {"outro_lines": lines, "outro_size": size, "outro_line_height": 46, "outro_inset": inset}
+
+
 def emphasize(headline: str, words: list[str]) -> Markup:
     esc = str(escape(headline))
     for w in words:
@@ -164,7 +207,7 @@ class HyperframesBuilder:
     def build(self, project_dir: Path, plan: ScenePlan, script: Script, *, voice_wav: Path, cache_dir: Path,
               music: bool = True, sfx: bool = True, captions: bool = False, series: str = "Weekly Brief",
               lang: str = "en", date_text: str | None = None, palette: dict | None = None,
-              music_file: Path | None = None, music_volume: float = 0.6) -> Path:
+              music_file: Path | None = None, music_volume: float = 0.6, news_illustration: bool = False) -> Path:
         hf = project_dir / "hf"
         if hf.exists():
             shutil.rmtree(hf)
@@ -176,6 +219,7 @@ class HyperframesBuilder:
         voice_dur = audio_duration(voice_dst)
         c, m, L = self.style.canvas, self.style.motion, self.style.layouts
         T = float(m["scene_transition"]["duration_s"])
+        source_date = bool(date_text and date_text.startswith("SOURCE"))
         date_text = date_text or datetime.now().strftime("%B %Y").upper()
         n = len(plan.scenes)
         hosts, sfx_clips = [], []
@@ -205,7 +249,8 @@ class HyperframesBuilder:
                     "stat": sc.layout == LayoutType.stat, "photo_h": photo_h, "img_w": img_w, "img_h": img_h,
                     "fade_h": int(c["height"] * L["photo_headline"]["photo_fade_frac"]),
                     "L": L["photo_headline"], "img_src": f"assets/media/{sc.id}.jpg",
-                    "credit": clean_credit(sc.media.creator, sc.media.source), "kicker": sc.kicker,
+                    "credit": ("AI ILLUSTRATION · NOT SOURCE IMAGERY" if news_illustration and sc.media.source == "ai-generated"
+                               else clean_credit(sc.media.creator, sc.media.source)), "kicker": sc.kicker,
                     "headline_html": emphasize(sc.headline, sc.emphasis_words),
                     "stat_value": sc.stat_value, "stat_label": sc.stat_label or sc.headline,
                     "t_text": round(max((T if has_tr else 0.0) + 0.45, speech0 + 0.05), 3)})
@@ -227,7 +272,7 @@ class HyperframesBuilder:
                     "sub_y": int(c["height"] * tl["subtitle_y"]), "date_y": int(c["height"] * tl["date_y"]),
                     "over": "THE" if brand and not brand.lower().startswith("the ") else "",
                     "line1": lines[0], "line2": " ".join(lines[1:]),
-                    "subtitle": sc.kicker, "date_text": date_text,
+                    "subtitle": sc.kicker, "date_text": date_text, "source_date": source_date,
                     "t1": times[0], "t2": (times[1] if len(times) > 1 else times[0] + 0.4)})
             else:
                 tpl = "scene_outro.html.j2"
@@ -238,6 +283,7 @@ class HyperframesBuilder:
                 tail = re.split(r"(?i)subscribe\s*", sc.narration, maxsplit=1)
                 more = tail[1].strip(" .") if has_sub and len(tail) > 1 else ""
                 t_sub = next((w.start - sc.start for w in sc.words if _norm(w.word) == "subscribe"), 2.0)
+                extra.update(outro_title_layout(sc.headline, c, self.style, pill=has_sub))
                 extra.update({
                     "inset": int(c["safe_margin_px"]), "lead": "That's your" if re.match(r"(?i)that'?s your", sc.narration) else "Thanks for watching",
                     "title_y": int(c["height"] * ol["title_y"]), "lead_y": int(c["height"] * ol["over_title_y"]),

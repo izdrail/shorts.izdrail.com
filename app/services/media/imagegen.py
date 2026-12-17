@@ -15,6 +15,7 @@ from typing import Protocol
 from PIL import Image, ImageOps
 
 from app.config import Settings
+from app.jobs.manager import JobImageCapacityHold
 
 log = logging.getLogger(__name__)
 MODEL_LICENSE = {
@@ -263,6 +264,7 @@ class RemoteBackend:
         self.url, self.key, self.timeout = url, key, timeout
         self.backoff, self.busy_poll = backoff, busy_poll
         self.remote_model, self.negative = (model or "").strip(), negative
+        self.hold_on_unavailable = False  # enabled only on a scoped, exact-model managed news prepare
         self.model = self.remote_model or "stabilityai/sd-turbo"   # recorded as the image's creator
 
     def available(self) -> bool:
@@ -314,6 +316,22 @@ class RemoteBackend:
             payload = dict(base, model=self.remote_model, seed=int(seed))
             if self.negative:
                 payload["negative"] = self.negative
+            if self.hold_on_unavailable:
+                import requests
+                try:
+                    r = requests.post(self.url, json=payload, headers={"X-API-Key": self.key}, timeout=(10, self.timeout),
+                                      allow_redirects=False)
+                except requests.RequestException as exc:
+                    raise JobImageCapacityHold(f"exact image worker did not reply ({type(exc).__name__})") from exc
+                if r.status_code == 503:
+                    reason = {b"gpu capacity unavailable": "image GPU capacity could not be verified",
+                              b"gpu busy (insufficient free VRAM)": "image GPU reported insufficient free memory",
+                              b"gpu busy (another job holds the VRAM)": "image GPU reported busy"}.get(r.content)
+                    if reason:
+                        raise JobImageCapacityHold(reason)
+                if not 200 <= r.status_code < 300:
+                    raise JobImageCapacityHold(f"exact image worker rejected request (HTTP {r.status_code})")
+                return r.content
             r = self._post(payload, retry_503=False)
             if r.status_code in (400, 503):
                 log.info("image shim refused model %s (%s); falling back to the default model", self.remote_model, r.status_code)
@@ -423,6 +441,7 @@ def build_prompt(text: str, style: str = "photo", settings=None, narration: str 
 class ImageGenerator:
     def __init__(self, settings: Settings, library, backends: list[Backend] | None = None):
         self.s, self.lib = settings, library
+        self.output_cache_dir = settings.cache_dir / "media"
         self.backends = backends if backends is not None else [
             LocalBackend(settings.image_model, getattr(settings, "image_steps", 1)),  # local GPU first
             RemoteBackend(settings.image_api_url, settings.image_api_key, model=getattr(settings, "image_api_model", ""),
@@ -480,10 +499,13 @@ class ImageGenerator:
         return [{"backend": b.name, "available": b.available()} for b in self.backends]
 
     def _generate_once(self, prompt: str, *, scene_text: str = "", size: tuple[int, int] = (1080, 1114), seed: int | None = None,
-                 variation: int = 0, model: str = "", style: str = "") -> dict:
+                 variation: int = 0, model: str = "", style: str = "", required_subjects: tuple[str, ...] = ()) -> dict:
         prompt = build_prompt(prompt, normalize_style(style) or getattr(self.s, "image_style", "photo"), self.s, scene_text)
         if not prompt.strip():
             raise ImageGenError("empty prompt")
+        if required_subjects:
+            # After templating, so even a style-first template cannot displace protected names.
+            prompt = f"Primary illustration subject: {', '.join(required_subjects)}. {prompt}"
         seed = seed if seed is not None else int(hashlib.sha256(f"{prompt}|{variation}".encode()).hexdigest()[:8], 16)
         errs = []
         for b in self.backends:
@@ -500,11 +522,15 @@ class ImageGenerator:
                 raw = b.generate(prompt, 512, 512, seed)
                 model_used = getattr(b, "model", self.s.image_model)   # a remote backend may have fallen back to another model
                 img = ImageOps.fit(Image.open(io.BytesIO(raw)).convert("RGB"), size, Image.LANCZOS)
+            except JobImageCapacityHold:
+                raise  # Never try another backend or retry a capacity hold.
             except Exception as exc:  # noqa: BLE001
+                if isinstance(b, RemoteBackend) and b.hold_on_unavailable:
+                    raise JobImageCapacityHold("exact image worker did not return a usable image") from exc
                 log.info("image backend %s failed: %s", b.name, exc)
                 errs.append(f"{b.name}: {exc}")
                 continue
-            out = self.s.cache_dir / "media" / f"gen_{hashlib.sha256(prompt.encode()).hexdigest()[:10]}_{seed}.jpg"
+            out = self.output_cache_dir / f"gen_{hashlib.sha256(prompt.encode()).hexdigest()[:10]}_{seed}.jpg"
             out.parent.mkdir(parents=True, exist_ok=True)
             img.save(out, quality=92)
             lic = MODEL_LICENSE.get(model_used, "model licence not recorded, check the model card")
@@ -515,7 +541,7 @@ class ImageGenerator:
         raise ImageGenError("no image backend produced an image: " + "; ".join(errs))
 
     def generate(self, prompt: str, *, scene_text: str = "", size: tuple[int, int] = (1080, 1114), seed: int | None = None,
-                 variation: int = 0, model: str = "", style: str = "") -> dict:
+                 variation: int = 0, model: str = "", style: str = "", required_subjects: tuple[str, ...] = ()) -> dict:
         """Retry transient backend failures (shim reload 503s, busy 429s, timeouts) for up to
         IMAGE_RETRY_WINDOW_S seconds (default 60) so a scene rides out an offimg shim reload.
         Permanent failures (backend not configured, model not installed) return immediately."""
@@ -524,7 +550,7 @@ class ImageGenerator:
         while True:
             try:
                 return self._generate_once(prompt, scene_text=scene_text, size=size, seed=seed,
-                                           variation=variation, model=model, style=style)
+                                           variation=variation, model=model, style=style, required_subjects=required_subjects)
             except ImageGenError as exc:
                 msg = str(exc)
                 transient = any(tok in msg for tok in ("busy", "503", "500", "timed out", "timeout", "Connection", "refused"))

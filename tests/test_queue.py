@@ -228,3 +228,47 @@ def test_queue_page_marks_active_count_for_the_js_reloader(env):
     html = c.get("/queue").text
     assert 'data-active="1"' in html            # studio.js reloads the page while this is > 0
     assert "<script>" not in html               # the reload lives in studio.js, not an inline script
+
+
+
+def test_legacy_single_job_cancel_continues_chat_without_browser_refresh(settings, monkeypatch):
+    from threading import Event
+    from fastapi.testclient import TestClient
+    from app.context import build_app
+    from app.main import create_app
+    from app.schemas.models import GenerationRequest
+    from tests.conftest import login
+    ctx = build_app(settings.model_copy(update={"max_concurrent_jobs": 1}))
+    api = create_app(ctx)
+    chat = api.state.chat
+    c = TestClient(api)
+    login(c)
+    release = Event()
+    occupied = Event()
+    seen = []
+    def block(_params, _job):
+        occupied.set()
+        assert release.wait(timeout=10)
+    ctx.jobs.register("test_occupied", block)
+    monkeypatch.setattr(chat, "execute", lambda pid, kind, args, job: seen.append((pid, args["text"])))
+    other = ctx.pipeline.create(GenerationRequest(topic="Other"))
+    pid = ctx.pipeline.create(GenerationRequest(topic="Legacy chat"))
+    try:
+        ctx.jobs.submit(other, "test_occupied", {})
+        assert occupied.wait(timeout=3)
+        chat._queue(pid, "audio-note", {"text": "first"}, "first")
+        chat._queue(pid, "audio-note", {"text": "second"}, "second")
+        first, second = ctx.db.actions(pid)
+        assert ctx.db.get_job(first["job_id"])["status"] == "queued" and second["state"] == "queued"
+        assert c.post(f"/jobs/{first['job_id']}/cancel", follow_redirects=False).status_code == 303
+        assert ctx.db.get_action(first["id"])["state"] == "cancelled"
+        # Neither a chat read/refresh nor a second command wakes the queue between this stop and completion.
+        release.set()
+        ctx.jobs.join(timeout=5)
+        assert seen == [(pid, "second")]
+        assert ctx.db.get_action(second["id"])["state"] == "done"
+        assert len(ctx.db.list_jobs(pid)) == 2
+        assert ctx.db.get_job(first["job_id"])["attempts"] == 0
+    finally:
+        release.set()
+        ctx.jobs.pool.shutdown(wait=True)

@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}{{ p.title }}{% endblock %}
+{% block body %}
+<h1>{{ p.title }} <span class="badge {{ p.status }}">{{ p.status }}</span></h1>
+<section class="card"><h2>Managed by Trending Shorts Studio</h2>
+<p>Open the project in Trending Shorts Studio to edit, render, preview or export it.</p></section>
+{% endblock %}

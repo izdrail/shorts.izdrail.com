@@ -33,7 +33,7 @@
     tl.fromTo("#{{ sid }}-l{{ loop.index }}", { opacity: 1, scale: 0.97 }, { opacity: 1, scale: 1, duration: 0.7, ease: "power3.out" }, {{ tm }});
     {% endfor %}
     tl.fromTo("#{{ sid }}-sub", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.6, ease: "power3.out" }, {{ t2 + 0.9 }});
-    tl.fromTo("#{{ sid }}-date", { opacity: 0 }, { opacity: 1, duration: 0.6, ease: "power2.out" }, {{ t2 + 1.5 }});
+    tl.fromTo("#{{ sid }}-date", { opacity: 0 }, { opacity: 1, duration: 0.6, ease: "power2.out" }, {{ 0.35 if source_date else t2 + 1.5 }});
     window.__timelines["{{ sid }}"] = tl;
   </script>
 </template>

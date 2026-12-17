@@ -154,6 +154,26 @@ def test_delete_all_projects_needs_confirmation(env):
     assert ctx.db.list_projects() == [] and not da.exists() and not db_.exists() and ctx.db.history(pa) == []
 
 
+def test_bulk_delete_keeps_managed_projects_even_when_confirmed(env):
+    ctx, c = env
+    legacy, legacy_dir = mk_project(ctx, "Standalone", 1)
+    managed_dir = ctx.settings.projects_dir / "managed-test"
+    managed_dir.mkdir()
+    managed = ctx.db.create_project("Managed draft", {"topic": "Fixture"}, str(managed_dir),
+                                    "managed-test", owner="integration")
+    page = c.get("/clear-projects")
+    assert "Delete all 1 standalone project(s)?" in page.text
+    assert "Projects managed by Trending Shorts Studio are kept" in page.text
+    assert 'href="/">Keep them</a>' in page.text
+    assert c.get("/").status_code == 200  # follow the cancel link, which must never mutate
+    assert c.post("/clear-projects", data={"confirm": "no"}).status_code == 400
+    assert ctx.db.get_project(legacy) and ctx.db.get_project(managed)
+    assert legacy_dir.is_dir() and managed_dir.is_dir()
+    assert c.post("/clear-projects", data={"confirm": "yes"}, follow_redirects=False).status_code == 303
+    assert ctx.db.get_project(legacy) is None and not legacy_dir.exists()
+    assert ctx.db.get_project(managed) and managed_dir.is_dir()
+
+
 def test_buttons_present_and_login_required(env):
     ctx, c = env
     mk_project(ctx, "A", 1)

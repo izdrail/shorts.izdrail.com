@@ -21,6 +21,7 @@ COOKIE = "shorts_session"
 ITERATIONS = 600_000
 PUBLIC_EXACT = {"/login", "/health", "/theme.css"}
 PUBLIC_PREFIX = ("/static/",)
+INTEGRATE_PREFIX = "/api/integrate/"  # the only surface a bearer token can reach
 MAX_FAILS, FAIL_WINDOW_S = 5, 300
 
 
@@ -82,6 +83,17 @@ def safe_next(value: str) -> str:
     return value if value.startswith("/") and not value.startswith("//") and "\\" not in value else "/"
 
 
+def bearer_ok(s: Settings, request: Request) -> bool:
+    """Trusted server-to-server callers authenticate with `Authorization: Bearer <SHORTS_API_TOKEN>`.
+    Constant-time compare; the token comes from the environment only and is never logged."""
+    if not s.shorts_api_token:
+        return False
+    auth = request.headers.get("authorization", "")
+    if not auth.lower().startswith("bearer "):
+        return False
+    return hmac.compare_digest(auth[7:].strip().encode(), s.shorts_api_token.encode())
+
+
 def install(api: FastAPI, s: Settings, tpl) -> None:
     require_config(s)
     fails: dict[str, list[float]] = {}
@@ -94,7 +106,11 @@ def install(api: FastAPI, s: Settings, tpl) -> None:
     @api.middleware("http")
     async def gate(request: Request, call_next):
         path = request.url.path
-        if path in PUBLIC_EXACT or path.startswith(PUBLIC_PREFIX) or valid_token(s, request.cookies.get(COOKIE)):
+        integration = path.startswith(INTEGRATE_PREFIX)
+        if integration:
+            resp = (await call_next(request) if bearer_ok(s, request)
+                    else JSONResponse({"detail": "integration authorization required"}, status_code=401))
+        elif path in PUBLIC_EXACT or path.startswith(PUBLIC_PREFIX) or valid_token(s, request.cookies.get(COOKIE)):
             resp = await call_next(request)
         elif request.method == "GET" and "text/html" in request.headers.get("accept", ""):
             target = path + (f"?{request.url.query}" if request.url.query else "")
@@ -108,7 +124,7 @@ def install(api: FastAPI, s: Settings, tpl) -> None:
                                 "default-src 'self'; img-src 'self' data:; media-src 'self' blob:; "
                                 "style-src 'self' 'unsafe-inline'; script-src 'self'; "
                                 "base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
-        if path == "/login" or resp.status_code in (401, 303):
+        if integration or path == "/login" or resp.status_code in (401, 303):
             resp.headers["Cache-Control"] = "no-store"
         elif path.startswith(PUBLIC_PREFIX) or path == "/theme.css":
             resp.headers["Cache-Control"] = "no-cache"  # revalidate every load: a deploy must not leave stale js/css in browsers

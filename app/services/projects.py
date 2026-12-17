@@ -75,6 +75,8 @@ def clear_images(db: Database, lib, projects_dir: Path, cache_dir: Path, scope: 
 def delete_all_projects(db: Database, jobs: JobManager, projects_dir: Path) -> dict:
     done, failed = 0, []
     for p in db.list_projects(100000):
+        if p.get("owner"):
+            continue  # managed by the owning channel, never by legacy bulk deletion
         try:
             delete_project(db, jobs, projects_dir, p["id"], stop_wait=15)
             done += 1
