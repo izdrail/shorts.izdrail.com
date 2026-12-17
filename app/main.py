@@ -514,8 +514,12 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
 
     @api.get("/clear-projects", response_class=HTMLResponse)
     def projects_clear_confirm(request: Request):
-        ps = [p for p in ctx.db.list_projects(100000) if not p.get("owner")]
-        return tpl.TemplateResponse(request, "projects_clear.html", {"n": len(ps), "active": sum(bool(ctx.jobs.active_jobs(p["id"])) for p in ps)})
+        projects = ctx.db.list_projects(100000)
+        standalone = [p for p in projects if not p.get("owner")]
+        return tpl.TemplateResponse(request, "projects_clear.html", {
+            "n": len(standalone), "has_managed": len(standalone) != len(projects),
+            "active": sum(bool(ctx.jobs.active_jobs(p["id"])) for p in standalone),
+        })
 
     @api.post("/clear-projects")
     def projects_clear(confirm: str = Form("")):

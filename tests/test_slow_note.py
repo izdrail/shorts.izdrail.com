@@ -2,6 +2,7 @@
 import time
 from types import SimpleNamespace
 
+from app.schemas.models import Scene
 from app.services.media.discovery import MediaDiscovery
 
 
@@ -27,7 +28,7 @@ def _bare(notes: list, delay: float) -> MediaDiscovery:
 def test_slow_image_notes_measured_time_and_still_working():
     notes: list = []
     d = _bare(notes, 0.2)
-    row = d._generate_timed(SimpleNamespace(id="s02", narration="n"), "prompt", 0)
+    row = d._generate_timed(Scene(id="s02", index=1, start=0, end=1, narration="n"), "prompt", 0)
     assert row["id"] == "img1"
     rendering = [n for n in notes if "still rendering after" in n]
     took = [n for n in notes if "AI image took" in n]
@@ -41,7 +42,7 @@ def test_slow_image_notes_measured_time_and_still_working():
 def test_fast_image_stays_quiet():
     notes: list = []
     d = _bare(notes, 0.01)
-    d._generate_timed(SimpleNamespace(id="s02", narration="n"), "prompt", 0)
+    d._generate_timed(Scene(id="s02", index=1, start=0, end=1, narration="n"), "prompt", 0)
     assert not [n for n in notes if "rendering" in n or "AI image took" in n], notes
 
 
