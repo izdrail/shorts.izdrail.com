@@ -24,6 +24,9 @@ class GenerationRequest(BaseModel):
     topic: str = ""
     script_text: str = ""
     source_url: str = ""
+    source_text: str = ""  # caller-supplied article text (news integrations); preferred over fetching source_url
+    source_name: str = ""  # publisher name, credited next to source_url
+    published_at: str = ""  # source publication date (news integrations); recorded in metadata.json
     duration_s: float = Field(30.0, ge=10, le=90)
     language: str = "en"
     voice: str = "en_GB-alba-medium"
@@ -137,6 +140,11 @@ class Scene(BaseModel):
     ai_prompt: str = ""
     topic_terms: list[str] = []
     media: MediaChoice | None = None
+    required_visual_subjects: tuple[str, ...] = ()
+    lettering_hint: str = "unavailable"
+    visual_review: str = "pending"
+    reviewed_asset_sha256: str = ""
+    reviewed_visual_context: str = ""
     emphasis_words: list[str] = []
     animation: Animation = Animation()
     transition: str = "auto"  # "auto" = the default transition chosen in Settings; or one of app.services.hyperframes.builder.TRANSITIONS

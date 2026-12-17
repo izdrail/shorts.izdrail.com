@@ -18,6 +18,25 @@ class JobCancelled(Exception):
     pass
 
 
+VISUAL_REVIEW = "Review the current news illustrations before rendering."
+NEWS_TIMING_REVIEW = "Edit the narration to use the source date or neutral wording before rendering."
+
+
+IMAGE_CAPACITY_HOLD = "Illustrations are paused because the configured image worker could not take the request. Your script is saved. Retry this project when capacity is available."
+
+
+class JobImageCapacityHold(RuntimeError):
+    """A read-only preflight blocked GPU work. Only an explicit retry may recheck."""
+
+
+class JobNeedsReview(ValueError):
+    """The reviewed render inputs need user attention. Retrying will not change them."""
+    def __init__(self, message: str, *, news_timing: bool = False, visual_review: bool = False):
+        super().__init__(message)
+        self.news_timing = news_timing
+        self.visual_review = visual_review
+
+
 class JobBusy(Exception):
     """The job is running; stop it first."""
 
@@ -86,6 +105,28 @@ class JobManager:
         self._enqueue(jid)
         return jid
 
+    def submit_integration_create(self, **reservation) -> str:
+        pid, jid, _created = self.db.reserve_integration_create(**reservation)
+        self.dispatch_pending(jid)
+        return pid
+
+    def dispatch_pending(self, jid: str) -> bool:
+        """Dispatch a durable queued job once, even if the first executor submission failed."""
+        with self._lock:
+            future = self._futures.get(jid)
+            job = self.db.get_job(jid)
+            if not job or job["status"] != "queued" or (future and not future.done()):
+                return False
+            try:
+                self.db.update_job(jid, stage="queued", error=None)
+                self._futures[jid] = self.pool.submit(self._run, jid)
+            except RuntimeError:
+                self.db.update_job(jid, stage="waiting_dispatch", error="Worker dispatch failed; retry this job")
+                self.db.append_log(jid, "integration worker dispatch failed; durable job is waiting for retry or restart")
+                log.exception("cannot dispatch integration job %s", jid)
+                return False
+        return True
+
     def _enqueue(self, jid: str) -> None:
         with self._lock:
             self._futures[jid] = self.pool.submit(self._run, jid)
@@ -99,25 +140,33 @@ class JobManager:
                 log.exception("on_finish hook failed for %s", jid)
 
     def _run(self, jid: str) -> None:
-        try:
-            self._run_inner(jid)
-        finally:
+        job = self.db.claim_job(jid)
+        if not job:
+            return
+        if self._run_inner(jid, job):
             self._finished(jid)
 
-    def _run_inner(self, jid: str) -> None:
-        job = self.db.get_job(jid)
-        if not job or job["status"] in ("cancelled", "done"):
-            return
+    def _run_inner(self, jid: str, job: dict) -> bool:
         handler = self.handlers.get(job["kind"])
         ctx = JobContext(self.db, jid)
         _current_job.set((self.db, jid))
-        attempts = job["attempts"] + 1
-        self.db.update_job(jid, status="running", attempts=attempts, error=None, started_at=__import__("time").time())
+        attempts = job["attempts"]
         try:
+            ctx.check_cancel()
             if handler is None:
                 raise RuntimeError(f"no handler for job kind {job['kind']}")
             handler(json.loads(job["params"] or "{}"), ctx)
             self.db.update_job(jid, status="done", stage="done", progress=1.0)
+        except JobImageCapacityHold as exc:
+            if not self.db.hold_job_for_image_capacity(jid, IMAGE_CAPACITY_HOLD):
+                self.db.request_job_cancel(jid, stopped_process=True)
+            else:
+                self.db.append_log(jid, f"media: {exc}; no automatic retry")
+        except JobNeedsReview as exc:
+            message = (NEWS_TIMING_REVIEW if exc.news_timing else VISUAL_REVIEW if exc.visual_review
+                       else "Draft changed. Reload and review it before rendering.")
+            self.db.update_job(jid, status="failed", stage="needs_review", progress=0, error=message)
+            self.db.append_log(jid, "render held for fresh draft review; automatic retry disabled")
         except JobCancelled:
             self.db.update_job(jid, status="cancelled", stage="cancelled", progress=0)
             self.db.append_log(jid, "cancelled by user")
@@ -125,20 +174,21 @@ class JobManager:
             tb = traceback.format_exc()
             log.error("job %s failed: %s\n%s", jid, exc, tb)
             self.db.append_log(jid, f"ERROR attempt {attempts}: {exc}\n{tb[-1500:]}")
-            if attempts < job["max_attempts"]:
-                self.db.update_job(jid, status="queued", stage="retrying", error=str(exc))
+            if attempts < job["max_attempts"] and self.db.retry_job_after_error(jid, str(exc)):
                 self._enqueue(jid)
+                return False  # only the final attempt reports completion
+            if (self.db.get_job(jid) or {}).get("cancel"):
+                self.db.request_job_cancel(jid, stopped_process=True)
             else:
                 self.db.update_job(jid, status="failed", error=str(exc))
-
-    def cancel(self, jid: str) -> bool:
-        j = self.db.get_job(jid)
-        if not j or j["status"] in ("done", "failed", "cancelled"):
-            return False
-        self.db.update_job(jid, cancel=1)
-        if j["status"] == "queued":
-            self.db.update_job(jid, status="cancelled", stage="cancelled")
         return True
+
+    def cancel(self, jid: str, *, notify_queued: bool = False) -> bool:
+        status = self.db.request_job_cancel(jid)
+        if status == "cancelled" and notify_queued:
+            # The same transaction blocked the worker claim. Only this route owns the completion callback.
+            self._finished(jid)
+        return status is not None
 
     def delete(self, jid: str) -> bool:
         """Delete a queued or finished job. A running job must be stopped first (JobBusy)."""
@@ -171,7 +221,7 @@ class JobManager:
 
     def retry(self, jid: str) -> bool:
         j = self.db.get_job(jid)
-        if not j or j["status"] not in ("failed", "cancelled"):
+        if not j or j["status"] not in ("failed", "cancelled") or j["stage"] == "needs_review":
             return False
         self.db.update_job(jid, status="queued", cancel=0, error=None, attempts=0, stage="queued")
         self._enqueue(jid)
@@ -180,12 +230,14 @@ class JobManager:
     def recover(self) -> list[str]:
         """After a restart: jobs left running/queued are re-enqueued (their stages are idempotent and cached)."""
         ids = []
-        for j in self.db.list_jobs(limit=500):
-            if j["status"] in ("running", "queued"):
-                self.db.update_job(j["id"], status="queued", stage="recovering")
-                self.db.append_log(j["id"], "recovered after restart")
-                self._enqueue(j["id"])
-                ids.append(j["id"])
+        for j in self.db.unfinished_jobs():
+            if j["cancel"]:
+                self.db.request_job_cancel(j["id"], stopped_process=True)
+                continue
+            self.db.update_job(j["id"], status="queued", stage="recovering")
+            self.db.append_log(j["id"], "recovered after restart")
+            self._enqueue(j["id"])
+            ids.append(j["id"])
         return ids
 
     def wait(self, jid: str, timeout: float = 600) -> dict:

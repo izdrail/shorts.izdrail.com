@@ -45,7 +45,6 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
     tpl.env.filters["timestamp"] = lambda v: _t.strftime("%Y-%m-%d %H:%M", _t.localtime(v))
     from app.auth import install as install_auth
     install_auth(api, ctx.settings, tpl)  # refuses to start without ADMIN_USER / ADMIN_PASSWORD_HASH / SECRET_KEY
-    ctx.jobs.recover()
 
     from fastapi.exceptions import RequestValidationError
     from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -66,6 +65,19 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
             raise HTTPException(404, "unknown project")
         return p
 
+    def legacy_writable(pid: str) -> dict:
+        p = project_or_404(pid)
+        if p.get("owner"):
+            raise HTTPException(409, "This project is read-only here. Make changes in Trending Shorts Studio.")
+        return p
+
+    def legacy_job(jid: str) -> dict:
+        job = ctx.db.get_job(jid)
+        if not job:
+            raise HTTPException(404, "unknown job")
+        legacy_writable(job["project_id"])
+        return job
+
     def stage_state(job: dict | None) -> list[dict]:
         cur = (job or {}).get("stage", "")
         status = (job or {}).get("status", "")
@@ -82,6 +94,9 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
 
     from app.api.chat import install as install_chat
     install_chat(api, ctx, tpl)  # chat workflow at / (registered before the classic home so it wins)
+
+    from app.api.integrate import install as install_integrate
+    install_integrate(api, ctx)  # server-to-server integration API (bearer token); additive, no route removed
 
     for _src, _dst in (("/projects", "/classic"), ("/images", "/library"), ("/colours", "/appearance"), ("/colors", "/appearance")):
         api.add_api_route(_src, (lambda d: (lambda: RedirectResponse(d, 307)))(_dst), methods=["GET"], include_in_schema=False)
@@ -136,7 +151,7 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
     @api.post("/projects/{pid}/duplicate")
     def duplicate_project(pid: str):
         """New project from an existing one: same settings, and the current script text is kept verbatim (never rewritten)."""
-        p = project_or_404(pid)
+        p = legacy_writable(pid)
         req = ctx.pipeline.request(pid)
         script = ctx.pipeline.load_script(pid)
         if script is not None and script.narration:
@@ -149,6 +164,8 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
     @api.get("/projects/{pid}", response_class=HTMLResponse)
     def project_page(request: Request, pid: str):
         p = project_or_404(pid)
+        if p.get("owner"):
+            return tpl.TemplateResponse(request, "integration_readonly.html", {"p": p})
         jobs = ctx.db.list_jobs(pid, 10)
         job = jobs[0] if jobs else None
         d = Path(p["dir"])
@@ -199,7 +216,7 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
     @api.post("/projects/{pid}/video-style")
     def set_video_style(pid: str, video_style: str = Form(...)):
         from app.services.styles import style_ids
-        project_or_404(pid)
+        legacy_writable(pid)
         if video_style not in style_ids(ctx.settings.root):
             raise HTTPException(422, "unknown video style")
         req = ctx.pipeline.request(pid).model_copy(update={"style_profile": video_style, "theme_preset": ""})  # the style brings its own colours
@@ -208,7 +225,7 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
 
     @api.post("/projects/{pid}/image-style")
     def set_image_style(pid: str, image_style: str = Form("")):
-        project_or_404(pid)
+        legacy_writable(pid)
         if image_style and image_style not in STYLE_CHOICES:
             raise HTTPException(422, "unknown image style")
         req = ctx.pipeline.request(pid).model_copy(update={"image_style": image_style})
@@ -223,7 +240,7 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
 
     @api.post("/projects/{pid}/script")
     def edit_script(pid: str, text: str = Form(...), title: str = Form("")):
-        project_or_404(pid)
+        legacy_writable(pid)
         try:
             sc = script_from_text(text, title)
         except ValueError as exc:
@@ -237,7 +254,7 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
     @api.post("/projects/{pid}/scenes/{sid}")
     def edit_scene(pid: str, sid: str, narration: str = Form(None), headline: str = Form(None),
                    search_query: str = Form(None), kicker: str = Form(None), transition: str = Form(None)):
-        project_or_404(pid)
+        legacy_writable(pid)
         try:
             ctx.pipeline.edit_scene(pid, sid, narration=narration, headline=headline, search_query=search_query, kicker=kicker,
                                     transition=transition)
@@ -249,7 +266,7 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
 
     @api.post("/projects/{pid}/scenes/{sid}/asset")
     def set_asset(pid: str, sid: str, asset_id: str = Form(...)):
-        project_or_404(pid)
+        legacy_writable(pid)
         try:
             ctx.pipeline.replace_asset(pid, sid, asset_id)
         except (KeyError, StopIteration):
@@ -258,7 +275,7 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
 
     @api.post("/projects/{pid}/scenes/{sid}/generate")
     def gen_image(pid: str, sid: str, prompt: str = Form(""), model: str = Form("")):
-        project_or_404(pid)
+        legacy_writable(pid)
         try:
             ctx.pipeline.generate_visual(pid, sid, prompt, model)
         except StopIteration:
@@ -269,13 +286,13 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
 
     @api.post("/projects/{pid}/scenes/{sid}/regenerate")
     def regen(pid: str, sid: str):
-        project_or_404(pid)
+        legacy_writable(pid)
         ctx.pipeline.regenerate_visual(pid, sid)
         return RedirectResponse(f"/projects/{pid}#{sid}", 303)
 
     @api.post("/projects/{pid}/render")
     def render(pid: str, quality: str = Form("standard")):
-        project_or_404(pid)
+        legacy_writable(pid)
         if quality not in ("draft", "standard", "high"):
             raise HTTPException(422, "bad quality")
         ctx.jobs.submit(pid, "render", {"project_id": pid, "quality": quality})
@@ -286,15 +303,14 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
 
     @api.post("/jobs/{jid}/cancel")
     def cancel(jid: str, next: str = Form("")):
-        ok = ctx.jobs.cancel(jid)
-        j = ctx.db.get_job(jid)
-        if not j:
-            return JSONResponse({"ok": ok}, 404)
+        j = legacy_job(jid)
+        ctx.jobs.cancel(jid, notify_queued=True)
         return RedirectResponse(back(next, f"/projects/{j['project_id']}"), 303)
 
     @api.post("/jobs/{jid}/delete")
     def delete_job(jid: str, next: str = Form("")):
         from app.jobs.manager import JobBusy
+        legacy_job(jid)
         try:
             if not ctx.jobs.delete(jid):
                 raise HTTPException(404, "unknown job")
@@ -330,10 +346,12 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
         return out
 
     def queue_rows() -> list[dict]:
-        titles = {p["id"]: p["title"] for p in ctx.db.list_projects(1000)}
+        projects = {p["id"]: p for p in ctx.db.list_projects(1000)}
         rows = ctx.db.list_jobs(None, 300)
         for j in rows:
-            j["project_title"] = titles.get(j["project_id"], "(deleted project)")
+            project = projects.get(j["project_id"]) or ctx.db.get_project(j["project_id"]) or {}
+            j["project_title"] = project.get("title", "(deleted project)")
+            j["managed"] = bool(project.get("owner"))
             j["stopping"] = j["status"] == "running" and bool(j["cancel"])
             j["log"] = ""  # the list never needs the log
             j["eta_s"] = queue_eta(j)
@@ -354,19 +372,20 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
     @api.post("/queue/clear-finished")
     def clear_finished():
         for j in ctx.db.list_jobs(None, 1000):
-            if j["status"] in ("done", "failed", "cancelled"):
+            if (j["status"] in ("done", "failed", "cancelled")
+                    and not (ctx.db.get_project(j["project_id"]) or {}).get("owner")):
                 ctx.jobs.delete(j["id"])
         return RedirectResponse("/queue", 303)
 
     @api.post("/projects/{pid}/stop")
     def stop_project(pid: str, next: str = Form("")):
-        project_or_404(pid)
+        legacy_writable(pid)
         ctx.jobs.stop_project(pid)
         return RedirectResponse(back(next, f"/projects/{pid}"), 303)
 
     @api.get("/projects/{pid}/delete", response_class=HTMLResponse)
     def delete_project_confirm(request: Request, pid: str):
-        p = project_or_404(pid)
+        p = legacy_writable(pid)
         d = Path(p["dir"])
         size = sum(f.stat().st_size for f in d.rglob("*") if f.is_file()) if d.exists() else 0
         return tpl.TemplateResponse(request, "project_delete.html", {
@@ -377,7 +396,7 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
     def delete_project_do(pid: str, confirm: str = Form("")):
         from app.jobs.manager import JobBusy
         from app.services.projects import DeleteRefused, delete_project
-        project_or_404(pid)
+        legacy_writable(pid)
         if confirm != "yes":
             raise HTTPException(400, "deletion needs confirmation")
         try:
@@ -390,10 +409,8 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
 
     @api.post("/jobs/{jid}/retry")
     def retry(jid: str):
-        ok = ctx.jobs.retry(jid)
-        j = ctx.db.get_job(jid)
-        if not j:
-            raise HTTPException(404)
+        j = legacy_job(jid)
+        ctx.jobs.retry(jid)
         return RedirectResponse(f"/projects/{j['project_id']}", 303)
 
     @api.get("/files/{pid}/{path:path}")
@@ -497,8 +514,8 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
 
     @api.get("/clear-projects", response_class=HTMLResponse)
     def projects_clear_confirm(request: Request):
-        ps = ctx.db.list_projects(100000)
-        return tpl.TemplateResponse(request, "projects_clear.html", {"n": len(ps), "active": len(ctx.jobs.active_jobs())})
+        ps = [p for p in ctx.db.list_projects(100000) if not p.get("owner")]
+        return tpl.TemplateResponse(request, "projects_clear.html", {"n": len(ps), "active": sum(bool(ctx.jobs.active_jobs(p["id"])) for p in ps)})
 
     @api.post("/clear-projects")
     def projects_clear(confirm: str = Form("")):
@@ -769,6 +786,9 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
     def health():
         return {"ok": True, "db": ctx.db.journal_mode()}
 
+    # Register all handlers and their completion hooks before starting replay.
+    ctx.jobs.recover()
+    api.state.chat.recover_managed_actions()
     return api
 
 

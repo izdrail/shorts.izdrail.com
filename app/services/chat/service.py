@@ -1,6 +1,7 @@
 """Chat orchestrator. Maps a message to an action, queues it, and runs it as a normal background job on the existing
 pipeline. The browser never orchestrates: it posts messages and polls state."""
 from __future__ import annotations
+import contextvars
 import json
 import re
 import threading
@@ -25,6 +26,9 @@ from app.services.script.llm import LLMError, ask
 STAGES = ["script", "plan", "voice", "captions", "media", "compose", "check", "qa", "render", "finalize"]
 INVALIDATING = {"edit_script", "shorter", "longer", "set_duration", "change_intro", "regenerate_all"}
 WPM = 124
+
+# request-local: a scoped (integration) post queues draft-only edits; never shared instance state
+_scoped_draft: "contextvars.ContextVar[bool]" = contextvars.ContextVar("scoped_draft", default=False)
 HELP = ("Create: paste a script, tell me what video to make, or paste a news or product page link and I will build a short from it.\n"
         "Edit: \"make it shorter\", \"make it 45 seconds\", \"scene 3 should say …\", \"change the introduction\", "
         "or paste a new script.\n"
@@ -45,6 +49,11 @@ HELP = ("Create: paste a script, tell me what video to make, or paste a news or 
 SHORT_HELP = ("Try one of these: \"make it shorter\", \"change the voice to a woman\", \"more cinematic\", "
               "\"replace the third image\", \"turn the music down\", \"scene 2 should say ...\", \"download\". "
               "Say \"help\" for everything I can do.")
+
+
+MANAGED_HELP = ("Ask me to edit this Short's draft: make it shorter, change scene narration or order, "
+                "replace an illustration, change a public voice, adjust the look, or undo a supported edit. "
+                "Ask for status to check progress. Review your draft and use Generate Video when ready.")
 
 
 class ChatError(Exception):
@@ -316,14 +325,31 @@ class ChatService:
         terms = kw.topic_terms(first)[:3]
         return " ".join(t.capitalize() for t in terms) or " ".join(text.split()[:4])
 
-    def post(self, pid: str, text: str) -> str | None:
+    def post(self, pid: str, text: str, allowed: set | None = None) -> str | None:
+        """Scoped callers (allowed set, e.g. the server-to-server integration) get project-local edits
+        only, and their edits are draft-only: nothing renders until an explicit render request.
+        The browser chat keeps its original edit-then-render behaviour. The flag is request-local
+        (contextvar), so a browser post and an integration post can never interfere."""
+        token = _scoped_draft.set(allowed is not None)
+        try:
+            return self._post_impl(pid, text, allowed)
+        finally:
+            _scoped_draft.reset(token)
+
+    def _post_impl(self, pid: str, text: str, allowed: set | None = None) -> str | None:
         text = text.strip()
         if not text:
             raise ChatError("Say what you'd like to change.")
-        if not self.db.get_project(pid):
+        project = self.db.get_project(pid)
+        if not project:
             raise ChatError("Unknown project")
+        if project.get("owner") and allowed is None:
+            raise ChatError("This project is read-only here. Make changes in Trending Shorts Studio.")
         self.db.add_message(pid, "user", text)
         pend = self._pending.pop(pid, None)
+        if pend is not None and allowed is not None and pend.get("kind") not in allowed:
+            self.db.add_message(pid, "assistant", "That action isn't available through this channel.", "note")
+            pend = None
         if pend is None and re.fullmatch(r"(yes|y|yeah|yep|sure|confirm|ok|okay|do it|yes please|yep do it|go ahead)[.!]?", " ".join(text.lower().split())):
             self.db.add_message(pid, "assistant", "Nothing needs confirming right now.", "note")
             return
@@ -354,6 +380,14 @@ class ChatService:
         else:
             multi = None if looks_like_script(text) else split_compound(text)
             if multi:  # several changes in one message: do every one, in the order given, and say so
+                if allowed is not None:
+                    blocked = [c for c, it in multi if it.kind not in allowed]
+                    multi = [(c, it) for c, it in multi if it.kind in allowed]
+                    if blocked:
+                        self.db.add_message(pid, "assistant",
+                                            "Not available through this channel: " + "; ".join(blocked) + ".", "note")
+                    if not multi:
+                        return None
                 self.db.add_message(pid, "assistant", f"That is {len(multi)} changes; I'll do them in order: "
                                     + "; ".join(c for c, _i in multi) + ".", "note")
                 skipped = []
@@ -371,9 +405,14 @@ class ChatService:
             intent = parse_llm(text, self.llm)
         if intent is None:
             note = "" if self.llm else " (The language model is not reachable here, so I only understand the commands below.)"
-            self.db.add_message(pid, "assistant", f"I didn't catch what to change.{note}\n{SHORT_HELP}")
+            self.db.add_message(pid, "assistant", f"I didn't catch what to change.{note}\n{MANAGED_HELP if allowed is not None else SHORT_HELP}")
             return
         try:
+            if allowed is not None and intent.kind not in allowed:
+                self.db.add_message(pid, "assistant",
+                                    "That action isn't available through this channel. I can edit this short's script, "
+                                    "scenes, voice, images, music and style.", "note")
+                return None
             return self._dispatch(pid, intent)
         except ChatError as exc:
             self.db.add_message(pid, "assistant", str(exc), "note")
@@ -383,7 +422,7 @@ class ChatService:
     def _dispatch(self, pid: str, it: Intent) -> str | None:
         k, a = it.kind, it.args
         if k == "help":
-            self.db.add_message(pid, "assistant", HELP)
+            self.db.add_message(pid, "assistant", MANAGED_HELP if _scoped_draft.get() else HELP)
         elif k == "smalltalk":
             tone = a.get("tone")
             if tone == "greeting":
@@ -638,6 +677,12 @@ class ChatService:
             pick, why = self.voices.from_request(a.get("request", ""), req.voice, req.language)
             if pick is None:
                 raise ChatError(why)
+            if _scoped_draft.get():
+                from app.services.voice.piper_catalog import PIPER_VOICES
+                if (pick.engine != "kokoro" or pick.voice not in self.pl.tts.voices("kokoro")) and (
+                    pick.engine != "piper" or pick.voice not in PIPER_VOICES
+                ):
+                    raise ChatError("Choose a public Piper or Kokoro voice for this Short.")
             self._queue(pid, "change_voice", {"engine": pick.engine, "voice": pick.voice}, "Change voice",
                         f"{pick.reason.capitalize()}. Re-recording the narration and re-rendering; images are reused.")
         elif k in ("set_duration", "shorter", "longer"):
@@ -1098,7 +1143,15 @@ class ChatService:
                             "text", {"links": [{"label": "Settings", "url": "/settings"}]})
 
     # ------------------------------------------------------------------ queue
+    def queue_structured_draft(self, pid: str, kind: str, args: dict, revision: str) -> None:
+        if not (self.db.get_project(pid) or {}).get("owner") or kind not in ("script", "scene", "visual", "audio", "style"):
+            raise ChatError("Structured controls are for managed Shorts drafts")
+        self._queue(pid, "structured_draft", {"op": kind, "values": args, "revision": revision, "_draft_only": True},
+                    f"Draft {kind} edit")
+
     def _queue(self, pid: str, kind: str, args: dict, summary: str, ack: str = "") -> None:
+        if _scoped_draft.get():
+            args = {**args, "_draft_only": True}  # scoped edits never render on their own
         with self._lock:
             for q in self.db.actions(pid):  # an identical request is not queued twice
                 if q["kind"] == kind and q["args"] == args:
@@ -1107,6 +1160,8 @@ class ChatService:
             busy = self.jobs.active_jobs(pid)
             aid = self.db.add_action(pid, kind, args, summary)
             if ack:
+                if args.get("_draft_only") is True:
+                    ack = f"Queued draft edit: {summary}. Generating video still needs your review."
                 self.db.add_message(pid, "assistant", ack)
             if busy and kind in INVALIDATING:
                 for j in busy:
@@ -1116,16 +1171,30 @@ class ChatService:
                 self.db.add_message(pid, "assistant", "I'm still working on the current step. I'll do that next.", "note")
         self.drain(pid)
 
-    def drain(self, pid: str) -> None:
+    def recover_managed_actions(self, pid: str | None = None) -> list[str]:
+        return [jid for project in self.db.recoverable_managed_actions(pid) if (jid := self.drain(project))]
+
+    def drain(self, pid: str) -> str | None:
         with self._lock:
             if self.jobs.active_jobs(pid):
                 return
             queued = self.db.actions(pid, ("queued",))
+            managed = bool((self.db.get_project(pid) or {}).get("owner"))
+            if managed:
+                for blocked in (a for a in queued if a["args"].get("_draft_only") is not True):
+                    self.db.update_action(blocked["id"], state="cancelled")
+                queued = [a for a in queued if a["args"].get("_draft_only") is True]
             if not queued:
                 return
             act = queued[0]
-            jid = self.jobs.submit(pid, "chat_action", {"project_id": pid, "action_id": act["id"]}, max_attempts=2)
-            self.db.update_action(act["id"], state="running", job_id=jid)
+            if managed:
+                jid = self.db.reserve_chat_action_job(pid, act["id"])
+                if jid:
+                    self.jobs.dispatch_pending(jid)
+            else:
+                jid = self.jobs.submit(pid, "chat_action", {"project_id": pid, "action_id": act["id"]}, max_attempts=2)
+                self.db.update_action(act["id"], state="running", job_id=jid)
+            return jid
 
     def _last_failed(self, pid: str) -> dict | None:
         with self.db.conn() as c:
@@ -1145,6 +1214,8 @@ class ChatService:
 
     def _finished(self, job: dict) -> None:
         if job["kind"] != "chat_action":
+            if (self.db.get_project(job["project_id"]) or {}).get("owner"):
+                self.drain(job["project_id"])  # resume draft edits after the prep/render job becomes terminal
             return
         params = json.loads(job["params"] or "{}")
         pid, aid = job["project_id"], params.get("action_id")
@@ -1183,7 +1254,7 @@ class ChatService:
         for i, sc in enumerate(todo):
             ctx.progress("media", lo + (hi - lo) * i / max(1, len(todo)), f"image {i + 1}/{len(todo)} ({sc.id})")
             prompt = self._base_prompt(sc)
-            self.pl.generate_visual(pid, sc.id, f"{prompt}, {note}" if note else prompt)
+            self.pl.generate_visual(pid, sc.id, f"{prompt}, {note}" if note else prompt, automatic=True)
             ctx.progress("media", lo + (hi - lo) * (i + 1) / max(1, len(todo)), f"image {i + 1}/{len(todo)} ready")
 
     def _rebuild_script(self, pid: str, ctx: JobContext, script) -> None:
@@ -1206,7 +1277,16 @@ class ChatService:
                 "colours", "scene_move", "library_asset", "replace_image", "regenerate_all", "video_style", "look"}
 
     def execute(self, pid: str, kind: str, args: dict, ctx: JobContext) -> None:
+        if (self.db.get_project(pid) or {}).get("owner"):
+            if args.get("_draft_only") is not True:
+                raise ChatError("A legacy edit cannot change an integration-owned project.")
+            if kind == "image_model":
+                raise ChatError("Trending Shorts uses the configured image model.")
         pl = self.pl
+        if kind == "structured_draft":
+            self._structured_draft(pid, args, ctx)
+            self.db.update_project(pid, status="ready")
+            return
         if kind in self.UNDOABLE and kind != "undo":
             pl.save_undo(pid, {"music_pick": "music track", "music_volume": "music volume", "captions": "subtitles",
                                "music": "music on/off", "sfx": "sound effects", "image_model": "image model",
@@ -1227,7 +1307,8 @@ class ChatService:
             req = pl.request(pid)
             prompt = args.get("prompt") or self._base_prompt(sc)
             ctx.progress("media", 0.4, f"new image for {sc.id}")
-            pl.generate_visual(pid, sc.id, f"{prompt}, {req.style_note}" if req.style_note and not args.get("prompt") else prompt)
+            pl.generate_visual(pid, sc.id, f"{prompt}, {req.style_note}" if req.style_note and not args.get("prompt") else prompt,
+                               automatic=not bool(args.get("prompt")))
         elif kind == "music_pick":
             self._ensure_prepared(pid, ctx)
             tid = args["track"]
@@ -1254,7 +1335,7 @@ class ChatService:
             self._ensure_prepared(pid, ctx)
             req = pl.request(pid)
             plan = pl.load_plan(pid)
-            pl.tts.forget([s.narration for s in plan.scenes], engine=req.tts_engine, voice=req.voice,
+            pl.narration_service(pid).forget([s.narration for s in plan.scenes], engine=req.tts_engine, voice=req.voice,
                           language=req.language, speed=req.voice_speed)
             plan = pl.voice(pid, plan, req, ctx)
             pl.save_plan(pid, plan)
@@ -1331,7 +1412,7 @@ class ChatService:
         elif kind == "change_intro":
             self._ensure_prepared(pid, ctx)
             script = pl.load_script(pid)
-            text = args.get("text") or self._llm_intro(script, args.get("instruction", ""))
+            text = args.get("text") or self._llm_intro(script, args.get("instruction", ""), pl.news_timing(pid, pl.request(pid)))
             self._rebuild_script(pid, ctx, scripting.replace_hook(script, text))
         elif kind == "scene_say":
             script = pl.load_script(pid)
@@ -1355,11 +1436,56 @@ class ChatService:
                 script, dropped = scripting.shorten(script, target / cur)
                 ctx.log(f"dropped {len(dropped)} closing beats")
             else:
-                script = scripting.append_beats(script, self._llm_more(script, int((target - cur) * WPM / 60)))
+                script = scripting.append_beats(script, self._llm_more(script, int((target - cur) * WPM / 60), pl.news_timing(pid, pl.request(pid))))
             self._rebuild_script(pid, ctx, script)
         else:
             raise RuntimeError(f"unknown action {kind}")
+        if args.get("_draft_only"):
+            self.db.add_message(pid, "assistant",
+                                "Draft updated. Nothing rendered yet - send the explicit render when you're happy with it.", "note")
+            self.db.update_project(pid, status="ready")
+            return
         pl.render(pid, ctx)
+
+    def _structured_draft(self, pid: str, args: dict, ctx: JobContext) -> None:
+        from app.jobs.manager import JobNeedsReview
+        pl = self.pl
+        draft = pl.draft(pid)
+        req, plan, script = draft
+        if not plan or not script or pl.draft_revision(draft) != args["revision"]:
+            raise JobNeedsReview("The draft changed before this edit could start")
+        values, op = args["values"], args["op"]
+        if op == "script":
+            title = str(values.get("title", script.title)).strip()
+            new = script_from_text(values["narration"], title=title)
+            new = new.model_copy(update={"description": script.description, "hashtags": script.hashtags})
+            self._rebuild_script(pid, ctx, new)
+            if "title" in values:
+                self.db.update_project(pid, title=title, title_locked=1)
+        elif op == "scene":
+            pl.edit_scene(pid, values["scene_id"], narration=values.get("narration"),
+                          headline=values.get("headline"), transition=values.get("transition"))
+        elif op == "style":
+            update = {}
+            if "video_style" in values:
+                update.update(style_profile=values["video_style"], theme_preset="")
+            if "image_style" in values:
+                update["image_style"] = values["image_style"]
+            self._save_req(pid, req.model_copy(update=update))
+        elif op == "visual":
+            ctx.progress("media", 0.4, "regenerating one illustration")
+            pl.generate_visual(pid, values["scene_id"], values.get("visual_prompt", ""), automatic=True)
+        elif op == "audio":
+            revise = dict(values)
+            revoice = revise.pop("revoice", False)
+            updated = req.model_copy(update=revise)
+            pl._check_audio_policy(pid, updated)
+            if revoice:
+                pl.narration_service(pid).forget([s.narration for s in plan.scenes], engine=updated.tts_engine,
+                                                voice=updated.voice, language=updated.language, speed=updated.voice_speed)
+            if revoice or any(getattr(req, k) != getattr(updated, k) for k in ("tts_engine", "voice", "voice_speed")):
+                pl.save_plan(pid, pl.voice(pid, plan, updated, ctx))
+            self._save_req(pid, updated)
 
     # ------------------------------------------------------------------ tone-matched looks
     def _style_entries(self):
@@ -1410,26 +1536,28 @@ class ChatService:
         self._queue(pid, "look", lk.args(), f"Look: {lk.label}", ack)
 
     # ------------------------------------------------------------------ LLM-only writing (never faked)
-    def _llm_intro(self, script, instruction: str) -> str:
+    def _llm_intro(self, script, instruction: str, news=None) -> str:
         if self.llm is None:
             raise LLMError("language model not configured")
-        out = ask(self.llm, "Rewrite ONLY the opening line of this short video script as one punchy sentence in the same "
+        context = news.instruction(include_source=True) if news else ""
+        out = ask(self.llm, context + "Rewrite ONLY the opening line of this short video script as one punchy sentence in the same "
                                 f"language. Instruction: {instruction}\nScript: {' '.join(script.narration)[:1500]}\nOpening line:", num_predict=200)
         line = out.strip().strip('"').splitlines()[0].strip()
         if not line:
             raise LLMError("empty answer")
-        return line
+        return news.line(line) if news else line
 
-    def _llm_more(self, script, words: int) -> list[str]:
+    def _llm_more(self, script, words: int, news=None) -> list[str]:
         if self.llm is None:
             raise LLMError("language model not configured")
-        out = ask(self.llm, f"Continue this short video script with about {words} more words as 2-4 short sentences, same language, "
+        context = news.instruction(include_source=True) if news else ""
+        out = ask(self.llm, context + f"Continue this short video script with about {words} more words as 2-4 short sentences, same language, "
                                 f"before its closing line. Script: {' '.join(script.narration)[:1500]}\nNew sentences:", num_predict=max(300, int(words * 6)))
         from app.services.script.generator import split_sentences
         sents = split_sentences(out)
         if not sents:
             raise LLMError("empty answer")
-        return sents
+        return [news.line(line) for line in sents] if news else sents
 
     # ------------------------------------------------------------------ state for the UI
     def result(self, pid: str) -> dict:

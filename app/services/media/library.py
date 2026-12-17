@@ -79,6 +79,38 @@ class MediaLibrary:
                        json.dumps(tags or []), w, h, dh, sha, time.time()))
             return dict(c.execute("SELECT * FROM assets WHERE id=?", (aid,)).fetchone())
 
+    def set_display_keywords(self, aid: str, scene_id: str, keywords: list[str]) -> None:
+        """Persist typed, bounded, display-safe scene keywords actually used for one generation.
+        Keyed by (asset, scene) so a byte-identical asset shared by scenes keeps each scene's own
+        provenance. INSERT OR IGNORE: provenance is immutable once written."""
+        clean = []
+        for word in keywords:
+            w = "".join(ch for ch in str(word).strip() if ch.isprintable())[:80]
+            if w and w not in clean:
+                clean.append(w)
+            if len(clean) == 8:
+                break
+        if not clean:
+            return
+        with self.db.conn() as c:
+            c.execute("INSERT OR IGNORE INTO asset_scene_keywords(asset_id,scene_id,keywords,created_at) "
+                      "VALUES(?,?,?,?)", (aid, scene_id, json.dumps(clean), time.time()))
+
+    def display_keywords(self, row: dict | None, scene_id: str) -> list[str] | None:
+        """Only keywords explicitly saved for this scene's generation; older assets have none."""
+        if not row:
+            return None
+        with self.db.conn() as c:
+            r = c.execute("SELECT keywords FROM asset_scene_keywords WHERE asset_id=? AND scene_id=?",
+                          (row["id"], scene_id)).fetchone()
+        if not r:
+            return None
+        try:
+            value = json.loads(r["keywords"])
+        except (TypeError, ValueError, KeyError):
+            return None
+        return [w for w in value if isinstance(w, str)][:8] if isinstance(value, list) else None
+
     def all(self) -> list[dict]:
         with self.db.conn() as c:
             return [dict(r) for r in c.execute("SELECT * FROM assets ORDER BY created_at DESC")]

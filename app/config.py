@@ -67,6 +67,7 @@ class Settings(BaseSettings):
     secret_key: str = ""  # signs the session cookie, at least 32 random characters
     cookie_secure: bool = True  # set COOKIE_SECURE=false only for plain-http local use
     session_hours: int = 12
+    shorts_api_token: str = ""  # SHORTS_API_TOKEN: bearer token for trusted server-to-server calls (e.g. trending.izdrail.com); empty = bearer auth off
 
     @property
     def root(self) -> Path:

@@ -58,3 +58,62 @@ Scene images are generated on this machine with SDXS (about 5 s per image) or sd
 (default `DATA_DIR/offline-images`; mount a volume there). Install once with `shorts-studio fetch-offline-images` (the only networked step);
 renders never download. Choose model, steps, threads and priority in Settings > Images. A scene can also pick a model per image.
 Times are measured on an i7-8850H with 6 threads; a 2 GB machine cannot run either model.
+
+## Integration API (server-to-server)
+
+The integration bearer is **only** for `/api/integrate/` and belongs to one trusted
+admin workspace. Set `SHORTS_API_TOKEN` to an independent random token (32+ characters)
+in both servers. Do not put the token in a browser, job payload or URL. A normal
+browser session does not grant access to these routes.
+
+```bash
+# Generate an operation UUID once and retain it until the receipt is confirmed.
+# $OP is that UUID; never change it merely because a request timed out.
+curl "$SHORTS/api/integrate/capabilities" -H "Authorization: Bearer $TOKEN"
+curl -X POST "$SHORTS/api/integrate/v3/news-shorts" -H "Authorization: Bearer $TOKEN" \
+  -H "Idempotency-Key: $OP" -H 'content-type: application/json' -d '{
+    "headline": "Council approves new rain gardens",
+    "description": "The city council approved 40 new rain gardens.",
+    "source_url": "https://news.example/story", "source_name": "Example News",
+    "published_at": "2026-12-15", "auto_render": false, "captions": true}'
+curl "$SHORTS/api/integrate/creation-receipts/$OP" -H "Authorization: Bearer $TOKEN"
+# Manual creation has the same key requirement, with a different UUID for a different request.
+curl -X POST "$SHORTS/api/integrate/v3/projects" -H "Authorization: Bearer $TOKEN" \
+  -H "Idempotency-Key: $MANUAL_OP" -H 'content-type: application/json' -d '{"text":"The supplied narration would go here.","mode":"script"}'
+curl "$SHORTS/api/integrate/projects/$PID/state" -H "Authorization: Bearer $TOKEN"
+curl -X POST "$SHORTS/api/integrate/v3/projects/$PID/messages" -H "Authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' -d '{"text":"make it shorter"}'
+curl -X POST "$SHORTS/api/integrate/v3/projects/$PID/render" -H "Authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' -d "{\"quality\":\"standard\",\"draft_revision\":\"$DRAFT_REVISION\"}"
+curl -X POST "$SHORTS/api/integrate/v3/projects/$PID/retry" -H "Authorization: Bearer $TOKEN"
+curl -X POST "$SHORTS/api/integrate/v3/projects/$PID/cancel" -H "Authorization: Bearer $TOKEN"
+curl "$SHORTS/api/integrate/projects/$PID/files/final.mp4?version=$VERSION" -H "Authorization: Bearer $TOKEN" -H 'Range: bytes=0-1023'
+curl "$SHORTS/api/integrate/projects/$PID/export?version=$VERSION" -H "Authorization: Bearer $TOKEN" -o video.zip
+```
+
+News creation uses supplied source text and preserves article attribution; it does not
+fetch publisher photos. Integration projects use separately stored generated scene
+images, public narration voices, and no shared tracks or uploaded assets. News defaults
+to photographic illustration. Review the script and finish edits before starting render;
+`auto_render=true` is an explicit API override, not the normal UI flow. A completed render
+has an immutable output snapshot; its browser preview and ZIP are limited to 256 MiB.
+Send the `draft_revision` returned by state when submitting render. Omitted or stale revisions
+are rejected; if a queued job finds a newer draft, reload and review instead of retrying. A job
+keeps that revision, and `output_version` in state pins media and ZIP requests to a single render.
+Use version-pinned URLs for playback and exports, not the current-output compatibility alias. The
+legacy admin is read-only for linked projects. Generation uses startup image configuration and
+project-private narration clips. Retry resumes a durable job if worker dispatch fails.
+There is no publishing endpoint. Use one Shorts process. Stop the old process before starting its replacement; startup recovery assumes only one job manager owns the store.
+
+Generated news illustrations require explicit human review before a new video render. Reviewers
+can flag a subject mismatch or suspect lettering while retaining the editable draft and raw scene
+preview. Review binds the accepted draft and exact project image bytes; a replaced image needs
+fresh review. This flow does not replace, clean up or retry a flagged image automatically.
+The optional local English Tesseract check is a heuristic for possible lettering, not source,
+watermark or rights verification. Absence of detection and absence of Tesseract never clear a
+scene. The standard release image does not require Tesseract. No replacement stock or publisher
+asset is fetched. Scoped news routes no longer allow auto-render before illustration review.
+
+The v3 pair only accepts managed writes on `/api/integrate/v3/`. The old managed POST routes are
+not aliases. A compatibility probe is required from Trending, and the versioned write paths also
+prevent a downgraded peer from accepting provider-capable work if routing changes after the probe.

@@ -14,10 +14,10 @@
  <td>{% if j.eta_s is not none %}{% if j.eta_s < 60 %}under 1 min (estimate){% else %}about {{ (j.eta_s // 60) }} min {{ j.eta_s % 60 }} s{% endif %}{% else %}<span class="muted">-</span>{% endif %}</td>
  <td>{{ j.created_at | int | timestamp }}</td><td>{{ j.created_at | age }}</td>
  <td class="acts">
-  {% if j.status in ('queued', 'running') and not j.stopping %}<form method="post" action="/jobs/{{ j.id }}/cancel"><input type="hidden" name="next" value="/queue"><button>Stop</button></form>{% endif %}
-  {% if j.status in ('failed', 'cancelled') %}<form method="post" action="/jobs/{{ j.id }}/retry"><button class="primary">Retry</button></form>{% endif %}
-  {% if j.status != 'running' %}<form method="post" action="/jobs/{{ j.id }}/delete"><input type="hidden" name="next" value="/queue"><button class="danger">Delete</button></form>{% endif %}
+  {% if not j.managed and j.status in ('queued', 'running') and not j.stopping %}<form method="post" action="/jobs/{{ j.id }}/cancel"><input type="hidden" name="next" value="/queue"><button>Stop</button></form>{% endif %}
+  {% if not j.managed and j.status in ('failed', 'cancelled') %}<form method="post" action="/jobs/{{ j.id }}/retry"><button class="primary">Retry</button></form>{% endif %}
+  {% if not j.managed and j.status != 'running' %}<form method="post" action="/jobs/{{ j.id }}/delete"><input type="hidden" name="next" value="/queue"><button class="danger">Delete</button></form>{% endif %}
  </td></tr>{% endfor %}</tbody></table></div>
-<form method="post" action="/queue/clear-finished" class="clear"><button>Clear finished jobs</button></form>{% endif %}
+<form method="post" action="/queue/clear-finished" class="clear"><button>Clear finished legacy jobs</button></form>{% endif %}
 </section>
 {% endblock %}

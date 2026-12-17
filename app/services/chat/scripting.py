@@ -53,6 +53,11 @@ def carry_assets(old: ScenePlan | None, new: ScenePlan) -> tuple[int, int]:
         o = hit.pop(0)
         if o.media is not None:
             s.media = o.media
+            s.lettering_hint = o.lettering_hint
+            # Keep a decision with the carried image, but verify its scene context against the new plan before use.
+            s.visual_review = o.visual_review
+            s.reviewed_asset_sha256 = o.reviewed_asset_sha256
+            s.reviewed_visual_context = o.reviewed_visual_context
             reused += 1
         s.transition = o.transition
         if o.headline:

@@ -41,7 +41,9 @@ def install(api: FastAPI, ctx, tpl) -> ChatService:
 
     @api.get("/chat/{pid}", response_class=HTMLResponse)
     def chat_page(request: Request, pid: str):
-        known(pid)
+        p = known(pid)
+        if p.get("owner"):
+            return tpl.TemplateResponse(request, "integration_readonly.html", {"p": p})
         return tpl.TemplateResponse(request, "chat.html", {"pid": pid})
 
     @api.get("/api/chat/projects")
@@ -88,7 +90,8 @@ def install(api: FastAPI, ctx, tpl) -> ChatService:
 
     @api.post("/api/chat/{pid}/messages")
     def chat_say(pid: str, body: Say):
-        known(pid)
+        if known(pid).get("owner"):
+            raise HTTPException(409, "This project is read-only here. Make changes in Trending Shorts Studio.")
         try:
             nav = chat.post(pid, body.text)
         except ChatError as exc:
@@ -100,8 +103,8 @@ def install(api: FastAPI, ctx, tpl) -> ChatService:
 
     @api.get("/api/chat/{pid}")
     def chat_state(pid: str, after: int = 0):
-        known(pid)
-        chat.drain(pid)  # also resumes queued edits after a restart
+        if not known(pid).get("owner"):
+            chat.drain(pid)  # legacy reads can resume legacy queued edits
         return chat.state(pid, after)
 
     return chat

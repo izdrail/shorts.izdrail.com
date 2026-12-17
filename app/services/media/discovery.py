@@ -13,6 +13,7 @@ from urllib.parse import urlparse
 import requests
 from PIL import Image, ImageDraw, ImageFont
 
+from app.jobs.manager import JobImageCapacityHold
 from app.adapters.vendor.media.base import Media, MediaType
 from app.config import Settings
 from app.schemas.models import MediaChoice, Scene, VisualSource
@@ -404,6 +405,8 @@ class MediaDiscovery:
                     self.gen_errors.pop(scene.id, None)
                     self._gen_fails = 0
                     return self._choice(row, 0.3)
+                except JobImageCapacityHold:
+                    raise  # Stop the storyboard at the first denied image.
                 except Exception as exc:  # noqa: BLE001
                     log.info("image generation failed for %s: %s", scene.id, exc)
                     self.gen_errors[scene.id] = str(exc)[:240]
@@ -447,7 +450,8 @@ class MediaDiscovery:
             timer.start()
         t0 = time.monotonic()
         try:
-            return self.generator.generate(prompt, scene_text=scene.narration, variation=seed_var, style=self.style_override)
+            chosen = {"required_subjects": scene.required_visual_subjects} if scene.required_visual_subjects else {}
+            return self.generator.generate(prompt, scene_text=scene.narration, variation=seed_var, style=self.style_override, **chosen)
         finally:
             if timer is not None:
                 timer.cancel()
