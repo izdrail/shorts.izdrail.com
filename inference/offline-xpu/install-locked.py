@@ -25,7 +25,7 @@ def locked_rows(lock: Path) -> dict[str, str]:
 def install(lock: Path) -> None:
     locked = locked_rows(lock)
     torch, triton = locked.pop("torch"), locked.pop("triton-xpu")
-    opts = [sys.executable, "-m", "pip", "--isolated", "install", "--no-cache-dir", "--no-compile", "--no-input",
+    opts = [sys.executable, "-I", "-m", "pip", "--isolated", "install", "--no-cache-dir", "--no-compile", "--no-input",
             "--disable-pip-version-check", "--only-binary=:all:", "--no-deps", "--require-hashes",
             "--index-url", "https://pypi.org/simple", "--extra-index-url", "https://download.pytorch.org/whl/xpu"]
     venv = Path(sys.prefix)
