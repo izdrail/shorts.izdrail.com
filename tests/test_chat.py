@@ -903,7 +903,9 @@ def test_revoice_rerecords_with_the_same_voice(env):
     pid = start(env)
     n_img, n_vo = len(be.calls), len(tts.calls)
     say(env, pid, "re-record the narration")
-    assert len(tts.calls) == n_vo + len(ctx.pipeline.load_plan(pid).scenes)   # cache evicted: every scene re-synths
+    plan = ctx.pipeline.load_plan(pid)
+    assert plan.opening_hook is not None
+    assert len(tts.calls) == n_vo + len(plan.scenes) + 1  # every scene and the auto hook re-synth
     assert len(be.calls) == n_img and ctx.pipeline.request(pid).voice == "en_GB-alba-medium"
 
 

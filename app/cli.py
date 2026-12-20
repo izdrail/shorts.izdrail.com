@@ -143,6 +143,7 @@ def main(argv: list[str] | None = None) -> int:
     g = sub.add_parser("generate")
     g.add_argument("--topic", default="")
     g.add_argument("--script-file")
+    g.add_argument("--no-auto-hook", action="store_true", help="narrate the supplied script without a catalog intro")
     g.add_argument("--duration", type=float, default=30)
     g.add_argument("--voice", default="en_GB-alba-medium")
     g.add_argument("--engine", default="auto", help="auto|xtts|coqui|piper|gtts|videos_repo")
@@ -171,7 +172,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "generate":
         text = open(a.script_file, encoding="utf-8").read() if a.script_file else ""
         req = GenerationRequest(topic=a.topic, script_text=text, duration_s=a.duration, voice=a.voice,
-                                tts_engine=a.engine, series_title=a.series, captions=a.captions)
+                                tts_engine=a.engine, series_title=a.series, captions=a.captions, auto_hook=not a.no_auto_hook)
         return generate(req, a.topic, render=not a.no_render)
     if a.cmd == "fetch-offline-images":
         import os, subprocess

@@ -18,7 +18,6 @@ from app.services.chat.intents import Intent, MUSIC_MOODS, STYLES, looks_like_sc
 from app.services.chat.instruction import classify as classify_kind
 from app.services.chat.voices import VoicePick, VoiceSelector
 from app.services.media.article import find_link
-from app.services.planning.planner import plan_scenes
 from app.services.script.generator import script_from_text
 from app.services.script.llm import LLMError, ask
 
@@ -64,7 +63,7 @@ class ChatService:
         self.jobs.on_finish = lambda j: (prev(j) if prev else None, self._finished(j))
 
     # ------------------------------------------------------------------ entry points
-    def start(self, text: str, mode: str = "", *, scene_visual_mode: str = "images") -> str:
+    def start(self, text: str, mode: str = "", *, scene_visual_mode: str = "images", auto_hook: bool = True) -> str:
         """First message of a new conversation: create the project and queue the generation.
         `mode` is the kind chip the user set (script | instruction | command); empty means auto-detect."""
         text = text.strip()
@@ -77,7 +76,7 @@ class ChatService:
             return self._start_from_link(text, link, scene_visual_mode)
         brief = split_brief(text)  # instruction block + "Script:" marker: only what follows the marker is narrated
         if brief is not None and mode != "instruction":
-            return self._start_from_brief(text, brief, scene_visual_mode)
+            return self._start_from_brief(text, brief, scene_visual_mode, auto_hook=auto_hook)
         from app.services.chat.instruction import is_instruction
         if mode == "instruction" or (not mode and is_instruction(text) and len(text.split()) >= 12):
             return self._start_from_instruction(text, scene_visual_mode)
@@ -102,7 +101,7 @@ class ChatService:
         else:
             dur = float(min(90, max(10, spoken))) if spoken else 30.0
         title = self._fast_title(text)  # never the LLM here: creation must answer at once
-        req = GenerationRequest(script_text=text if script_mode else "", topic=title if script_mode else text,
+        req = GenerationRequest(script_text=text if script_mode else "", topic=title if script_mode else text, auto_hook=auto_hook,
                                 duration_s=dur, series_title="", language=pick.language, voice=pick.voice, tts_engine=pick.engine,
                                 visual_source=VisualSource.ai, scene_visual_mode=scene_visual_mode, music=True, captions=False)
         pid = self.pl.create(req, title or " ".join(text.split()[:7])[:50])
@@ -143,7 +142,7 @@ class ChatService:
             said.append("Captions: " + ("on" if brief.captions else "off"))
         return upd, said
 
-    def _start_from_brief(self, text: str, brief, scene_visual_mode: str = "images") -> str:
+    def _start_from_brief(self, text: str, brief, scene_visual_mode: str = "images", *, auto_hook: bool = True) -> str:
         script = brief.script
         pick = self.voices.pick(script)
         if brief.seconds:
@@ -152,14 +151,14 @@ class ChatService:
             dur = min(90.0, max(10.0, round(len(script.split()) * 60 / WPM)))
         upd, said = self._brief_settings(brief)
         title = self._fast_title(script)  # from the script, never from the instructions
-        req = GenerationRequest(script_text=script, topic=title, duration_s=dur, series_title="", language=pick.language,
+        req = GenerationRequest(script_text=script, topic=title, duration_s=dur, series_title="", language=pick.language, auto_hook=auto_hook,
                                 voice=pick.voice, tts_engine=pick.engine, visual_source=VisualSource.ai, scene_visual_mode=scene_visual_mode, music=True, captions=False)
         req = req.model_copy(update=upd)
         pid = self.pl.create(req, title or " ".join(script.split()[:7])[:50])
         self.db.add_message(pid, "user", text)
         applied = ("\nFrom your instructions: " + "; ".join(said) + ".") if said else ""
         self.db.add_message(pid, "assistant",
-                            "Got it. Only the text after \"Script:\" is narrated; your instructions are not read aloud."
+                            "Got it. Only the text after \"Script:\" is used as your script; your instructions are not read aloud."
                             f"{applied}\nI'll split this into scenes, generate the {self._visual_label(scene_visual_mode)} and narration, and render the video.\n"
                             f"Voice: {pick.reason}. Tell me if you want a different one.",
                             "plan", {"voice": pick.voice, "engine": pick.engine, "language": pick.language})
@@ -1201,7 +1200,7 @@ class ChatService:
         old = self.pl.load_plan(pid)
         self.pl.save_script(pid, script)
         ctx.progress("plan", 0.2, "re-planning scenes")
-        plan = plan_scenes(script, load_style(self.pl.s, req.style_profile), series_title=req.series_title)
+        plan = self.pl.plan_for_script(script, load_style(self.pl.s, req.style_profile), req)
         reused, total = scripting.carry_assets(old, plan)
         ctx.log(f"reusing {reused} of {total} scene images")
         self.pl.save_plan(pid, plan)
@@ -1262,7 +1261,8 @@ class ChatService:
             self._ensure_prepared(pid, ctx)
             req = pl.request(pid)
             plan = pl.load_plan(pid)
-            pl.tts.forget([s.narration for s in plan.scenes], engine=req.tts_engine, voice=req.voice,
+            texts = ([plan.opening_hook.text] if plan.opening_hook else []) + [s.narration for s in plan.scenes]
+            pl.tts.forget(texts, engine=req.tts_engine, voice=req.voice,
                           language=req.language, speed=req.voice_speed)
             plan = pl.voice(pid, plan, req, ctx)
             pl.save_plan(pid, plan)
@@ -1340,6 +1340,9 @@ class ChatService:
             self._ensure_prepared(pid, ctx)
             script = pl.load_script(pid)
             text = args.get("text") or self._llm_intro(script, args.get("instruction", ""))
+            req = pl.request(pid)
+            if req.auto_hook:
+                self._save_req(pid, req.model_copy(update={"auto_hook": False}))
             self._rebuild_script(pid, ctx, scripting.replace_hook(script, text))
         elif kind == "scene_say":
             script = pl.load_script(pid)
@@ -1516,6 +1519,10 @@ class ChatService:
             if not script or not script.narration:
                 return "There is no script yet - it is written while the short generates."
             if field == "hook":
+                plan = self.pl.load_plan(pid)
+                if plan and plan.opening_hook:
+                    hook = plan.opening_hook
+                    return f'Auto hook #{hook.rank}: "{hook.text}" Then your script opens: "{script.narration[0]}"'
                 return f'The opening line is: "{script.narration[0]}" Say "change the introduction" to rewrite it.'
             n = sum(len(line.split()) for line in script.narration)
             return (f"The script is {n} words across {len(script.narration)} scene{'s' if len(script.narration) != 1 else ''}, "
@@ -1748,4 +1755,5 @@ class ChatService:
                          "attempt": job["attempts"], "error": job["error"],
                          "log": [ln for ln in (job["log"] or "").splitlines()[-6:]], "stages": stages} if job else None),
                 "scenes": scenes, "queued": [{"id": q["id"], "summary": q["summary"], "state": q["state"]} for q in self.db.actions(pid)],
+                "opening_hook": plan.opening_hook.model_dump() if plan and plan.opening_hook else None,
                 "script": " ".join(script.narration) if script else "", "result": result, "editor_ready": editor_ready}

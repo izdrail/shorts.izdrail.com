@@ -23,6 +23,7 @@ class VisualSource(str, Enum):
 class GenerationRequest(BaseModel):
     topic: str = ""
     script_text: str = ""
+    auto_hook: bool = True  # prepend an English catalog intro to an approved script
     source_url: str = ""
     duration_s: float = Field(30.0, ge=10, le=90)
     language: str = "en"
@@ -157,6 +158,12 @@ class Scene(BaseModel):
         return round(self.end - self.start, 3)
 
 
+class OpeningHook(BaseModel):
+    rank: int = Field(ge=1, le=200)
+    category: str
+    text: str = Field(min_length=1)
+
+
 class ScenePlan(BaseModel):
     width: int = 1080
     height: int = 1920
@@ -164,6 +171,7 @@ class ScenePlan(BaseModel):
     duration: float
     style: str = "reference-style"
     scenes: list[Scene]
+    opening_hook: OpeningHook | None = None  # separate from editable script and scene narration
     voice_path: str = ""
     music_path: str = ""
 

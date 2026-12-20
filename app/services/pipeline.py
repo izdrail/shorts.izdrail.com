@@ -28,6 +28,7 @@ from app.services.media.safety import safe_join
 from app.services.planning.planner import plan_scenes, retime
 from app.services.qa import checks
 from app.services.script.generator import ScriptService
+from app.services.script.hooks import local_hook_model, select_hook
 from app.services.script.llm import build_llm
 from app.services.voice.tts import TTSService
 
@@ -75,7 +76,9 @@ class Pipeline:
         return pid
 
     def request(self, pid: str) -> GenerationRequest:
-        return GenerationRequest.model_validate(json.loads(self.db.get_project(pid)["request"]))
+        saved = json.loads(self.db.get_project(pid)["request"])
+        saved.setdefault("auto_hook", False)  # legacy projects retain their original narration on rebuild
+        return GenerationRequest.model_validate(saved)
 
     def load_script(self, pid: str) -> Script | None:
         p = self.pdir(pid) / "script.json"
@@ -119,7 +122,7 @@ class Pipeline:
         step("script", 0.15, f"script ready: {script.title} (review notes: {len(script.review_notes)})")
         plan = self.load_plan(pid) if not fresh_script else None
         if plan is None:
-            plan = plan_scenes(script, style, series_title=req.series_title)
+            plan = self.plan_for_script(script, style, req)
             self.save_plan(pid, plan)
             step("plan", 0.25, f"{len(plan.scenes)} scenes planned")
         plan = self.voice(pid, plan, req, ctx)
@@ -161,6 +164,14 @@ class Pipeline:
             return []
         return [{"url": u, "title": a.title, "site": a.site, "page": a.url} for u in a.images]
 
+    def plan_for_script(self, script: Script, style: StyleProfile, req: GenerationRequest) -> ScenePlan:
+        plan = plan_scenes(script, style, series_title=req.series_title)
+        language = req.language.casefold().replace("_", "-").split("-")[0]
+        if req.auto_hook and script.approved and language == "en":
+            llm = None if req.offline else local_hook_model(self.s.ollama_api_url, self.s.ollama_model)
+            plan.opening_hook = select_hook(" ".join(script.narration), script.title, llm)
+        return plan
+
     def _expected_narration(self, script: Script, style: StyleProfile, req: GenerationRequest) -> list[str]:
         return [s.narration for s in plan_scenes(script, style, series_title=req.series_title).scenes]
 
@@ -168,7 +179,13 @@ class Pipeline:
         if ctx:
             ctx.progress("voice", 0.3, f"engine={req.tts_engine} voice={req.voice}")
         d = self.pdir(pid)
+        hook = plan.opening_hook if plan.scenes else None
         clips = []
+        if hook:
+            if ctx:
+                ctx.check_cancel()
+            clips.append(self.tts.speak(hook.text, engine=req.tts_engine, voice=req.voice,
+                                        language=req.language, speed=req.voice_speed))
         for i, sc in enumerate(plan.scenes):
             clips.append(self.tts.speak(sc.narration, engine=req.tts_engine, voice=req.voice, language=req.language,
                                         speed=req.voice_speed))
@@ -178,10 +195,16 @@ class Pipeline:
         spans = self.tts.assemble(clips, GAP_S, voice_wav, lead_s=LEAD_IN_S)
         if ctx:
             ctx.progress("captions", 0.47, "word timestamps")
+        hook_words = []
+        if hook:
+            a, b = spans.pop(0)
+            hook_words = align_to_text(hook.text, self.transcriber.transcribe(clips.pop(0)), a, b)
         for sc, clip, (a, b) in zip(plan.scenes, clips, spans):
             heard = self.transcriber.transcribe(clip)
             sc.words = align_to_text(sc.narration, heard, a, b)
-        plan = retime(plan, spans)
+        if hook_words:
+            plan.scenes[0].words[:0] = hook_words
+        plan = retime(plan, spans)  # the first scene starts at zero and covers the hook and first script clip
         plan.voice_path = str(voice_wav)
         (d / "captions.srt").write_text(to_srt([w for s in plan.scenes for w in s.words]))
         return plan
@@ -308,14 +331,17 @@ class Pipeline:
                    "plan": plan.model_dump(mode="json") if plan else None, "label": snap["label"]}
         self.db.update_project(pid, request=snap["req"])
         if snap.get("plan"):
-            self.save_plan(pid, ScenePlan.model_validate(snap["plan"]))
+            restored = ScenePlan.model_validate(snap["plan"])
+            if restored.opening_hook and plan and [s.id for s in restored.scenes] != [s.id for s in plan.scenes]:
+                restored = self.voice(pid, restored, self.request(pid))
+            self.save_plan(pid, restored)
         write_text_atomic(self.pdir(pid) / "undo.json", json.dumps(current, indent=2))  # undo again re-does it
         self.db.log_event(pid, "undo", snap["label"])
         return snap
 
     def move_scene(self, pid: str, src: int, dst: int) -> ScenePlan:
         """Move the scene at 1-based position src to position dst. Narration, images and word timings travel
-        with the scene; the timeline is re-laid in the new order and only the video is re-rendered."""
+        with the scene; a catalog hook stays at the very beginning."""
         plan = self.load_plan(pid)
         n = len(plan.scenes)
         if not 1 <= src <= n or not 1 <= dst <= n:
@@ -324,6 +350,8 @@ class Pipeline:
             scenes = list(plan.scenes)
             scenes.insert(dst - 1, scenes.pop(src - 1))
             plan = plan.model_copy(update={"scenes": self._retime(scenes)})
+            if plan.opening_hook:
+                plan = self.voice(pid, plan, self.request(pid))
             self.save_plan(pid, plan)
             self.db.log_event(pid, "scene_moved", f"{src}->{dst}")
         return plan
@@ -338,6 +366,8 @@ class Pipeline:
             scenes = list(plan.scenes)
             scenes[a - 1], scenes[b - 1] = scenes[b - 1], scenes[a - 1]
             plan = plan.model_copy(update={"scenes": self._retime(scenes)})
+            if plan.opening_hook:
+                plan = self.voice(pid, plan, self.request(pid))
             self.save_plan(pid, plan)
             self.db.log_event(pid, "scenes_swapped", f"{a}<->{b}")
         return plan
@@ -443,6 +473,7 @@ class Pipeline:
                 "engine_used": list(self.tts.last_engine), "device": __import__("app.services.gpu", fromlist=["device"]).device(),
                 "created": datetime.now().isoformat(), "hyperframes": self.s.hyperframes_version,
                 "verification": v["info"], "metrics": pm, "reference_comparison": cmp_rows,
+                "opening_hook": plan.opening_hook.model_dump() if plan.opening_hook else None,
                 "credits": [{"scene": s.id, "attribution": s.media.attribution, "source_url": s.media.source_url,
                              "license": s.media.license} for s in plan.scenes if s.media and s.media.source_url],
                 "ai_images": [{"scene": s.id, "license": s.media.license, "attribution": s.media.attribution}
@@ -507,6 +538,8 @@ class Pipeline:
         for w in video_warnings(resolve_video_palette(load_style(self.s, self.request(pid).style_profile).palette,
                                                       self.request(pid).theme_preset, self.request(pid).palette)):
             lines.append(f"- Colour warning: {w}")
+        if plan.opening_hook:
+            lines += ["", f"## Opening hook (#{plan.opening_hook.rank}, {plan.opening_hook.category})", plan.opening_hook.text]
         if script.review_notes:
             lines += ["", "## Script review notes", *[f"- {n}" for n in script.review_notes]]
         return "\n".join(lines) + "\n"

@@ -13,7 +13,7 @@ node >= 22 required; HyperFrames is pinned (HYPERFRAMES_CMD in .env.example)
 ```
 ## Use
 - `python -m app.cli demo` (add `--offline` for placeholder art, no network)
-- `python -m app.cli generate --topic "..." [--script-file f.txt] [--captions] [--no-render]`
+- `python -m app.cli generate --topic "..." [--script-file f.txt] [--captions] [--no-auto-hook] [--no-render]`
 - `python -m app.cli serve` then open http://127.0.0.1:8000 (create, script editor, storyboard, preview, library, settings)
 
 ### Sliding videos from a script
@@ -76,3 +76,9 @@ Scene images are generated on this machine with SDXS (about 5 s per image) or sd
 (default `DATA_DIR/offline-images`; mount a volume there). Install once with `shorts-studio fetch-offline-images` (the only networked step);
 renders never download. Choose model, steps, threads and priority in Settings > Images. A scene can also pick a model per image.
 Times are measured on an i7-8850H with 6 threads; a 2 GB machine cannot run either model.
+
+### Auto hook for pasted scripts
+
+New Short and Classic turn Auto hook on for pasted English scripts. The local Ollama model chooses a ranked template from the supplied 200-hook library; if the model is off or returns unsupported text, a deterministic match is used. Only placeholders are filled. The same voice reads the hook first and then the original script. The hook is saved separately, so it never replaces the script or gets copied into it. The intro adds time; the script is not shortened to make room.
+
+Turn Auto hook off before generating to read only the script, or pass `--no-auto-hook` with `--script-file`. Topic/link shorts and non-English voiceovers are unchanged. An explicit chat request to change a project’s introduction disables its automatic hook so the new introduction is heard first.

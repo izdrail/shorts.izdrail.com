@@ -27,7 +27,7 @@
     e.preventDefault();
     var text = box.value.trim(); if (!text || busy) return;
     busy = true; send.disabled = true; showErr('');
-    var p = pid ? api('/api/chat/' + pid + '/messages', { text: text }) : api('/api/chat', { text: text, mode: kindMode || '', scene_visual_mode: $('scene-visual-mode')?.value || 'images' });
+    var p = pid ? api('/api/chat/' + pid + '/messages', { text: text }) : api('/api/chat', { text: text, mode: kindMode || '', scene_visual_mode: $('scene-visual-mode')?.value || 'images', auto_hook: $('auto-hook')?.checked ?? true });
     if (!pid) send.textContent = 'Creating…';
     p.then(function (d) {
       box.value = ''; box.style.height = 'auto'; kindMode = ''; kindAuto = ''; if (!pid) showKind();
@@ -121,6 +121,11 @@
     if (d && d.deleted) { location.href = '/'; return; }  // the project was deleted in another tab
     if (d.navigate && location.pathname !== d.navigate) { location.href = d.navigate; return; }  // one-off "open <name>" ack, never stored in history
     window.__script = d.script || '';
+    var hook = $('opening-hook');
+    if (hook) {
+      hook.hidden = !d.opening_hook;
+      hook.textContent = d.opening_hook ? 'Auto hook #' + d.opening_hook.rank + ': ' + d.opening_hook.text : '';
+    }
     var p = d.project; $('title').textContent = p.title || 'Short';
     var running = d.job && (d.job.status === 'running' || d.job.status === 'queued');
     var st = running ? 'running' : (d.job && d.job.status === 'failed') ? 'failed' : p.status;

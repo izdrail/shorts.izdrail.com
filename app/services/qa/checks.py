@@ -60,6 +60,8 @@ def plan_metrics(plan: ScenePlan, style: StyleProfile) -> dict:
     """Pacing metrics of the generated plan in the same terms as the reference analysis."""
     content = [s.duration for s in plan.scenes]
     wpm_words = sum(len(s.narration.split()) for s in plan.scenes)
+    if plan.opening_hook:
+        wpm_words += len(plan.opening_hook.text.split())
     first_w = next((w.start for s in plan.scenes for w in s.words), 0.0)
     last_w = max((w.end for s in plan.scenes for w in s.words), default=plan.duration)
     speech_span = max(0.1, last_w - first_w)

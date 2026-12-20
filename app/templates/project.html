@@ -24,6 +24,7 @@
 <p class="muted">Editable HyperFrames source: <code>{{ p.dir }}/hf</code>. Open it with <code>npx hyperframes preview</code> in that folder.</p></section>{% endif %}
 
 {% if script %}<section class="card"><h2>Script</h2>
+{% if plan and plan.opening_hook %}<p><strong>Auto hook #{{ plan.opening_hook.rank }}:</strong> {{ plan.opening_hook.text }}</p>{% endif %}
 <form method="post" action="/projects/{{ p.id }}/script">
 <label>Title<input name="title" value="{{ script.title }}"></label>
 <label>Narration (one sentence per line is fine; saving makes it an approved script and replans)
