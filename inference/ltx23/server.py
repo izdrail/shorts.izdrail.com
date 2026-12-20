@@ -15,6 +15,7 @@ from contextlib import suppress
 from pathlib import Path
 
 from aiohttp import ClientError, ClientSession, ClientTimeout, WSMsgType, web
+from gpu_telemetry import read_status
 from workflow import DEFAULT_PROFILE, PROFILES, build
 
 LOG = logging.getLogger("ltx23")
@@ -136,7 +137,8 @@ class Engine:
                 "--disable-dynamic-vram", "--disable-smart-memory", "--use-pytorch-cross-attention", "--disable-all-custom-nodes",
                 "--whitelist-custom-nodes", "ComfyUI-GGUF-XPU", "--bf16-unet", "--bf16-text-enc", "--bf16-vae", "--disable-metadata"]
         with (work / "engine.log").open("wb") as f:
-            proc = await asyncio.create_subprocess_exec(*argv, stdout=f, stderr=f, stdin=asyncio.subprocess.DEVNULL)
+            proc = await asyncio.create_subprocess_exec(*argv, stdout=f, stderr=f, stdin=asyncio.subprocess.DEVNULL,
+                                                        env={**os.environ, 'LTX_GPU_TELEMETRY': str(work / 'gpu-sample.json')})
         try:
             await self._drive(proc, data, progress)
             matches = list(work.glob("clip_*.mp4"))
@@ -317,6 +319,10 @@ def make_app(root: Path, models: Path, token: str, engine=None) -> web.Applicati
     async def health(_):
         bad = check_models(models)
         return web.json_response({"ready": not bad, "backend": "intel-xpu", "missing_assets": bad}, status=503 if bad else 200)
+
+    @routes.get("/gpu/status")
+    async def gpu_status(_):
+        return web.json_response(read_status(worker.running[0] if worker.running else None, jobs))
 
     @routes.get("/capabilities")
     async def caps(_):

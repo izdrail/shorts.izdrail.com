@@ -1,6 +1,7 @@
 import json,os,runpy,sys,time,resource
 from pathlib import Path
 import torch
+from gpu_telemetry import write_sample
 
 root=Path('/llm/ComfyUI'); sys.path.insert(0,str(root)); os.chdir(root)
 mode=sys.argv.pop(1); assert mode in ('audit','gpu')
@@ -42,10 +43,17 @@ if mode=='gpu':
     def phase(name):
         s=torch.xpu.memory_stats(dev)
         peak=s.get('reserved_bytes.all.peak',0); used=s.get('allocated_bytes.all.current',0)
-        f,_=torch.xpu.mem_get_info(dev)
+        f,total_bytes=torch.xpu.mem_get_info(dev)
+        if 'LTX_GPU_TELEMETRY' in os.environ:
+            write_sample(Path(os.environ['LTX_GPU_TELEMETRY']), {
+                'backend': 'intel-xpu', 'device_name': props.name, 'stage': name,
+                'free_bytes': f, 'total_bytes': total_bytes, 'torch_allocated_bytes': used,
+                'torch_peak_reserved_bytes': peak,
+            })
         if f < 4*2**30:
             raise RuntimeError(f'Less than 4 GiB global B70 headroom before {name}')
         print(f'PHASE {name} alloc_bytes={used} peak_torch_reserved_bytes={peak} global_free_bytes={f} rss_kib={resource.getrusage(resource.RUSAGE_SELF).ru_maxrss}',flush=True)
+    phase('admitted')
     def look(xs, result):
         if isinstance(xs,torch.Tensor):
             if getattr(xs,'is_nested',False):

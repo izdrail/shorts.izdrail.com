@@ -2,14 +2,14 @@ import av,hashlib,json,math,sys
 import numpy as np
 from pathlib import Path
 
-def inspect_clip(f: Path, expected_frames: int = 49) -> dict:
+def inspect_clip(f: Path, expected_frames: int = 49, dimensions: tuple[int, int] = (288, 512)) -> dict:
     assert f.suffix==".mp4"
     with av.open(str(f)) as c:
         vs=c.streams.video[0]
         sample_indices = {round((expected_frames - 1) * i / 4) for i in range(5)}
         count, previews = 0, []
         for i, frame in enumerate(c.decode(video=0)):
-            assert (frame.width, frame.height) == (288, 512) and i < expected_frames
+            assert (frame.width, frame.height) == dimensions and i < expected_frames
             count += 1
             if i in sample_indices:
                 previews.append(frame.to_ndarray(format='rgb24'))
