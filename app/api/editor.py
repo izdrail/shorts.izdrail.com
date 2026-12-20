@@ -65,6 +65,7 @@ def install(api: FastAPI,ctx,tpl):
     api.state.editor_store=store
     results=ctx.settings.root/'editor-renders';results.mkdir(exist_ok=True,parents=True)
     lock=threading.Lock()
+    script_import_lock=threading.Lock()
 
     def write(request:Request):
         # The header forces a CORS preflight for cross-origin JS; HTML form posts cannot set it.
@@ -249,18 +250,39 @@ def install(api: FastAPI,ctx,tpl):
             if finished or prepared:rows.append({'id':p['id'],'title':p['title'],'finished':finished,'prepared':prepared})
         return {'projects':rows}
 
-    @api.post(PREFIX+'/legacy/{pid}/storyboard',status_code=201,dependencies=WD)
-    def convert_storyboard(pid:str):
-        p=ctx.db.get_project(pid)
+    def storyboard(pid, p, *, generated=False):
         if not p or p.get('owner') or not p['plan']:raise HTTPException(404,'No prepared storyboard')
-        if ctx.jobs.active_jobs(pid):raise HTTPException(409,'Wait until the classic project is idle')
+        if ctx.jobs.active_jobs(pid):raise HTTPException(409,'Wait until the source project is idle')
         from app.services.editor.migrate import from_storyboard
         try:
             plan=ctx.pipeline.load_plan(pid)
             if plan is None:raise ValueError('Storyboard file is missing')
-            d,warnings=from_storyboard(plan,(p['title'] or 'Classic project')[:120],ctx.pipeline.pdir(pid),media,ctx.pipeline.request(pid))
+            return from_storyboard(plan,(p['title'] or 'Untitled project')[:120],ctx.pipeline.pdir(pid),media,
+                                   ctx.pipeline.request(pid),generated=generated)
         except (ValueError,OverflowError) as e:raise HTTPException(422,str(e)) from None
+
+    @api.post(PREFIX+'/legacy/{pid}/storyboard',status_code=201,dependencies=WD)
+    def convert_storyboard(pid:str):
+        d,warnings=storyboard(pid,ctx.db.get_project(pid))
         return {**store.new(d),'warnings':warnings}
+
+    @api.post(PREFIX+'/from-script/{pid}',dependencies=WD)
+    def open_generated_script(pid:str):
+        # A repeat request opens the same edit, including any saved changes. It never reimports its timeline.
+        if not re.fullmatch(r'[a-z0-9-]{4,35}',pid):raise HTTPException(404,'Unknown script project')
+        edit='src_'+pid.replace('-','_')
+        with script_import_lock:
+            try:return {'id':store.read(edit)['id'],'warnings':[],'created':False}
+            except KeyError:pass
+            p=ctx.db.get_project(pid)
+            if not p or p.get('owner') or not ctx.pipeline.request(pid).script_text.strip():
+                raise HTTPException(404,'No submitted script for this project')
+            jobs=ctx.db.list_jobs(pid,1)
+            if p['status']!='done' or not jobs or jobs[0]['kind']!='chat_action' or jobs[0]['status']!='done' or ctx.db.actions(pid):
+                raise HTTPException(409,'The script Short has not finished generating')
+            if not (ctx.pipeline.pdir(pid)/'final.mp4').is_file():raise HTTPException(422,'The generated MP4 is missing')
+            d,warnings=storyboard(pid,p,generated=True)
+            return {'id':store.new(d,source_id=edit)['id'],'warnings':warnings,'created':True}
 
     @api.post(PREFIX+'/legacy/{pid}',status_code=201,dependencies=WD)
     def import_legacy(pid:str):

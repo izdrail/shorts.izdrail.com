@@ -27,11 +27,12 @@ class EditorStore:
         with self.db.conn() as c:
             return [dict(r) for r in c.execute('SELECT id,title,revision,created,updated FROM editor_projects ORDER BY updated DESC LIMIT 500')]
 
-    def new(self, doc: Document):
-        pid = uid()
+    def new(self, doc: Document, *, source_id=None):
+        pid = source_id or uid()
         now = time.time()
         with self.db.conn() as c:
-            c.execute('INSERT INTO editor_projects VALUES(?,?,?,?,?,?)', (pid, doc.title, 1, doc.model_dump_json(), now, now))
+            c.execute('INSERT INTO editor_projects VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',
+                      (pid, doc.title, 1, doc.model_dump_json(), now, now))
         return self.read(pid)
 
     def read(self, pid):

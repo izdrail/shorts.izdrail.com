@@ -1739,10 +1739,13 @@ class ChatService:
                    ("failed" if job and job["status"] == "failed" else "running") if i == idx else "pending"}
                   for i, n in enumerate(STAGES)]
         script = self.pl.load_script(pid)
+        result = self.result(pid) if p["status"] == "done" else None
+        editor_ready = bool(result and result["video_url"] and job and job["status"] == "done"
+                            and not self.db.actions(pid) and json.loads(p["request"]).get("script_text", "").strip())
         return {"project": {"id": pid, "title": p["title"], "status": p["status"], "updated_at": p["updated_at"]},
                 "messages": self.db.messages(pid, after),
                 "job": ({"id": job["id"], "status": job["status"], "stage": job["stage"], "progress": job["progress"] or 0,
                          "attempt": job["attempts"], "error": job["error"],
                          "log": [ln for ln in (job["log"] or "").splitlines()[-6:]], "stages": stages} if job else None),
                 "scenes": scenes, "queued": [{"id": q["id"], "summary": q["summary"], "state": q["state"]} for q in self.db.actions(pid)],
-                "script": " ".join(script.narration) if script else "", "result": self.result(pid) if p["status"] == "done" else None}
+                "script": " ".join(script.narration) if script else "", "result": result, "editor_ready": editor_ready}

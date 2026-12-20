@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -16,6 +18,44 @@ from PIL import Image
 from playwright.sync_api import expect, sync_playwright
 
 
+def fixture_app():
+    """Stub only generation in the disposable browser test. The web routes and import/render are real."""
+    from app.main import app
+    from app.schemas.models import MediaChoice, Scene, ScenePlan, Script
+
+    ctx = app.state.ctx
+    media = Path(os.environ['SHORTS_EDITOR_SMOKE_MEDIA'])
+    chat = app.state.chat
+    execute = chat.execute
+
+    def render_fixture(pid, kind, args, job):
+        if kind != 'generate':
+            return execute(pid, kind, args, job)
+        target = ctx.pipeline.pdir(pid)
+        req = ctx.pipeline.request(pid)
+        job.progress('media', .55)
+        time.sleep(2.2)
+        job.check_cancel()
+        if req.script_text.startswith('A failed fixture'):
+            raise RuntimeError('Fixture generation failed')
+        a = ctx.pipeline.lib.add_video(media/'forest-morning.mp4', '1'*32, 'Generated forest B-roll')
+        voice = target/'voice.wav'
+        shutil.copyfile(media/'narration.wav', voice)
+        sound = target/'hf/assets/audio'
+        sound.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(media/'ambient-score.wav', sound/'music.wav')
+        final = target/'final.mp4'
+        shutil.copyfile(media/'forest-morning.mp4', final)
+        ctx.pipeline.save_script(pid, Script(title='Script handoff fixture', hook=req.script_text, sections=[]))
+        ctx.pipeline.save_plan(pid, ScenePlan(width=360,height=640,duration=32,voice_path=str(voice),scenes=[
+            Scene(id='opening',index=0,start=0,end=32,narration=req.script_text,headline='The valley wakes',
+                  media=MediaChoice(asset_id=a['id'],path=a['path'],kind='video'))]))
+        ctx.db.update_project(pid, status='done', output=str(final))
+
+    chat.execute = render_fixture
+    return app
+
+
 def run(out, photos, chrome):
     from app.auth import hash_password
     root=Path(__file__).resolve().parents[1]
@@ -25,7 +65,8 @@ def run(out, photos, chrome):
         password='local-editor-fixture'
         env={**os.environ,'DATA_DIR':str(src/'data'),'ADMIN_USER':'local','ADMIN_PASSWORD_HASH':hash_password(password,1000),
              'SECRET_KEY':'local-isolated-fixture-not-a-real-secret-42000','COOKIE_SECURE':'false',
-             'HF_HUB_OFFLINE':'1','PIPER_VOICE':'en_GB-alba-medium'}
+             'HF_HUB_OFFLINE':'1','PIPER_VOICE':'en_GB-alba-medium','SHORTS_EDITOR_SMOKE_MEDIA':str(src),
+             'VIDEO_GENERATION_URL':'http://127.0.0.1:9','VIDEO_GENERATION_TOKEN':'isolated-browser-fixture-not-a-credential'}
         with socket.socket() as sock:
             sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
         base=f'http://127.0.0.1:{port}'
@@ -44,7 +85,7 @@ def run(out, photos, chrome):
             subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i',f'sine=frequency={f}:duration=32',str(p)],check=True,timeout=20)
         (src/'guide.srt').write_text('1\n00:00:00,700 --> 00:00:02,700\nBefore the valley wakes.\n\n2\n00:00:03,000 --> 00:00:05,400\nThe hills catch the light.\n')
         with (src/'studio.log').open('w+b') as log:
-            proc=subprocess.Popen([sys.executable,'-m','uvicorn','app.main:app','--host','127.0.0.1','--port',str(port),'--log-level','warning'],cwd=root,env=env,stdout=log,stderr=log)
+            proc=subprocess.Popen([sys.executable,'-m','uvicorn','scripts.editor_browser_smoke:fixture_app','--factory','--host','127.0.0.1','--port',str(port),'--log-level','warning'],cwd=root,env=env,stdout=log,stderr=log)
             try:
                 for _ in range(150):
                     try:
@@ -150,9 +191,42 @@ def run(out, photos, chrome):
                             mapping={'Edit':'B-roll','Timeline':'B-roll','Effects':'B-roll','Titles':'Titles','Audio':'Narration'}
                             if name in mapping:track(mapping[name]).locator('.clip').first.click(position={'x':23,'y':10})
                             page.wait_for_timeout(180);page.screenshot(path=out/f'{n:02}-implemented-{name.lower()}.png')
+                    # The browser uses real Chat polling and conversion, with a bounded fake generation job.
+                    page.goto(base+'/')
+                    page.locator('#scene-visual-mode').select_option('ltx_video')
+                    page.locator('#box').fill('The morning light reaches the valley. The quiet forest wakes beneath the granite cliff.')
+                    page.locator('#send').click()
+                    expect(page).to_have_url(re.compile(r'/chat/[^?]+\?open=editor$'))
+                    expect(page.locator('#pill')).to_have_text('generating')
+                    expect(page).to_have_url(re.compile(r'/editor/src_[a-z0-9_]+$'),timeout=22000)
+                    edit_url=page.url
+                    expect(track('Main video').locator('.clip')).to_have_count(2)
+                    expect(track('Titles').locator('.clip')).to_have_count(1)
+                    expect(track('Narration').locator('.clip')).to_have_count(1)
+                    expect(track('Music').locator('.clip')).to_have_count(1)
+                    expect(page.locator('#source-chat')).to_have_text('Source Chat')
+                    expect(page.locator('#frame-note')).to_contain_text('Sequence',timeout=22000)
+                    for _ in range(40):
+                        if page.locator('#player').evaluate('v=>v.readyState')>=2:break
+                        page.wait_for_timeout(125)
+                    else:raise AssertionError('Generated project preview did not become readable')
+                    if out:
+                        click('fit-timeline')
+                        page.screenshot(path=out/'09-script-opens-editor.png')
+                    page.locator('#source-chat').click()
+                    expect(page).to_have_url(re.compile(r'/chat/[^?]+$'))
+                    expect(page.locator('#result video')).to_be_visible()
+                    page.get_by_role('button',name='Open in editor').click()
+                    expect(page).to_have_url(edit_url)
+                    page.goto(base+'/')
+                    page.locator('#box').fill('A failed fixture shows the valley. It should stay in Chat even after generation stops.')
+                    page.locator('#send').click()
+                    expect(page).to_have_url(re.compile(r'/chat/[^?]+\?open=editor$'))
+                    expect(page.locator('#pill')).to_have_text('failed',timeout=18000)
+                    expect(page.get_by_role('button',name='Open in editor')).to_have_count(0)
                     browser.close()
                     assert not errors,errors
-                    print('PASS: Chromium login, project creation, real media upload and drag/drop, split, undo/redo, move, trim, transition, keyframes, SRT, title, audio, project reload, timeline playback and export.')
+                    print('PASS: Chromium login, project creation, real media upload and drag/drop, split, undo/redo, move, trim, transition, keyframes, SRT, title, audio, project reload, timeline playback, export, automatic Chat script handoff and failure fallback.')
             except BaseException:
                 log.seek(0);print(log.read().decode(errors='replace')[-3500:]);raise
             finally:

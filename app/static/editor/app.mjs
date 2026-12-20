@@ -172,6 +172,9 @@ async function openProject(id,provided,options={}){
  }
  const p=provided||await fetchJSON(root(id));
  PLAYER.pause();PLAYER.removeAttribute('src');PLAYER.load();$('still').hidden=true;clearTimeout(previewTimer);clearTimeout(pollTimer);
+ const source=$('source-chat');
+ source.href=/^src_[a-z0-9_]{4,35}$/.test(p.id)?'/chat/'+p.id.slice(4).replaceAll('_','-'):'/';
+ source.textContent=source.href.endsWith('/')?'Chat':'Source Chat';
  s.pid=p.id;s.rev=p.revision;s.doc=p.document;s.saved=JSON.stringify(s.doc);s.serial=0;s.track=s.doc.tracks.find(t=>t.kind==='video')?.id||s.doc.tracks[0]?.id;s.clip=null;s.sel.clear();s.play=0;s.preview=null;s.previewPending=null;s.meters=null;s.queue=[];s.mode='program';s.view=options.view||'Edit';s.asset='';past=[];future=[];
  history.replaceState(null,'',`/editor/${encodeURIComponent(s.pid)}`);
  draw();
@@ -732,7 +735,15 @@ document.addEventListener('keydown',key);
 window.addEventListener('resize',()=>{if(!scrollFrame)scrollFrame=requestAnimationFrame(()=>{scrollFrame=null;drawTLRows();});});
 async function init(){
  $('preview-quality').value=s.quality;draw();const [caps]=await Promise.all([fetchJSON(`${A}/capabilities`),refreshProjects()]);s.caps=caps;
- if(document.body.dataset.project){const tab=new URLSearchParams(location.search).get('workspace');await openProject(document.body.dataset.project,undefined,{view:VIEWS.includes(tab)?tab:'Edit'});}
+ if(document.body.dataset.project){
+  const params=new URLSearchParams(location.search),tab=params.get('workspace');
+  await openProject(document.body.dataset.project,undefined,{view:VIEWS.includes(tab)?tab:'Edit'});
+  try{
+   const note=JSON.parse(sessionStorage.getItem('shorts-editor-import-note'));
+   if(note?.id===s.pid){sessionStorage.removeItem('shorts-editor-import-note');if(note.warnings?.length)notify(note.warnings.join(' '),true);}
+  }catch{/* optional cross-page notice */}
+  if(params.get('preview')==='1'&&!s.auto&&duration(s.doc))failure(requestPreview(false));
+ }
  else draw();
 }
 failure(init());

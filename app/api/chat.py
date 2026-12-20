@@ -89,7 +89,7 @@ def install(api: FastAPI, ctx, tpl) -> ChatService:
                              scene_visual_mode=body.scene_visual_mode)
         except ChatError as exc:
             raise HTTPException(422, str(exc)) from exc
-        return {"project_id": pid}
+        return {"project_id": pid, "open_editor": bool(ctx.pipeline.request(pid).script_text.strip())}
 
     @api.post("/api/chat/{pid}/messages")
     def chat_say(pid: str, body: Say):

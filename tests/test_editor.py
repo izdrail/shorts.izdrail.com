@@ -245,3 +245,69 @@ def test_classic_storyboard_migration_keeps_original(app_fixture,tmp_path):
     assert d['tracks'][1]['clips'][0]['text']['text']=='Classic title'
     assert d['tracks'][3]['clips'][0]['asset']==art['id']
     assert ctx.pipeline.load_plan(legacy)==classic
+
+
+def test_script_handoff_requires_completed_chat_and_reopens_saved_edit(app_fixture, tmp_path, monkeypatch):
+    from app.schemas.models import GenerationRequest, MediaChoice, Scene, ScenePlan
+    ctx, c = app_fixture
+    login(c)
+    # Keep the real Chat API and project creation; control the worker status and fixture assets.
+    monkeypatch.setattr(ctx.jobs, '_enqueue', lambda jid: None)
+    start = c.post('/api/chat', json={'mode': 'script', 'text': 'Light rises above the valley. The river runs toward the sea.'})
+    assert start.status_code == 200 and start.json()['open_editor'] is True
+    pid = start.json()['project_id']
+    url = f'{P}/from-script/{pid}'
+    assert c.post(url).status_code == 403
+    assert c.post(url, headers={**H, 'Sec-Fetch-Site': 'cross-site'}).status_code == 403
+    assert c.get(f'/api/chat/{pid}').json()['editor_ready'] is False
+    assert c.post(url, headers=H).status_code == 409
+    assert c.get(P+'/projects').json() == {'projects': []}
+
+    d = ctx.pipeline.pdir(pid)
+    wav = d/'voice.wav'
+    cli('-f', 'lavfi', '-i', 'sine=frequency=440:duration=4', wav)
+    music = d/'hf/assets/audio/music.wav'
+    music.parent.mkdir(parents=True)
+    shutil.copyfile(wav, music)
+    source = tmp_path/'scene.mp4'
+    cli('-f', 'lavfi', '-i', 'color=c=blue:s=360x640:r=30:d=2', '-c:v', 'libx264', '-threads:v', '1', source)
+    art = ctx.pipeline.lib.add_video(source, '0'*32, 'Generated B-roll')
+    plan = ScenePlan(width=360,height=640,duration=4,voice_path=str(wav),scenes=[Scene(id='s1',index=0,start=0,end=4,
+        headline='Valley',narration='Light rises above the valley.',media=MediaChoice(asset_id=art['id'],path=art['path'],kind='video'))])
+    ctx.pipeline.save_plan(pid, plan)
+    shutil.copyfile(source, d/'final.mp4')
+    ctx.db.update_project(pid, status='done', output=str(d/'final.mp4'))
+    job = ctx.db.list_jobs(pid,1)[0]
+    action = json.loads(job['params'])['action_id']
+    ctx.db.update_job(job['id'], status='failed')
+    ctx.db.update_action(action, state='failed')
+    assert c.get(f'/api/chat/{pid}').json()['editor_ready'] is False  # no stale output handoff after failure
+    assert c.post(url, headers=H).status_code == 409
+    ctx.db.update_job(job['id'], status='done')
+    ctx.db.update_action(action, state='done')
+    assert c.get(f'/api/chat/{pid}').json()['editor_ready'] is True
+
+    r = c.post(url, headers=H)
+    assert r.status_code == 200 and r.json()['created'] and not r.json()['warnings'], r.text
+    edit = r.json()['id']
+    assert c.get(f'/editor/{edit}').status_code == 200
+    doc = c.get(f'{P}/projects/{edit}').json()['document']
+    tracks = {t['name']:t['clips'] for t in doc['tracks']}
+    assert tracks['Titles'][0]['text']['text'] == 'Valley'
+    assert [(x['start'],x['length'],x['asset']) for x in tracks['Main video']] == [(0,60,art['id']),(60,60,art['id'])]
+    assert tracks['Narration'][0]['length'] == tracks['Music'][0]['length'] == 120
+    assert tracks['Music'][0]['gain'] == pytest.approx(-4.437, abs=.01)
+    doc['title'] = 'Keep my editor changes'
+    assert put(c,edit,1,doc).status_code == 200
+    assert c.post(url,headers=H).json() == {'id':edit,'warnings':[],'created':False}
+    assert c.get(f'{P}/projects/{edit}').json()['title'] == doc['title']
+    assert len(c.get(P+'/projects').json()['projects']) == 1
+    assert ctx.pipeline.load_plan(pid) == plan and (d/'final.mp4').read_bytes() == source.read_bytes()
+
+    # A finished Classic job can still be imported manually, but cannot trigger this Chat handoff.
+    classic = ctx.pipeline.create(GenerationRequest(topic='Classic fixture', script_text='Manual project.'))
+    j = ctx.db.create_job(classic, 'full', {})
+    ctx.db.update_job(j, status='done')
+    ctx.db.update_project(classic, status='done')
+    assert c.get(f'/api/chat/{classic}').json()['editor_ready'] is False
+    assert c.post(f'{P}/from-script/{classic}', headers=H).status_code == 409

@@ -2,6 +2,7 @@
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   var pid = document.body.dataset.pid || '', lastKey = '', timer = null, busy = false;
+  var autoEditor = new URLSearchParams(location.search).get('open') === 'editor', openingEditor = false;
   var kindMode = '', kindAuto = '', kindT = null;
   var stream = $('stream'), box = $('box'), send = $('send'), err = $('err');
 
@@ -30,7 +31,7 @@
     if (!pid) send.textContent = 'Creating…';
     p.then(function (d) {
       box.value = ''; box.style.height = 'auto'; kindMode = ''; kindAuto = ''; if (!pid) showKind();
-      if (!pid) { location.href = '/chat/' + d.project_id; return; }
+      if (!pid) { location.href = '/chat/' + encodeURIComponent(d.project_id) + (d.open_editor ? '?open=editor' : ''); return; }
       render(d);
     }).catch(function (x) { showErr(x.message); }).then(function () {
       busy = false; send.disabled = false; send.textContent = pid ? 'Send' : 'Generate Short';
@@ -39,7 +40,30 @@
 
   function say(text) { box.value = text; $('composer').requestSubmit(); }
 
-  function resultCard(r, last) {
+  function openEditor() {
+    if (openingEditor) return;
+    openingEditor = true;
+    showErr('');
+    fetch('/api/editor/from-script/' + encodeURIComponent(pid), { method: 'POST', headers: { 'X-Shorts-Editor': '1' } })
+      .then(function (r) {
+        return r.json().then(function (d) {
+          if (!r.ok) { var e = new Error(d.detail || 'The editor could not open.'); e.status = r.status; throw e; }
+          return d;
+        });
+      }).then(function (d) {
+        autoEditor = false;
+        var url = new URL(location.href); url.searchParams.delete('open'); history.replaceState(null, '', url);
+        try { sessionStorage.setItem('shorts-editor-import-note', JSON.stringify({ id: d.id, warnings: d.warnings })); } catch (_) {}
+        location.assign('/editor/' + encodeURIComponent(d.id) + (d.created ? '?preview=1' : ''));
+      }).catch(function (e) {
+        openingEditor = false;
+        if (e.status === 409 && autoEditor) return;  // a new job started before import; wait for the next completion
+        autoEditor = false;
+        showErr('The Short is still in Chat. Could not open the editor: ' + e.message);
+      });
+  }
+
+  function resultCard(r, last, editorReady) {
     var c = el('div', 'card result'); c.id = last ? 'result' : '';
     if (last && r.video_url) { var v = el('video'); v.controls = true; v.preload = 'metadata'; v.playsInline = true; v.src = r.video_url; if (r.thumb_url) v.poster = r.thumb_url; c.appendChild(v); }
     else if (r.thumb_url) { var im = el('img', 'im'); im.src = r.thumb_url; im.style.width = '100%'; c.appendChild(im); }
@@ -56,6 +80,7 @@
        ['Edit script', function () { box.value = window.__script || ''; box.dispatchEvent(new Event('input')); box.focus(); }]
       ].concat(r.duration > 14 ? [['Tighten to ' + Math.max(10, Math.round(r.duration * 0.75)) + ' s', function () { say('tighten to ' + Math.max(10, Math.round(r.duration * 0.75)) + ' seconds'); }]] : [])
        .forEach(function (b) { var x = el('button', '', b[0]); x.type = 'button'; x.onclick = b[1]; a.appendChild(x); });
+      if (editorReady) { var edit = el('button', '', 'Open in editor'); edit.type = 'button'; edit.onclick = openEditor; a.appendChild(edit); }
       if (r.download_url) { var d = el('a', '', 'Download'); d.href = r.download_url; d.download = ''; a.appendChild(d); }
       var ns = el('a', '', 'New short'); ns.href = '/'; a.appendChild(ns);
       side.appendChild(a);
@@ -102,13 +127,14 @@
     var pill = $('pill'); pill.hidden = false; pill.className = 'pill ' + st; pill.textContent = running ? 'generating' : st;
     var m = $('mini'); if (d.result && d.result.thumb_url) { m.hidden = false; $('minimg').src = d.result.thumb_url; } else m.hidden = true;
     var lastRes = -1; d.messages.forEach(function (x, i) { if (x.kind === 'result') lastRes = i; });
-    var key = JSON.stringify([d.messages.map(function (x) { return x.id; }), d.job, d.scenes.map(function (s) { return s.image_url; }), d.queued, running]);
+    var key = JSON.stringify([d.messages.map(function (x) { return x.id; }), d.job, d.scenes.map(function (s) { return s.image_url; }), d.queued, running, d.editor_ready]);
+    if (autoEditor && d.editor_ready) openEditor();
     if (key === lastKey) return; lastKey = key;
     var atEnd = $('scroll').scrollHeight - $('scroll').scrollTop - $('scroll').clientHeight < 120;
     var keepVideo = stream.querySelector('video'), t = keepVideo ? keepVideo.currentTime : 0, playing = keepVideo && !keepVideo.paused;
     stream.textContent = '';
     d.messages.forEach(function (x, i) {
-      if (x.kind === 'result') { stream.appendChild(resultCard(x.data, i === lastRes && !running)); return; }
+      if (x.kind === 'result') { stream.appendChild(resultCard(x.data, i === lastRes && !running, d.editor_ready)); return; }
       var md = el('div', 'msg ' + (x.kind === 'error' ? 'assistant error' : x.kind === 'note' ? 'note' : x.role), x.text);
       var dt = x.data || {};
       if (dt.audio) { var au = el('audio'); au.controls = true; au.preload = 'none'; au.src = dt.audio; md.appendChild(au); }
