@@ -1,0 +1,31 @@
+{
+  "assets": [
+    {
+      "repository": "Lightricks/LTX-2.3",
+      "revision": "c1521179de480464f366a98a9d9b2acc4cc097b9",
+      "path": "ltx-2.3-22b-distilled-1.1.safetensors",
+      "bytes": 46149345334,
+      "expected_sha256": "b33b7fe4bbfe084f484be4aaf90b0f1d95dca20d403ac4c0e037eb8c4f0af7cc",
+      "profile": "native-bf16",
+      "folder": "checkpoints"
+    },
+    {
+      "repository": "Lightricks/LTX-2.3",
+      "revision": "c1521179de480464f366a98a9d9b2acc4cc097b9",
+      "path": "ltx-2.3-spatial-upscaler-x2-1.1.safetensors",
+      "bytes": 995743560,
+      "expected_sha256": "5f416311fa8172b65af67530758964708d29a317b830d689a51143b7f91913ed",
+      "profile": "native-upscaler",
+      "folder": "latent_upscale_models"
+    },
+    {
+      "repository": "Comfy-Org/ltx-2",
+      "revision": "ccde4ba417d7900669fd56dd292a883cee11ff37",
+      "path": "split_files/text_encoders/gemma_3_12B_it.safetensors",
+      "bytes": 24379468890,
+      "expected_sha256": "56eaa964a0d9325d2dc9ecaf7759bfaf0fac78ae36c789bed6e03e275a3729ec",
+      "profile": "native-bf16",
+      "folder": "text_encoders"
+    }
+  ]
+}
