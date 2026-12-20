@@ -15,3 +15,7 @@ node_modules/
 voice_samples/
 build/
 *.egg-info/
+
+# Editor state belongs to the persistent data directory.
+/editor-media/
+/editor-renders/

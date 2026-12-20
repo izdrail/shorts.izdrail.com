@@ -3,6 +3,8 @@
 Independent Python 3.11+ app that makes 9:16, 1080x1920, 30 fps news-card style shorts, rendered with HyperFrames.
 It reuses provider and LLM logic from izdrail/videos.izdrail.com through adapters (see `docs/architecture-assessment.md`). No publishing, billing or accounts.
 
+**Editor:** Open `/editor` to assemble a multi-track edit with media, transitions, keyframes, titles, audio mixing and exports. Chat and Classic keep their existing workflows. See the [Editor guide and API](docs/editor.md).
+
 ## Install
 ```
 uv venv --python 3.11 .venv && uv pip install -r requirements.txt   # or pip install -e .
