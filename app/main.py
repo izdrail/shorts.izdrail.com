@@ -82,6 +82,8 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
 
     from app.api.chat import install as install_chat
     install_chat(api, ctx, tpl)  # chat workflow at / (registered before the classic home so it wins)
+    from app.api.video_generation import install as install_video_generation
+    install_video_generation(api, ctx, tpl)
 
     for _src, _dst in (("/projects", "/classic"), ("/images", "/library"), ("/colours", "/appearance"), ("/colors", "/appearance")):
         api.add_api_route(_src, (lambda d: (lambda: RedirectResponse(d, 307)))(_dst), methods=["GET"], include_in_schema=False)
@@ -312,7 +314,7 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
         return int(elapsed * (1 - j["progress"]) / j["progress"])
 
     def scene_image_history(pid: str, plan) -> dict:
-        """Earlier images of each scene (newest first, without the one in use), from the project history: generated or swapped in."""
+        """Earlier media for each scene, newest first and excluding the current asset."""
         seen: dict[str, list[str]] = {}
         for h in ctx.db.history(pid):   # newest first
             if h.get("event") not in ("image_generated", "asset_replaced"):
@@ -324,9 +326,9 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
         out = {}
         for sc in (plan.scenes if plan else []):
             cur = sc.media.asset_id if sc.media else ""
-            ids = [a for a in seen.get(sc.id, []) if a != cur and ctx.pipeline.lib.get(a)][:6]
-            if ids:
-                out[sc.id] = ids
+            earlier = [row for aid in seen.get(sc.id, []) if aid != cur and (row := ctx.pipeline.lib.get(aid))][:6]
+            if earlier:
+                out[sc.id] = earlier
         return out
 
     def queue_rows() -> list[dict]:
@@ -416,19 +418,32 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
         row = ctx.pipeline.lib.get(asset_id)
         if not row or not Path(row["path"]).exists():
             raise HTTPException(404)
-        return FileResponse(row["path"])
+        return FileResponse(row["path"], media_type="video/mp4" if row.get("kind") == "video" else None)
+
+    @api.get("/media/{asset_id}/poster")
+    def video_poster(asset_id: str):
+        row = ctx.pipeline.lib.get(asset_id)
+        if not row or row.get("kind") != "video":
+            raise HTTPException(404)
+        poster = Path(row["path"]).with_suffix(".poster.jpg")
+        if not poster.is_file():
+            raise HTTPException(404)
+        return FileResponse(poster, media_type="image/jpeg")
 
     @api.get("/library", response_class=HTMLResponse)
     def library(request: Request, q: str = "", src: str = ""):
         rows = ctx.pipeline.lib.all()
         if q:
-            rows = [r for _s, r in ctx.pipeline.lib.search(q, 50)]
-        counts = {"all": len(rows), "ai": sum((r["source"] or "") == "ai-generated" for r in rows)}
-        counts["other"] = counts["all"] - counts["ai"]
-        if src == "ai":
+            rows = [r for _s, r in ctx.pipeline.lib.search(q, 50, include_video=True)]
+        counts = {"all": len(rows), "ai": sum((r["source"] or "") == "ai-generated" for r in rows),
+                  "video": sum(r.get("kind") == "video" for r in rows)}
+        counts["other"] = counts["all"] - counts["ai"] - counts["video"]
+        if src == "video":
+            rows = [r for r in rows if r.get("kind") == "video"]
+        elif src == "ai":
             rows = [r for r in rows if (r["source"] or "") == "ai-generated"]
         elif src == "other":
-            rows = [r for r in rows if (r["source"] or "") != "ai-generated"]
+            rows = [r for r in rows if (r["source"] or "") != "ai-generated" and r.get("kind") != "video"]
         from app.services.projects import used_asset_ids
         used = used_asset_ids(ctx.settings.projects_dir)
         return tpl.TemplateResponse(request, "library.html", {"assets": rows, "q": q, "src": src, "counts": counts,
@@ -465,7 +480,7 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
 
     def _image_counts() -> dict:
         from app.services.projects import used_asset_ids
-        rows = ctx.pipeline.lib.all()
+        rows = [r for r in ctx.pipeline.lib.all() if r.get("kind") != "video"]
         used = used_asset_ids(ctx.settings.projects_dir)
         return {"total": len(rows), "ai": sum((r["source"] or "") == "ai-generated" for r in rows),
                 "used": sum(r["id"] in used for r in rows)}
@@ -486,12 +501,12 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
 
     @api.post("/library/{aid}/delete")
     def library_delete(aid: str):
-        """Delete one library image. An image used by a project scene refuses, so a short can always be re-rendered."""
+        """Delete one unused library asset; preserve anything used in a project."""
         from app.services.projects import used_asset_ids
         if ctx.pipeline.lib.get(aid) is None:
-            raise HTTPException(404, "no such image")
+            raise HTTPException(404, "no such media asset")
         if aid in used_asset_ids(ctx.settings.projects_dir):
-            raise HTTPException(409, "this image is used by a project scene; remove it from the scene first")
+            raise HTTPException(409, "this asset is used by a project scene; remove it from the scene first")
         ctx.pipeline.lib.delete([aid])
         return RedirectResponse("/library", 303)
 

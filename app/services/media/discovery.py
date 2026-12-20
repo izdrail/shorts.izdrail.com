@@ -497,7 +497,7 @@ class MediaDiscovery:
     def _choice(row: dict, score: float) -> MediaChoice:
         return MediaChoice(asset_id=row["id"], path=row["path"], source=row["source"], source_url=row["source_url"],
                            title=row["title"] or "", creator=row["creator"] or "", license=row["license"] or "",
-                           attribution=row["attribution"] or "", kind="image", score=round(score, 3))
+                           attribution=row["attribution"] or "", kind="video" if row.get("kind") == "video" else "image", score=round(score, 3))
 
     def assign(self, scenes: list[Scene], visual: VisualSource, allow_offline: bool = False,
                progress: Callable[[int, int], None] | None = None) -> list[str]:

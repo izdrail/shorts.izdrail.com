@@ -56,7 +56,7 @@ def used_asset_ids(projects_dir: Path) -> set[str]:
 def clear_images(db: Database, lib, projects_dir: Path, cache_dir: Path, scope: str = "all", include_used: bool = False) -> dict:
     """Delete library images. scope 'ai' = only AI-generated ones, 'all' = every image. Images used by an existing project's
     plan are kept unless include_used (otherwise that project could no longer be rendered)."""
-    rows = lib.all()
+    rows = [r for r in lib.all() if r.get("kind") != "video"]
     if scope == "ai":
         rows = [r for r in rows if (r["source"] or "") == "ai-generated"]
     used = used_asset_ids(projects_dir)

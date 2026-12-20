@@ -199,12 +199,17 @@ class HyperframesBuilder:
                 img_w, img_h = int(c["width"] * drift) + 4, int(photo_h * drift) + 4
                 if not sc.media or not Path(sc.media.path).exists():
                     raise ValueError(f"scene {sc.id} has no media; pick or generate an asset first")
-                dst = hf / f"assets/media/{sc.id}.jpg"
-                prepare_image(Path(sc.media.path), dst, c["width"], photo_h, drift)
+                is_video = sc.media.kind == "video"
+                dst = hf / f"assets/media/{sc.id}.{'mp4' if is_video else 'jpg'}"
+                if is_video:
+                    from app.services.media.generated_video import prepare_scene_video
+                    prepare_scene_video(Path(sc.media.path), dst, dur, (int(c["width"]) // 2 * 2, photo_h // 2 * 2))
+                else:
+                    prepare_image(Path(sc.media.path), dst, c["width"], photo_h, drift)
                 extra.update({
                     "stat": sc.layout == LayoutType.stat, "photo_h": photo_h, "img_w": img_w, "img_h": img_h,
                     "fade_h": int(c["height"] * L["photo_headline"]["photo_fade_frac"]),
-                    "L": L["photo_headline"], "img_src": f"assets/media/{sc.id}.jpg",
+                    "L": L["photo_headline"], "img_src": f"assets/media/{dst.name}", "is_video": is_video,
                     "credit": clean_credit(sc.media.creator, sc.media.source), "kicker": sc.kicker,
                     "headline_html": emphasize(sc.headline, sc.emphasis_words),
                     "stat_value": sc.stat_value, "stat_label": sc.stat_label or sc.headline,

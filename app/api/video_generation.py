@@ -1,0 +1,142 @@
+"""Additive, authenticated Shorts routes for the offline video engine."""
+from __future__ import annotations
+
+import logging
+import tempfile
+from pathlib import Path
+from typing import Literal
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse, StreamingResponse
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.context import App
+from app.services.media.ltx_client import JOB_ID, LocalVideoClient, VideoBackendError
+
+LOG = logging.getLogger(__name__)
+PREFIX = "/api/video-generation"
+
+
+class StartRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    prompt: str = Field(min_length=1, max_length=2000)
+    profile: Literal["vertical-preview", "vertical-10s"] = "vertical-preview"
+    seed: int | None = Field(default=None, ge=0, le=4294967295, strict=True)
+    audio: bool = Field(default=True, strict=True)
+    request_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+
+
+class ImportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    title: str = Field(default="", max_length=120)
+    project_id: str | None = Field(default=None, max_length=80)
+    scene_id: str | None = Field(default=None, max_length=80)
+
+
+def install(api: FastAPI, ctx: App, tpl, client: LocalVideoClient | None = None) -> None:
+    if client is None:
+        if not ctx.settings.video_generation_url:
+            tpl.env.globals["ltx_enabled"] = False
+            return
+        client = LocalVideoClient(ctx.settings.video_generation_url, ctx.settings.video_generation_token)
+    tpl.env.globals["ltx_enabled"] = True
+
+    @api.exception_handler(VideoBackendError)
+    async def unavailable(request, exc):
+        from fastapi.responses import JSONResponse
+        return JSONResponse({"detail": str(exc)}, status_code=exc.code)
+
+    def state_change(req: Request):
+        content = req.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+        if req.headers.get("Sec-Fetch-Site") == "cross-site" or content != "application/json":
+            raise HTTPException(403, "Use the signed-in Shorts page to change video jobs")
+
+    def scene_list(pid):
+        project = ctx.db.get_project(pid)
+        if project is None:
+            raise HTTPException(404, "Unknown project")
+        if project.get("owner"):
+            raise HTTPException(409, "This project is read-only in Shorts")
+        plan = ctx.pipeline.load_plan(pid)
+        return [s for s in plan.scenes if s.layout.value in {"photo_headline", "stat"}] if plan else []
+
+    @api.get("/video-generation", response_class=HTMLResponse)
+    def page(request: Request):
+        projects = [p for p in ctx.db.list_projects(30) if not p.get("owner")]
+        return tpl.TemplateResponse(request, "video_generation.html", {"projects": projects})
+
+    @api.get(PREFIX + "/health")
+    def health(): return client.health()
+
+    @api.get(PREFIX + "/capabilities")
+    def caps(): return client.capabilities()
+
+    @api.get(PREFIX + "/models")
+    def models(): return client.models()
+
+    @api.post(PREFIX + "/jobs", status_code=202)
+    def start(request: Request, data: StartRequest):
+        state_change(request)
+        return client.start(data.model_dump(exclude={"request_id"}), data.request_id)
+
+    @api.get(PREFIX + "/jobs/{jid}")
+    def status(jid: str): return client.status(jid)
+
+    @api.post(PREFIX + "/jobs/{jid}/cancel")
+    def cancel(jid: str, request: Request):
+        state_change(request)
+        return client.cancel(jid)
+
+    @api.get(PREFIX + "/jobs/{jid}/result")
+    def preview(jid: str, request: Request, download: bool = False):
+        cm = client.stream(jid, request.headers.get("range", ""))
+        upstream = cm.__enter__()
+        headers = {key: upstream.headers[key] for key in ("Content-Length", "Content-Range", "Accept-Ranges") if key in upstream.headers}
+        headers["Cache-Control"] = "private, no-store"
+        if download:
+            headers["Content-Disposition"] = 'attachment; filename="shorts-ltx.mp4"'
+
+        def stream():
+            try:
+                yield from upstream.iter_raw()
+            finally:
+                cm.__exit__(None, None, None)
+
+        return StreamingResponse(stream(), status_code=upstream.status_code, media_type="video/mp4", headers=headers)
+
+    @api.get(PREFIX + "/project-scenes/{pid}")
+    def scenes(pid: str):
+        return {"scenes": [{"id": s.id, "label": f"{s.index + 1}. {s.headline}"} for s in scene_list(pid)]}
+
+    @api.post(PREFIX + "/jobs/{jid}/import")
+    def save(jid: str, request: Request, data: ImportRequest):
+        state_change(request)
+        if not JOB_ID(jid):
+            raise HTTPException(404, "Unknown generation job")
+        if bool(data.project_id) != bool(data.scene_id):
+            raise HTTPException(422, "Choose both a project and a scene")
+        if data.project_id:
+            if not any(s.id == data.scene_id for s in scene_list(data.project_id)):
+                raise HTTPException(404, "Choose a prepared media scene")
+            if ctx.jobs.active_jobs(data.project_id):
+                raise HTTPException(409, "Wait for this Shorts project's active job to finish")
+        cache = ctx.settings.cache_dir / "tmp"
+        cache.mkdir(parents=True, exist_ok=True)
+        try:
+            with tempfile.TemporaryDirectory(dir=cache) as d:
+                src = Path(d) / "generated.mp4"
+                client.fetch(jid, src)
+                asset = ctx.pipeline.lib.add_video(src, jid, data.title)
+        except ValueError as e:
+            LOG.warning("LTX import rejected job=%s class=%s", jid, type(e).__name__)
+            raise HTTPException(422, "The engine's generated clip could not be imported") from e
+        if data.project_id:
+            if ctx.jobs.active_jobs(data.project_id):
+                raise HTTPException(409, "Clip saved to the library; wait until the project is idle before applying it")
+            if not any(s.id == data.scene_id for s in scene_list(data.project_id)):
+                raise HTTPException(409, "Clip saved to the library; selected scene is no longer available")
+            try:
+                ctx.pipeline.replace_asset(data.project_id, data.scene_id, asset["id"])
+            except (KeyError, StopIteration) as e:
+                raise HTTPException(409, "Clip saved to the library; selected scene is no longer available") from e
+        return {"id": asset["id"], "title": asset["title"], "project_id": data.project_id, "scene_id": data.scene_id, "kind": "video"}
