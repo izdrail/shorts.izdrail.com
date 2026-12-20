@@ -16,6 +16,7 @@ class Say(BaseModel):
     text: str = Field("", max_length=20000)
     mode: str = Field("", max_length=12)  # the kind chip: script | instruction | command ("" = auto)
     scene_visual_mode: Literal["images", "ltx_video"] = "images"
+    auto_hook: bool = True
 
 
 def install(api: FastAPI, ctx, tpl) -> ChatService:
@@ -86,7 +87,7 @@ def install(api: FastAPI, ctx, tpl) -> ChatService:
             raise HTTPException(403, "Use the signed-in Shorts page to start a video Short")
         try:
             pid = chat.start(body.text, body.mode if body.mode in ("script", "instruction") else "",
-                             scene_visual_mode=body.scene_visual_mode)
+                             scene_visual_mode=body.scene_visual_mode, auto_hook=body.auto_hook)
         except ChatError as exc:
             raise HTTPException(422, str(exc)) from exc
         return {"project_id": pid, "open_editor": bool(ctx.pipeline.request(pid).script_text.strip())}

@@ -113,7 +113,7 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
                        tts_engine: str = Form("auto"), visual_source: str = Form("auto"), music: bool = Form(False),
                        sfx: bool = Form(False), captions: bool = Form(False), series_title: str = Form("Weekly Brief"),
                        offline: bool = Form(False), auto_render: bool = Form(False), music_track: str = Form(""),
-                       scene_visual_mode: str = Form("images"),
+                       scene_visual_mode: str = Form("images"), auto_hook: bool = Form(True),
                        theme_preset: str = Form(""), custom_colors: bool = Form(False), pal_bg_top: str = Form(""),
                        pal_bg_bottom: str = Form(""), pal_panel: str = Form(""), pal_cream: str = Form(""),
                        pal_gold: str = Form(""), pal_gold_dim: str = Form(""), pal_frame_line: str = Form(""), image_style: str = Form(""), video_style: str = Form("")):
@@ -133,7 +133,7 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
             req = GenerationRequest(topic=topic, script_text=script_text, source_url=source_url, duration_s=duration_s,
                                     language=language, voice=voice, tts_engine=tts_engine,
                                     visual_source=VisualSource(visual_source), scene_visual_mode=scene_visual_mode,
-                                    music=music, sfx=sfx, captions=captions,
+                                    music=music, sfx=sfx, captions=captions, auto_hook=auto_hook,
                                     series_title=series_title, offline=offline, music_track=music_track,
                                     theme_preset=theme_preset, palette=pal, image_style=image_style if image_style in STYLE_CHOICES else "",
                                     **({"style_profile": video_style} if video_style else {}))

@@ -1,0 +1,828 @@
+{
+  "title": "200 X Hooks That Pull Viral Views, Ranked",
+  "credit": "@maximlevoshin (as credited in the supplied transcription; OCR ambiguities may remain)",
+  "categories": [
+    {
+      "name": "The Bookmark Goldmine",
+      "first": 1,
+      "last": 58
+    },
+    {
+      "name": "Viral Receipts & Proof",
+      "first": 59,
+      "last": 117
+    },
+    {
+      "name": "Easy Saves & Replies",
+      "first": 118,
+      "last": 154
+    },
+    {
+      "name": "Fast Scroll-Stoppers",
+      "first": 155,
+      "last": 200
+    }
+  ],
+  "hooks": [
+    {
+      "rank": 1,
+      "template": "I did one for the [country]. [Things IN] free [resources] to [learn the skill]."
+    },
+    {
+      "rank": 2,
+      "template": "THIS IS INSANE... [N bots] can run your entire [team]."
+    },
+    {
+      "rank": 3,
+      "template": "The exact [hiring test] we use to find top 1% [talent] in 48 hours."
+    },
+    {
+      "rank": 4,
+      "template": "Stop paying [$X/mo] for [tool]. This open-source alternative does more for free."
+    },
+    {
+      "rank": 5,
+      "template": "[Product] Got [X%] Cheaper. Your [Bill] Didn't. (Full Course)"
+    },
+    {
+      "rank": 6,
+      "template": "Hey [AI tool] compare their [net worth] and how they built their [wealth], point by point."
+    },
+    {
+      "rank": 7,
+      "template": "Free [GitHub repo] of the week: [tool] that automates [painful workflow]."
+    },
+    {
+      "rank": 8,
+      "template": "You can walk into any [store] tonight, buy a [$X item], plug [a script] into it, and sell it to a [buyer] for [$Y]."
+    },
+    {
+      "rank": 9,
+      "template": "[Topic, topic, topic]. [N] [resources] straight from the [companies] that build the tools."
+    },
+    {
+      "rank": 10,
+      "template": "BREAKING: [Company] just released [N] free [resources] to [learn the skill]."
+    },
+    {
+      "rank": 11,
+      "template": "The complete [year] tech stack for [role] (tested, ranked, and priced)."
+    },
+    {
+      "rank": 12,
+      "template": "12 underrated [APIs/datasets] you can turn into a [$10K/mo] micro-SaaS."
+    },
+    {
+      "rank": 13,
+      "template": "The [N] youngest self-made [billionaires] on earth right now."
+    },
+    {
+      "rank": 14,
+      "template": "This is pure gold. [Company] pays its [staff] [big salaries] to build these [assets], then dumped the whole stack on [free platform] for free."
+    },
+    {
+      "rank": 15,
+      "template": "This is a really smart use of [tool] for [task] from the [team]."
+    },
+    {
+      "rank": 16,
+      "template": "We A/B tested [12] [subject lines/hooks]. Here's the data on what won."
+    },
+    {
+      "rank": 17,
+      "template": "How to audit your own [business/profile] in 15 minutes like a [$500/hr] pro."
+    },
+    {
+      "rank": 18,
+      "template": "How to get your first [10 paying clients] without a website or portfolio."
+    },
+    {
+      "rank": 19,
+      "template": "[Tool] can run an entire [type of account] for you."
+    },
+    {
+      "rank": 20,
+      "template": "[Famous person] on how to [get the result]."
+    },
+    {
+      "rank": 21,
+      "template": "I documented every mistake from our first [$1M] so you skip them all."
+    },
+    {
+      "rank": 22,
+      "template": "Every [thing in your niche] runs on [N] layers."
+    },
+    {
+      "rank": 23,
+      "template": "[Technology] WILL REPLACE THESE [JOBS] FIRST."
+    },
+    {
+      "rank": 24,
+      "template": "This [$X gadget] [did something scary] in under [a minute]. Here's how to make sure it never works on you."
+    },
+    {
+      "rank": 25,
+      "template": "Want to get your [brand] [cited ahead of the big players]? You can do it with [tool]."
+    },
+    {
+      "rank": 26,
+      "template": "This is wild. [Famous CEO] just told everyone the easiest way to [get rich] in the next [timeframe]."
+    },
+    {
+      "rank": 27,
+      "template": "I tested [20] [AI prompts] side-by-side. Here are the 5 that beat humans."
+    },
+    {
+      "rank": 28,
+      "template": "I turned [10 years] of [field notes] into a single visual cheat sheet."
+    },
+    {
+      "rank": 29,
+      "template": "Copy the [system] behind our [results]."
+    },
+    {
+      "rank": 30,
+      "template": "Everything I learned scaling from [$0] to [$100K/mo] (no fluff, all receipts)."
+    },
+    {
+      "rank": 31,
+      "template": "No [guru] fluff. [Bookmark and share this]."
+    },
+    {
+      "rank": 32,
+      "template": "This is wild... one [AI team] can [find the winners] and turn them into [content] for your own [accounts]."
+    },
+    {
+      "rank": 33,
+      "template": "This is how [successful person's] [weekly] schedule looks like."
+    },
+    {
+      "rank": 34,
+      "template": "How to build an [AI agent] that handles [task] 24/7 (step-by-step)."
+    },
+    {
+      "rank": 35,
+      "template": "Here is the exact [spreadsheet/dashboard] we use to run a [$X] company."
+    },
+    {
+      "rank": 36,
+      "template": "[Famous founder] teaching you how [skill] works."
+    },
+    {
+      "rank": 37,
+      "template": "I built a complete [workflow] that replaces [$X/mo] in SaaS. Free guide."
+    },
+    {
+      "rank": 38,
+      "template": "A small [team] costs [$X] a month. [N bots] cost [$Y]."
+    },
+    {
+      "rank": 39,
+      "template": "I benchmarked [10] [models/tools] on real [tasks]. Full scorecard below."
+    },
+    {
+      "rank": 40,
+      "template": "THIS IS WILD... you're wasting hours [doing the task] while a [tool] could [do it on autopilot]."
+    },
+    {
+      "rank": 41,
+      "template": "I spent 100 hours studying [legendary founder]. Here are his 9 core rules."
+    },
+    {
+      "rank": 42,
+      "template": "[Tools] for [topic]: The Only [Playbook] You Need."
+    },
+    {
+      "rank": 43,
+      "template": "By [rule], [businesses] must upload a free [document] onto a [public website] listing [valuable info]."
+    },
+    {
+      "rank": 44,
+      "template": "Here are the [15] exact [tools] powering our [$X/mo] one-person business."
+    },
+    {
+      "rank": 45,
+      "template": "I compiled [100] [real examples] of [high-converting X] into one free swipe file."
+    },
+    {
+      "rank": 46,
+      "template": "Steal the exact [cold DM/email] script that booked us [47] calls in 30 days."
+    },
+    {
+      "rank": 47,
+      "template": "The ultimate [topic] map: [50+] resources ranked from beginner to pro."
+    },
+    {
+      "rank": 48,
+      "template": "How [top creator] turns 1 [idea] into 30 pieces of content in 2 hours."
+    },
+    {
+      "rank": 49,
+      "template": "The hidden [pricing] trick that doubled our average order value overnight."
+    },
+    {
+      "rank": 50,
+      "template": "One piece of advice from each of the [N] youngest self-made [billionaires]."
+    },
+    {
+      "rank": 51,
+      "template": "I probably shouldn't be sharing my whole [system]. This is the exact playbook that got my results."
+    },
+    {
+      "rank": 52,
+      "template": "This is insane... [Company] put its own [toolkit] on [free platform] for free, and almost nobody opened it."
+    },
+    {
+      "rank": 53,
+      "template": "I reverse-engineered [top company's] entire [growth engine]. Full breakdown."
+    },
+    {
+      "rank": 54,
+      "template": "A tear-down of the [landing page] converting at [18%] right now."
+    },
+    {
+      "rank": 55,
+      "template": "UNREAL. [Famous CEO] just told people with [no money, no degree] how to [get the result]."
+    },
+    {
+      "rank": 56,
+      "template": "The exact [SOP] I hand to every new hire on Day 1 (steal the whole doc)."
+    },
+    {
+      "rank": 57,
+      "template": "How we grew from [0] to [50K] [subscribers] with [$0] ad spend (full funnel)."
+    },
+    {
+      "rank": 58,
+      "template": "You [approve] every step your [tool] takes on real [tasks]. Full scorecard below."
+    },
+    {
+      "rank": 59,
+      "template": "I tried [famous person's] exact routine for 14 days. Here's what broke."
+    },
+    {
+      "rank": 60,
+      "template": "Every time I [do something expensive], I [do this one weird thing] while [person] is standing [X] feet away."
+    },
+    {
+      "rank": 61,
+      "template": "Screenshot from our [Slack/DM] 3 years ago vs where we are today."
+    },
+    {
+      "rank": 62,
+      "template": "Today is my last day at [company]. [X years] ago, I joined as [starting role]."
+    },
+    {
+      "rank": 63,
+      "template": "I hired [3] [freelancers] for [$50, $500, $5,000]. Compare the results."
+    },
+    {
+      "rank": 64,
+      "template": "We almost went bankrupt in [month]. Here's the exact email that saved us."
+    },
+    {
+      "rank": 65,
+      "template": "This is insane. [Famous person] just dropped a [warning] that almost nobody is taking seriously."
+    },
+    {
+      "rank": 66,
+      "template": "[Place] is on fire — [X+] [offers] — [N] worth [big amount]."
+    },
+    {
+      "rank": 67,
+      "template": "[Casual greeting] [X] [impressions] in [X weeks] using [tool]."
+    },
+    {
+      "rank": 68,
+      "template": "UNREAL. [Famous CEO] just predicted that [product] could become obsolete within [X] years."
+    },
+    {
+      "rank": 69,
+      "template": "We changed ONE word on our [landing page] and conversions jumped [X%]."
+    },
+    {
+      "rank": 70,
+      "template": "Every [day at time] I [do the action] on [$X offerings] with zero intention of [doing the thing]."
+    },
+    {
+      "rank": 71,
+      "template": "We're giving everyone free [product] for all of [month] to celebrate our [$X] milestone."
+    },
+    {
+      "rank": 72,
+      "template": "We launched on [platform] with [200] followers and hit [$X] in 48 hours."
+    },
+    {
+      "rank": 73,
+      "template": "I analyzed [500] viral [posts] in [niche]. 73% used this exact opening."
+    },
+    {
+      "rank": 74,
+      "template": "[$X] FROM [CONTENT TYPE] THIS [TIMEFRAME]. UNREAL."
+    },
+    {
+      "rank": 75,
+      "template": "I asked [50] [millionaires] their #1 regret. Almost all said the same thing."
+    },
+    {
+      "rank": 76,
+      "template": "Welcome to [country], where someone on [£X] takes home [£Y] a month."
+    },
+    {
+      "rank": 77,
+      "template": "[N] years ago today, [product] launched, and [industry] started [doing something new]."
+    },
+    {
+      "rank": 78,
+      "template": "This [device's] [screen] is [pitch black]. Meanwhile, the [other device] is already [doing the work]."
+    },
+    {
+      "rank": 79,
+      "template": "Just looked at my [payslip] and it is [£X] for [month]. Bear in mind I work [X]-hour weeks."
+    },
+    {
+      "rank": 80,
+      "template": "followers in [X days] using [tool]."
+    },
+    {
+      "rank": 81,
+      "template": "I spent [$X] testing [N] [tools/ads] so you don't have to. Only 1 worked."
+    },
+    {
+      "rank": 82,
+      "template": "I bought a failing [business] for [$X]. 90 days later, it makes [$Y]/mo."
+    },
+    {
+      "rank": 83,
+      "template": "UNREAL. My [account] is [X days] old. [Start → result] [followers]. [X] impressions."
+    },
+    {
+      "rank": 84,
+      "template": "My first [platform] payout is [$X]."
+    },
+    {
+      "rank": 85,
+      "template": "Wild. [Person] just made every paid [product] on earth obsolete."
+    },
+    {
+      "rank": 86,
+      "template": "[$X] FROM [CONTENT TYPE]. UNREAL. Zero [paid tools]. [N free tools] do the work."
+    },
+    {
+      "rank": 87,
+      "template": "Before vs after: what [365 days] of [daily habit] actually looks like."
+    },
+    {
+      "rank": 88,
+      "template": "This is insane. [Famous CEO] suddenly [stopped an interview] about [topic], looked at his phone, and walked away."
+    },
+    {
+      "rank": 89,
+      "template": "[Famous person] is back at the top [of the rankings]."
+    },
+    {
+      "rank": 90,
+      "template": "This is insane. [Credentialed expert] just told every [profession] in the room to [get a life]."
+    },
+    {
+      "rank": 91,
+      "template": "I tracked every dollar I spent in [city] for 30 days. Total: [$X]."
+    },
+    {
+      "rank": 92,
+      "template": "Look at this [chart/screenshot]. One number explains the entire [market]."
+    },
+    {
+      "rank": 93,
+      "template": "We raised [$X] after [accelerator] and lost everything."
+    },
+    {
+      "rank": 94,
+      "template": "[$X] in [country]. At first you may think that's [$Y] a month, but nope."
+    },
+    {
+      "rank": 95,
+      "template": "[Holiday greeting] [X] followers in [X weeks] using [tool]."
+    },
+    {
+      "rank": 96,
+      "template": "I quit [prestigious job] to build [project]. Month 1 revenue: [$X]."
+    },
+    {
+      "rank": 97,
+      "template": "The most [expensive] [moment] in [human history]."
+    },
+    {
+      "rank": 98,
+      "template": "I read [company's] entire [100-page report] so you don't have to. 5 wild facts."
+    },
+    {
+      "rank": 99,
+      "template": "views. Not a [celebrity]. Not a [media company]. A guy with [a surprising setup]."
+    },
+    {
+      "rank": 100,
+      "template": "Our competitor spent [$500K] on [campaign]. We beat them with [$0]."
+    },
+    {
+      "rank": 101,
+      "template": "My [side project] made [$0] for 8 months, then [$X] in 14 days. What changed?"
+    },
+    {
+      "rank": 102,
+      "template": "I leaked my own [Stripe/analytics] dashboard. Here's every real number."
+    },
+    {
+      "rank": 103,
+      "template": "[Creator] explains what [platform] paid him for the [post] that went viral."
+    },
+    {
+      "rank": 104,
+      "template": "Another [person] used my [format] and got [X+] [views]."
+    },
+    {
+      "rank": 105,
+      "template": "I interviewed [100] [customers] who [churned]. Nobody left because of price."
+    },
+    {
+      "rank": 106,
+      "template": "[Company] is all over my feed and on track to do [$X]. I've seen this [playbook] before."
+    },
+    {
+      "rank": 107,
+      "template": "How a [22-year-old] with [no funding] beat a [$100M] [competitor]."
+    },
+    {
+      "rank": 108,
+      "template": "I was at an event yesterday and a [person] told me [surprising thing about a place]."
+    },
+    {
+      "rank": 109,
+      "template": "Moved to [city], started making money, did what every young person does. Got a [status item]."
+    },
+    {
+      "rank": 110,
+      "template": "THIS IS INSANE. This guy doesn't run a [normal thing]. He runs a [surprising operation]."
+    },
+    {
+      "rank": 111,
+      "template": "THIS IS INSANE. A [job] costs [$X] a month. [N bots] do the same job for [$Y]."
+    },
+    {
+      "rank": 112,
+      "template": "This 1-person [business] makes [$X]/mo with zero employees and zero ads."
+    },
+    {
+      "rank": 113,
+      "template": "We cold-emailed [1,000] [targets]. Here's the exact reply rate breakdown."
+    },
+    {
+      "rank": 114,
+      "template": "This tiny [2-line tweak] cut our [cloud/ad] bill from [$X] to [$Y]."
+    },
+    {
+      "rank": 115,
+      "template": "I built a [tool] on [AI model] and the first one to crack on it was [famous person] himself."
+    },
+    {
+      "rank": 116,
+      "template": "We fired our [$X/mo] [agency] and replaced them with [simple setup]."
+    },
+    {
+      "rank": 117,
+      "template": "I've been inquiring on [$X offers] every [day at time] pretending to be [a customer]."
+    },
+    {
+      "rank": 118,
+      "template": "How to Write [Posts] People Can't Afford to [Scroll Past]."
+    },
+    {
+      "rank": 119,
+      "template": "Simple mental model: treat [resource] like [vivid analogy]."
+    },
+    {
+      "rank": 120,
+      "template": "5 tiny [habits] that quietly separate top 1% [role] from everyone else."
+    },
+    {
+      "rank": 121,
+      "template": "Stop hitting decline when [warning] flashes on your [phone]."
+    },
+    {
+      "rank": 122,
+      "template": "A 30-second [checklist] before you hit publish on any [work]."
+    },
+    {
+      "rank": 123,
+      "template": "Print this out and tape it above your desk if you [do creative work]."
+    },
+    {
+      "rank": 124,
+      "template": "Drop your [niche/link] below and I'll give you [1 specific fix] for free."
+    },
+    {
+      "rank": 125,
+      "template": "Most things you want won't die from [failure], they'll die while you wait for [the perfect moment]."
+    },
+    {
+      "rank": 126,
+      "template": "The easiest way to explain [complex topic] to a 10-year-old."
+    },
+    {
+      "rank": 127,
+      "template": "Read this twice if you're in your [20s/30s] and feeling behind."
+    },
+    {
+      "rank": 128,
+      "template": "What's one [book/tool/habit] under [$20] that paid you back 100x?"
+    },
+    {
+      "rank": 129,
+      "template": "Where you're spending [X hours] a day vs where [the real payoff is] in [year]."
+    },
+    {
+      "rank": 130,
+      "template": "Don't build [big thing] first. Build [tiny test] in a weekend."
+    },
+    {
+      "rank": 131,
+      "template": "Whenever you feel stuck on [task], ask yourself this one question."
+    },
+    {
+      "rank": 132,
+      "template": "I'm begging you: Start a [type of account] → Pick a niche: [niche] → [next step]."
+    },
+    {
+      "rank": 133,
+      "template": "10 free [websites] that feel like cheat codes for [topic]."
+    },
+    {
+      "rank": 134,
+      "template": "Copy-paste this [prompt] into [AI tool] to get instant output."
+    },
+    {
+      "rank": 135,
+      "template": "Your [morning/weekly] reset in 4 bullets (steal this)."
+    },
+    {
+      "rank": 136,
+      "template": "If I had to start from 0 followers tomorrow, here's my exact Day 1–30 plan."
+    },
+    {
+      "rank": 137,
+      "template": "Hey guys, [strategy] only works if [the condition]."
+    },
+    {
+      "rank": 138,
+      "template": "Most people write [bad example]. Top creators write [good example]."
+    },
+    {
+      "rank": 139,
+      "template": "The 3-question filter I use before saying yes to any [opportunity]."
+    },
+    {
+      "rank": 140,
+      "template": "7 [phrases/questions] that make you instantly more persuasive."
+    },
+    {
+      "rank": 141,
+      "template": "[Famous CEO] said to treat [tool] like a really smart [employee]."
+    },
+    {
+      "rank": 142,
+      "template": "How long to earn [$X] at your [job]?"
+    },
+    {
+      "rank": 143,
+      "template": "5 red flags to spot in the first 5 minutes of any [meeting/deal]."
+    },
+    {
+      "rank": 144,
+      "template": "How to sound like a [senior pro] in [topic] in 60 seconds."
+    },
+    {
+      "rank": 145,
+      "template": "You only need [3 skills] to become unfireable in [year]."
+    },
+    {
+      "rank": 146,
+      "template": "I'm begging you to drop this into [tool] before [bed], it will honestly change your [life]."
+    },
+    {
+      "rank": 147,
+      "template": "The '[Name] Rule': how to [solve problem] in half the time."
+    },
+    {
+      "rank": 148,
+      "template": "The 1-page [template] that saves me [5 hours] every single week."
+    },
+    {
+      "rank": 149,
+      "template": "Save this for the next time you [face common problem]."
+    },
+    {
+      "rank": 150,
+      "template": "If you want to [get the result] on [platform], thank me later."
+    },
+    {
+      "rank": 151,
+      "template": "These [lies] are why [people] get [discouraged]."
+    },
+    {
+      "rank": 152,
+      "template": "Stop saying '[weak phrase]'. Say '[strong phrase]' instead."
+    },
+    {
+      "rank": 153,
+      "template": "If you [do this thing] in [your niche], thank me later."
+    },
+    {
+      "rank": 154,
+      "template": "8 signs your [strategy/product] is about to take off (don't quit early)."
+    },
+    {
+      "rank": 155,
+      "template": "Stop taking [topic] advice from people who got lucky in [year]."
+    },
+    {
+      "rank": 156,
+      "template": "Hot take: [expensive thing] is just [cheap thing] with better branding."
+    },
+    {
+      "rank": 157,
+      "template": "Every [expert] says [rule A]. Every winner actually does [rule B]."
+    },
+    {
+      "rank": 158,
+      "template": "From that day [famous person] said [relatable complaint], I stopped [worrying] myself tbh."
+    },
+    {
+      "rank": 159,
+      "template": "Guys, I genuinely don't understand [company]. [Product] is free. [Product] is free."
+    },
+    {
+      "rank": 160,
+      "template": "You don't have a [surface problem]. You have a [root problem]."
+    },
+    {
+      "rank": 161,
+      "template": "Everyone wants [big outcome] until it's time to do [boring daily task]."
+    },
+    {
+      "rank": 162,
+      "template": "[Businesses] didn't [change X] to '[noble reason]', bro."
+    },
+    {
+      "rank": 163,
+      "template": "It really is absurd to me that [thing] costs [$X] and has a shelf life of MAYBE [X months]."
+    },
+    {
+      "rank": 164,
+      "template": "We normalized [crazy modern habit] way too fast."
+    },
+    {
+      "rank": 165,
+      "template": "If your [product/skill] needs [excuse], it's not good enough yet."
+    },
+    {
+      "rank": 166,
+      "template": "Nobody talks about the dark side of [dream outcome]."
+    },
+    {
+      "rank": 167,
+      "template": "Why does every [company/app] eventually ruin the one feature people loved?"
+    },
+    {
+      "rank": 168,
+      "template": "[$X] a [year]. Not bad but definitely not great either."
+    },
+    {
+      "rank": 169,
+      "template": "Nothing humbles you faster than [relatable experience]."
+    },
+    {
+      "rank": 170,
+      "template": "Unpopular opinion: [popular advice] is keeping 90% of [people] broke."
+    },
+    {
+      "rank": 171,
+      "template": "The [older generation] aren't completely wrong. Most of [my generation] have [habits] that are completely out of whack."
+    },
+    {
+      "rank": 172,
+      "template": "Don't feel sorry for the [industry]. [X years] ago [they] laughed at the [newcomer]."
+    },
+    {
+      "rank": 173,
+      "template": "Wild how [old normal thing] is now considered a luxury."
+    },
+    {
+      "rank": 174,
+      "template": "Not to sound out of touch, but how do [people] survive on [that amount]?"
+    },
+    {
+      "rank": 175,
+      "template": "This [clip] of [person or thing] is genuinely hilarious."
+    },
+    {
+      "rank": 176,
+      "template": "The fastest way to ruin a good [idea] is to overcomplicate it."
+    },
+    {
+      "rank": 177,
+      "template": "Tell me you're new to [niche] without telling me you're new to [niche]."
+    },
+    {
+      "rank": 178,
+      "template": "Genuinely one of the most slept-on things about [the country]. [Habit you don't need anymore] in [years]."
+    },
+    {
+      "rank": 179,
+      "template": "The moment you stop caring about [vanity metric], [real metric] explodes."
+    },
+    {
+      "rank": 180,
+      "template": "SICK OF IT! WE DON'T OWN [ANYTHING] ANYMORE. [When did we all agree to this?]"
+    },
+    {
+      "rank": 181,
+      "template": "I'm convinced 80% of [industry] is just [simple thing] in disguise."
+    },
+    {
+      "rank": 182,
+      "template": "[Country] never really shook its [old habit]. Anything over [$X] is loads and should be [taxed hard]."
+    },
+    {
+      "rank": 183,
+      "template": "No, don't believe [jobs] will disappear. But I do believe [the system] will shift from [old model] to [new model]."
+    },
+    {
+      "rank": 184,
+      "template": "The biggest scam in [industry] right now is [common practice]."
+    },
+    {
+      "rank": 185,
+      "template": "[Growing on platform] isn't hard. It's misunderstood."
+    },
+    {
+      "rank": 186,
+      "template": "Y'all saying [celebrity] broke cause she makes [$X] a month when most [people] barely make that a year is wild."
+    },
+    {
+      "rank": 187,
+      "template": "[$X] a [month] after [tax] is an unfathomable amount of money."
+    },
+    {
+      "rank": 188,
+      "template": "The quietest people in [industry] are usually making the most."
+    },
+    {
+      "rank": 189,
+      "template": "One sentence that instantly exposes a fake [expert]: '[quote]'."
+    },
+    {
+      "rank": 190,
+      "template": "I have a theory about why [life] feels progressively worse since [year]."
+    },
+    {
+      "rank": 191,
+      "template": "Imagine being in [a prestigious group], discussing [strategy], and this one guy goes '[dumb answer]'."
+    },
+    {
+      "rank": 192,
+      "template": "How I see [type of people in your niche]."
+    },
+    {
+      "rank": 193,
+      "template": "In 5 years, [common skill today] will look as dated as [old tech]."
+    },
+    {
+      "rank": 194,
+      "template": "OK, enough with this [tool] can [do the claimed thing]."
+    },
+    {
+      "rank": 195,
+      "template": "Don't lie to these people. If it ain't [field], you gonna have a [real hard time]."
+    },
+    {
+      "rank": 196,
+      "template": "Reminder: [famous company] started as [humble version] everyone mocked."
+    },
+    {
+      "rank": 197,
+      "template": "Hard truth: nobody is coming to save your [business/career]."
+    },
+    {
+      "rank": 198,
+      "template": "People really pay [$X] for [thing] when [free alternative] exists."
+    },
+    {
+      "rank": 199,
+      "template": "Be honest: are you actually [working], or just [procrastinating productively]?"
+    },
+    {
+      "rank": 200,
+      "template": "Be [name] > [result] > [result] > get into [elite place]."
+    }
+  ]
+}

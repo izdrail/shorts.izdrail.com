@@ -17,6 +17,7 @@
       <div class="ttl"><b id="title">New Short</b><span id="pill" class="pill" hidden></span></div>
       <a id="mini" class="mini" href="#result" hidden><img alt="preview" id="minimg"></a>
     </header>
+    {% if pid %}<p id="opening-hook" class="opening-hook muted" hidden></p>{% endif %}
     <div id="scroll" class="scroll"><div id="stream" class="stream" aria-live="polite"></div>
       <div id="hero" class="hero" hidden>
         <h1>Let's create your next Short.</h1>
@@ -31,6 +32,8 @@
       <div class="cbox"><textarea id="box" rows="1" placeholder="Paste your script (used word for word) or describe the video: &quot;Make a 45-second YouTube Short about ... Tone: punchy. Open with a surprising statistic. End with a question.&quot;" aria-label="Script or message"></textarea>
       <button id="send" class="primary" type="submit">Generate Short</button></div>
       <div id="kind" class="kind" hidden><span id="kindlbl" class="muted"></span> <button type="button" id="kindflip" class="link"></button> <span id="kindinfo" class="muted"></span></div>
+      {% if not pid %}<div class="kind"><label class="muted"><input id="auto-hook" type="checkbox" checked aria-describedby="auto-hook-hint"> Auto hook</label>
+        <span id="auto-hook-hint" class="muted">Adds a matching English intro before your pasted script.</span></div>{% endif %}
       {% if ltx_enabled and not pid %}<div class="kind"><label class="muted">Scene visuals
         <select id="scene-visual-mode" aria-label="Scene visuals" aria-describedby="scene-visual-hint"><option value="images">Sliding images</option><option value="ltx_video">Sliding videos (local LTX)</option></select>
         </label><span id="scene-visual-hint" class="muted">Video clips take longer. Narration and music stay the same.</span></div>{% endif %}
