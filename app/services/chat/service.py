@@ -64,21 +64,23 @@ class ChatService:
         self.jobs.on_finish = lambda j: (prev(j) if prev else None, self._finished(j))
 
     # ------------------------------------------------------------------ entry points
-    def start(self, text: str, mode: str = "") -> str:
+    def start(self, text: str, mode: str = "", *, scene_visual_mode: str = "images") -> str:
         """First message of a new conversation: create the project and queue the generation.
         `mode` is the kind chip the user set (script | instruction | command); empty means auto-detect."""
         text = text.strip()
         if not text:
             raise ChatError("Paste your script or tell me what video to make.")
+        if scene_visual_mode == "ltx_video" and not self.ctx.settings.video_generation_url:
+            raise ChatError("Local LTX is not enabled; choose sliding images instead.")
         link = find_link(text)
         if link and len(text.replace(link, " ").split()) <= 15:
-            return self._start_from_link(text, link)
+            return self._start_from_link(text, link, scene_visual_mode)
         brief = split_brief(text)  # instruction block + "Script:" marker: only what follows the marker is narrated
         if brief is not None and mode != "instruction":
-            return self._start_from_brief(text, brief)
+            return self._start_from_brief(text, brief, scene_visual_mode)
         from app.services.chat.instruction import is_instruction
         if mode == "instruction" or (not mode and is_instruction(text) and len(text.split()) >= 12):
-            return self._start_from_instruction(text)
+            return self._start_from_instruction(text, scene_visual_mode)
         # short command-like texts never become projects; long pastes are scripts even if a line matches a rule
         it = parse_rules(text)
         if it is not None and len(text.split()) < 25:
@@ -102,15 +104,19 @@ class ChatService:
         title = self._fast_title(text)  # never the LLM here: creation must answer at once
         req = GenerationRequest(script_text=text if script_mode else "", topic=title if script_mode else text,
                                 duration_s=dur, series_title="", language=pick.language, voice=pick.voice, tts_engine=pick.engine,
-                                visual_source=VisualSource.ai, music=True, captions=False)
+                                visual_source=VisualSource.ai, scene_visual_mode=scene_visual_mode, music=True, captions=False)
         pid = self.pl.create(req, title or " ".join(text.split()[:7])[:50])
         self.db.add_message(pid, "user", text)
         self.db.add_message(pid, "assistant",
-                            f"Got it. I'll split this into scenes, generate the images and narration, and render the video.\n"
+                            f"Got it. I'll split this into scenes, generate the {self._visual_label(scene_visual_mode)} and narration, and render the video.\n"
                             f"Voice: {pick.reason}. Tell me if you want a different one.",
                             "plan", {"voice": pick.voice, "engine": pick.engine, "language": pick.language})
         self._queue(pid, "generate", {}, "Generate the Short")
         return pid
+
+    @staticmethod
+    def _visual_label(scene_visual_mode: str) -> str:
+        return "LTX video clips in sequence" if scene_visual_mode == "ltx_video" else "images"
 
     def _brief_settings(self, brief) -> tuple[dict, list[str]]:
         """GenerationRequest updates and the lines that tell the user what was applied, for an instruction block."""
@@ -137,7 +143,7 @@ class ChatService:
             said.append("Captions: " + ("on" if brief.captions else "off"))
         return upd, said
 
-    def _start_from_brief(self, text: str, brief) -> str:
+    def _start_from_brief(self, text: str, brief, scene_visual_mode: str = "images") -> str:
         script = brief.script
         pick = self.voices.pick(script)
         if brief.seconds:
@@ -147,14 +153,14 @@ class ChatService:
         upd, said = self._brief_settings(brief)
         title = self._fast_title(script)  # from the script, never from the instructions
         req = GenerationRequest(script_text=script, topic=title, duration_s=dur, series_title="", language=pick.language,
-                                voice=pick.voice, tts_engine=pick.engine, visual_source=VisualSource.ai, music=True, captions=False)
+                                voice=pick.voice, tts_engine=pick.engine, visual_source=VisualSource.ai, scene_visual_mode=scene_visual_mode, music=True, captions=False)
         req = req.model_copy(update=upd)
         pid = self.pl.create(req, title or " ".join(script.split()[:7])[:50])
         self.db.add_message(pid, "user", text)
         applied = ("\nFrom your instructions: " + "; ".join(said) + ".") if said else ""
         self.db.add_message(pid, "assistant",
                             "Got it. Only the text after \"Script:\" is narrated; your instructions are not read aloud."
-                            f"{applied}\nI'll split this into scenes, generate the images and narration, and render the video.\n"
+                            f"{applied}\nI'll split this into scenes, generate the {self._visual_label(scene_visual_mode)} and narration, and render the video.\n"
                             f"Voice: {pick.reason}. Tell me if you want a different one.",
                             "plan", {"voice": pick.voice, "engine": pick.engine, "language": pick.language})
         self._queue(pid, "generate", {}, "Generate the Short")
@@ -223,7 +229,7 @@ class ChatService:
                 out.append(line)
         return out[:3]
 
-    def _start_from_instruction(self, text: str) -> str:
+    def _start_from_instruction(self, text: str, scene_visual_mode: str = "images") -> str:
         """A brief ("Make a 45-second ... Tone: punchy ...") becomes a structured spec; the writing model fills the gaps and writes the script."""
         from app.services.chat.instruction import parse_spec, platform_warning
         if self.llm is None:
@@ -234,7 +240,7 @@ class ChatService:
         dur = float(min(90, max(10, spec.seconds))) if spec.seconds else 30.0
         title = self._fast_title(spec.topic or text)
         req = GenerationRequest(topic=spec.topic or text[:200], brief=spec.as_dict(), duration_s=dur, series_title="", language=pick.language,
-                                voice=pick.voice, tts_engine=pick.engine, visual_source=VisualSource.ai,
+                                voice=pick.voice, tts_engine=pick.engine, visual_source=VisualSource.ai, scene_visual_mode=scene_visual_mode,
                                 music=True if spec.music is None else spec.music,
                                 captions=False if spec.captions is None else spec.captions)
         pid = self.pl.create(req, title or " ".join((spec.topic or text).split()[:7])[:50])
@@ -251,7 +257,7 @@ class ChatService:
         self._queue(pid, "generate", {}, "Generate the Short")
         return pid
 
-    def _start_from_link(self, text: str, link: str) -> str:
+    def _start_from_link(self, text: str, link: str, scene_visual_mode: str = "images") -> str:
         """A news article or product link (plus at most a few words of instruction) becomes a short built from that page:
         the script is written from the page text and the scenes use the page's own pictures first."""
         if self.llm is None:
@@ -265,12 +271,13 @@ class ChatService:
         pick = self.voices.pick(f"{title} {note}")
         req = GenerationRequest(topic=note if len(note.split()) >= 3 else "", source_url=link, duration_s=30.0, series_title="",
                                 language=pick.language, voice=pick.voice, tts_engine=pick.engine,
-                                visual_source=VisualSource.ai, music=True, captions=False)
+                                visual_source=VisualSource.ai, scene_visual_mode=scene_visual_mode, music=True, captions=False)
         pid = self.pl.create(req, title)
         self.db.add_message(pid, "user", text)
+        visuals = "muted LTX video clips" if scene_visual_mode == "ltx_video" else "the page's own pictures where they fit"
         self.db.add_message(pid, "assistant",
-                            f"Got it. I'll read the page on {host}, write the script from it, and build the short with the page's own "
-                            f"pictures where they fit.\nVoice: {pick.reason}. Tell me if you want a different one.",
+                            f"Got it. I'll read the page on {host}, write the script from it, and build the short with "
+                            f"{visuals}.\nVoice: {pick.reason}. Tell me if you want a different one.",
                             "plan", {"voice": pick.voice, "engine": pick.engine, "language": pick.language})
         self._queue(pid, "generate", {}, "Generate the Short")
         return pid
@@ -1156,7 +1163,8 @@ class ChatService:
         elif job["status"] == "failed":
             self.db.update_action(aid, state="failed")
             if job["stage"] == "media":
-                text = (f"Image generation failed: {job['error']}\nFinished scenes are kept. "
+                label = "Scene visual generation" if self.pl.request(pid).scene_visual_mode == "ltx_video" else "Image generation"
+                text = (f"{label} failed: {job['error']}\nFinished scenes are kept. "
                         "Say \"retry\" to make only the missing ones.")
             else:
                 text = f"That step failed: {job['error']}\nWhat was already made is kept. Say \"retry\" to continue from there."
@@ -1716,8 +1724,12 @@ class ChatService:
         plan = self.pl.load_plan(pid)
         scenes = []
         for s in (plan.scenes if plan else []):
+            asset = s.media if s.media and s.media.asset_id and Path(s.media.path).is_file() else None
+            poster = f"/media/{asset.asset_id}" if asset else ""
+            if asset and asset.kind == "video":
+                poster += "/poster"
             scenes.append({"id": s.id, "index": s.index + 1, "narration": s.narration,
-                           "image_url": f"/media/{s.media.asset_id}" if s.media and s.media.asset_id and Path(s.media.path).exists() else "",
+                           "image_url": poster, "media_kind": asset.kind if asset else "",
                            "needs_image": s.layout in (LayoutType.photo_headline, LayoutType.stat)})
         if p is None:  # it was just deleted via chat
             return {"deleted": True, "messages": []}

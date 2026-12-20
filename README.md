@@ -14,6 +14,22 @@ node >= 22 required; HyperFrames is pinned (HYPERFRAMES_CMD in .env.example)
 - `python -m app.cli generate --topic "..." [--script-file f.txt] [--captions] [--no-render]`
 - `python -m app.cli serve` then open http://127.0.0.1:8000 (create, script editor, storyboard, preview, library, settings)
 
+### Sliding videos from a script
+
+On **New Short** (or `/classic`), paste your script and pick **Scene visuals → Sliding videos (local LTX)**. Sliding images remain the default. The selection applies to the Short's media scenes; title and outro cards keep their usual layouts. The local worker generates one clip at a time from each beat, then Shorts trims or loops it to fit. Generated video is muted; the script, narration, music and captions still use the regular Shorts pipeline. Generation can take longer than images, especially with many scenes. Stop cancels the active scene job, and retry keeps finished scenes and reuses any accepted job still available. The feature does not silently substitute images when video fails.
+
+The choice is available only when the [private LTX worker](docs/offline-ltx23-video.md) is configured. For a mounted Unix socket, set `VIDEO_GENERATION_URL=http://ltx.internal`, `VIDEO_GENERATION_SOCKET` to the absolute path inside the Studio container and `VIDEO_GENERATION_TOKEN` to the matching shared token. The existing private HTTP transport still works without a socket. The regular Studio login protects project creation and clip access.
+
+The existing chat endpoint accepts `scene_visual_mode` (`images` or `ltx_video`). From an authenticated Studio session, with its session cookie stored in a protected local cookie jar:
+
+```sh
+curl --fail-with-body --cookie shorts.cookies --json \
+  '{"text":"The tide rises. Waves wash over the pebbles. The shoreline changes.","mode":"script","scene_visual_mode":"ltx_video"}' \
+  "$SHORTS_URL/api/chat"
+```
+
+It returns a `project_id`. Open `/chat/{project_id}` for progress. The existing `/projects` form also accepts `scene_visual_mode`.
+
 ## Configuration (env, see .env.example)
 `OLLAMA_API_URL`, `OLLAMA_MODEL`, `OPENAI_BASE_URL`/`OPENAI_API_KEY`, `PEXELS_API_KEY`, `PIXABAY_API_KEY`, `PIPER_VOICE`, `HYPERFRAMES_CMD`, `DATA_DIR`, `VIDEOS_REPO_PATH`, `TEMP_RETENTION_DAYS`. Keys come from the environment only.
 

@@ -240,7 +240,7 @@ def test_media_stage_fails_clearly_and_keeps_progress(monkeypatch):
     p.discovery.gen_errors = {"s02": "image service busy or not ready (503) after 4 tries"}; p.discovery.gen_down = ""
     p.discovery.assign = lambda *a, **k: ["s02", "s03"]
     p.db = Dummy(); p.db.log_event = lambda *a: None
-    req = Dummy(); req.offline = False; req.image_style = ""; req.visual_source = pl.VisualSource.auto
+    req = pl.GenerationRequest(topic="Test the failure path")
     plan = Dummy(); plan.scenes = []
     with pytest.raises(ValueError, match=r"images failed for 2 scene.*cause: image service busy"):
         p.media("p1", plan, req)
