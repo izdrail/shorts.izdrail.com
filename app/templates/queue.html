@@ -6,7 +6,7 @@
 {% if not jobs %}<p class="muted">No jobs yet.</p>{% else %}
 <div class="tscroll"><table class="queue" id="queue-table" data-active="{{ active }}"><thead><tr><th>Project</th><th>Job</th><th>Status</th><th>Stage</th><th>Progress</th><th>Left</th><th>Started</th><th>Age</th><th></th></tr></thead><tbody>
 {% for j in jobs %}<tr id="job-{{ j.id }}">
- <td><a href="/projects/{{ j.project_id }}">{{ j.project_title }}</a></td>
+ <td><a href="{{ '/editor/' if j.editor else '/projects/' }}{{ j.project_id }}">{{ j.project_title }}</a></td>
  <td><code>{{ j.id }}</code> <small class="muted">{{ j.kind }}</small></td>
  <td><span class="badge {{ j.status }}">{{ 'stopping' if j.stopping else j.status }}</span>{% if j.error %}<br><small class="err">{{ j.error[:80] }}</small>{% endif %}</td>
  <td>{{ j.stage }}</td>
@@ -14,9 +14,11 @@
  <td>{% if j.eta_s is not none %}{% if j.eta_s < 60 %}under 1 min (estimate){% else %}about {{ (j.eta_s // 60) }} min {{ j.eta_s % 60 }} s{% endif %}{% else %}<span class="muted">-</span>{% endif %}</td>
  <td>{{ j.created_at | int | timestamp }}</td><td>{{ j.created_at | age }}</td>
  <td class="acts">
+  {% if j.editor %}<a href="/editor/{{ j.project_id }}?workspace=Export">Editor queue</a>{% else %}
   {% if j.status in ('queued', 'running') and not j.stopping %}<form method="post" action="/jobs/{{ j.id }}/cancel"><input type="hidden" name="next" value="/queue"><button>Stop</button></form>{% endif %}
   {% if j.status in ('failed', 'cancelled') %}<form method="post" action="/jobs/{{ j.id }}/retry"><button class="primary">Retry</button></form>{% endif %}
   {% if j.status != 'running' %}<form method="post" action="/jobs/{{ j.id }}/delete"><input type="hidden" name="next" value="/queue"><button class="danger">Delete</button></form>{% endif %}
+  {% endif %}
  </td></tr>{% endfor %}</tbody></table></div>
 <form method="post" action="/queue/clear-finished" class="clear"><button>Clear finished jobs</button></form>{% endif %}
 </section>

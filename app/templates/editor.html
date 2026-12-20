@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Editor · Shorts Studio</title><link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/editor/editor.css"><script type="module" src="/static/editor/app.mjs"></script></head>
+<body data-project="{{ pid }}">
+<header class="topbar">
+ <a class="brand" href="/editor"><span class="brand-mark">▶</span><b>Shorts <span>Studio</span></b></a>
+ <nav class="menus" aria-label="Editor menus"><button data-act="menu" data-menu="File">File</button><button data-act="menu" data-menu="Edit">Edit</button><button data-act="menu" data-menu="View">View</button><button data-act="menu" data-menu="Project">Project</button><button data-act="menu" data-menu="Timeline">Timeline</button><button data-act="menu" data-menu="Settings">Settings</button><button data-act="menu" data-menu="Help">Help</button></nav>
+ <span class="titlebar" id="project-name">Projects</span>
+ <div class="tools"><a href="/" id="source-chat">Chat</a><button data-act="save" id="save">Save</button><button class="selected" data-act="generators">✦ Generators</button><button class="primary" data-act="workspace" data-view="Export">Export</button></div>
+</header>
+<nav class="worktabs" aria-label="Workspaces" id="workspaces"></nav>
+<main id="studio" aria-label="Editing workspace">
+ <div id="docks" class="docks">
+  <section id="left" class="panel"></section><div id="resize-left" role="separator" tabindex="0" aria-label="Resize left dock" aria-orientation="vertical"></div>
+  <section class="panel monitor" id="monitor" aria-label="Program and source monitor">
+   <header class="panelhead"><b id="monitor-name">Program monitor</b><div class="tools"><button data-act="monitor" data-mode="program">Program</button><button data-act="monitor" data-mode="source">Source</button></div></header>
+   <div class="stage" id="stage"><div id="picture" class="picture"><video id="player" playsinline disableremoteplayback disablepictureinpicture preload="metadata"></video><img id="still" hidden alt="Source media"><div class="guides" id="guides" hidden></div></div><span id="frame-note" class="frame-note">Build a preview to play the composition</span></div>
+   <div class="transport"><span class="mono" id="display-time">00:00:00:00</span><div class="tools" id="transport-tools"><button data-act="step" data-step="-1" aria-label="Previous frame">◀|</button><button class="selected" data-act="play" id="play" aria-label="Play or pause">▶</button><button data-act="step" data-step="1" aria-label="Next frame">|▶</button><button data-act="in">I</button><button data-act="out">O</button></div><div class="tools"><button data-act="preview" id="preview">Refresh preview</button><select id="preview-quality" aria-label="Program preview quality"><option value="draft">Draft</option><option value="half">Half</option><option value="full">High</option></select><select id="fit" aria-label="Monitor zoom"><option value="1">Fit</option><option value=".75">75%</option><option value=".5">50%</option><option value="1.5">150%</option></select><button data-act="guides" aria-label="Toggle safe guides">▣</button><button data-act="fullscreen" aria-label="Fullscreen monitor">⛶</button></div></div>
+  </section><div id="resize-right" role="separator" tabindex="0" aria-label="Resize right dock" aria-orientation="vertical"></div><section id="right" class="panel"></section>
+  <section id="wide" class="panel" hidden></section>
+ </div>
+ <div id="resize-timeline" role="separator" tabindex="0" aria-label="Resize timeline" aria-orientation="horizontal"></div>
+ <section id="timeline" class="panel" aria-label="Timeline"><div id="timeline-top"></div><div id="lanes" tabindex="0" aria-label="Timeline tracks"></div><div id="timeline-footer"></div></section>
+</main>
+<footer id="status" aria-live="polite"><span id="status-left">Loading…</span><span id="status-right"></span></footer>
+<dialog id="dialog" aria-label="Editor controls"><div id="dialog-body"></div></dialog>
+<div id="context" hidden role="menu"></div>
+<input type="file" id="asset-file" accept="video/*,audio/*,image/jpeg,image/png,image/webp,.mkv,.flac,.opus" multiple hidden>
+<input type="file" id="project-file" accept=".json,application/json" hidden>
+<input type="file" id="srt-file" accept=".srt" hidden>
+<div id="toast" class="toast" hidden role="status"></div>
+</body></html>

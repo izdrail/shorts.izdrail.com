@@ -43,6 +43,8 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
         return f"{d}s" if d < 90 else f"{d // 60}m" if d < 5400 else f"{d // 3600}h {d % 3600 // 60}m" if d < 172800 else f"{d // 86400}d"
     tpl.env.filters["age"] = _age
     tpl.env.filters["timestamp"] = lambda v: _t.strftime("%Y-%m-%d %H:%M", _t.localtime(v))
+    from app.api.editor import install as install_editor
+    install_editor(api, ctx, tpl)
     from app.auth import install as install_auth
     install_auth(api, ctx.settings, tpl)  # refuses to start without ADMIN_USER / ADMIN_PASSWORD_HASH / SECRET_KEY
 
@@ -301,15 +303,19 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
 
     @api.post("/jobs/{jid}/cancel")
     def cancel(jid: str, next: str = Form("")):
-        ok = ctx.jobs.cancel(jid)
         j = ctx.db.get_job(jid)
         if not j:
-            return JSONResponse({"ok": ok}, 404)
+            return JSONResponse({"ok": False}, 404)
+        if j["kind"].startswith("editor_"):
+            raise HTTPException(409, "Use the editor queue to stop this job")
+        ctx.jobs.cancel(jid)
         return RedirectResponse(back(next, f"/projects/{j['project_id']}"), 303)
 
     @api.post("/jobs/{jid}/delete")
     def delete_job(jid: str, next: str = Form("")):
         from app.jobs.manager import JobBusy
+        if (job := ctx.db.get_job(jid)) and job["kind"].startswith("editor_"):
+            raise HTTPException(409, "Use the editor queue to remove this job")
         try:
             if not ctx.jobs.delete(jid):
                 raise HTTPException(404, "unknown job")
@@ -347,8 +353,11 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
     def queue_rows() -> list[dict]:
         titles = {p["id"]: p["title"] for p in ctx.db.list_projects(1000)}
         rows = ctx.db.list_jobs(None, 300)
+        edits = {p["id"]: p["title"] for p in api.state.editor_store.list()} if any(j["kind"].startswith("editor_") for j in rows) else {}
         for j in rows:
-            j["project_title"] = titles.get(j["project_id"], "(deleted project)")
+            j["editor"] = j["kind"].startswith("editor_")
+            own_titles = edits if j["editor"] else titles
+            j["project_title"] = own_titles.get(j["project_id"], "(deleted project)")
             j["stopping"] = j["status"] == "running" and bool(j["cancel"])
             j["log"] = ""  # the list never needs the log
             j["eta_s"] = queue_eta(j)
@@ -369,7 +378,7 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
     @api.post("/queue/clear-finished")
     def clear_finished():
         for j in ctx.db.list_jobs(None, 1000):
-            if j["status"] in ("done", "failed", "cancelled"):
+            if j["status"] in ("done", "failed", "cancelled") and not j["kind"].startswith("editor_"):
                 ctx.jobs.delete(j["id"])
         return RedirectResponse("/queue", 303)
 
@@ -405,10 +414,12 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
 
     @api.post("/jobs/{jid}/retry")
     def retry(jid: str):
-        ok = ctx.jobs.retry(jid)
         j = ctx.db.get_job(jid)
         if not j:
             raise HTTPException(404)
+        if j["kind"].startswith("editor_"):
+            raise HTTPException(409, "Queue a fresh render in the editor")
+        ctx.jobs.retry(jid)
         return RedirectResponse(f"/projects/{j['project_id']}", 303)
 
     @api.get("/files/{pid}/{path:path}")
