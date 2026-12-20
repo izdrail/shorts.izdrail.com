@@ -18,5 +18,5 @@ fetch "$igc" intel-igc-core-2_2.43.9+23453_amd64.deb 552916f771d8ec69a04e88f7c5a
 fetch "$igc" intel-igc-opencl-2_2.43.9+23453_amd64.deb aec09bf2e1f30f6bfb79597a42b3f7d9935c5835c5cfbf863f28ceff48fc88d6
 fetch "$loader" libze1_1.34.0+u24.04_amd64.deb 45210e4549cd965ad7b9f160eefe53cbcdba01af341bea7ac7ba0aedeeb613ba
 apt-get update
-apt-get install -y --no-install-recommends ./*.deb
+apt-get install -y --no-install-recommends binutils ./*.deb
 rm -rf /var/lib/apt/lists/*
