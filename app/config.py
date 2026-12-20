@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     image_api_key: str = ""
     video_generation_url: str = ""  # opt-in private Shorts LTX service
     video_generation_token: str = ""
+    video_generation_socket: str = ""  # optional Unix socket transport for a network-disabled worker
     image_api_timeout: int = 420  # seconds to wait for one remote image (the Dell shim needs about 4 min per image on CPU)
     image_api_model: str = ""  # optional remote model id sent to the shim: hyper-sd15-8step-cfg | hyper-sd15-2step. Empty = the shim default (sd-turbo)
     image_model: str = "stabilityai/sd-turbo"

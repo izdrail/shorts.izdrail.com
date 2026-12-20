@@ -38,7 +38,7 @@ def install(api: FastAPI, ctx: App, tpl, client: LocalVideoClient | None = None)
         if not ctx.settings.video_generation_url:
             tpl.env.globals["ltx_enabled"] = False
             return
-        client = LocalVideoClient(ctx.settings.video_generation_url, ctx.settings.video_generation_token)
+        client = LocalVideoClient.from_settings(ctx.settings)
     tpl.env.globals["ltx_enabled"] = True
 
     @api.exception_handler(VideoBackendError)

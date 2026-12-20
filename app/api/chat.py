@@ -1,6 +1,7 @@
 """JSON API and pages for the chat workflow. All orchestration lives in ChatService."""
 from __future__ import annotations
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from urllib.parse import quote
@@ -14,6 +15,7 @@ from app.services.chat.service import ChatError, ChatService
 class Say(BaseModel):
     text: str = Field("", max_length=20000)
     mode: str = Field("", max_length=12)  # the kind chip: script | instruction | command ("" = auto)
+    scene_visual_mode: Literal["images", "ltx_video"] = "images"
 
 
 def install(api: FastAPI, ctx, tpl) -> ChatService:
@@ -79,9 +81,12 @@ def install(api: FastAPI, ctx, tpl) -> ChatService:
             raise HTTPException(409, str(exc))
 
     @api.post("/api/chat")
-    def chat_new(body: Say):
+    def chat_new(request: Request, body: Say):
+        if body.scene_visual_mode == "ltx_video" and request.headers.get("Sec-Fetch-Site") in {"cross-site", "same-site"}:
+            raise HTTPException(403, "Use the signed-in Shorts page to start a video Short")
         try:
-            pid = chat.start(body.text, body.mode if body.mode in ("script", "instruction") else "")
+            pid = chat.start(body.text, body.mode if body.mode in ("script", "instruction") else "",
+                             scene_visual_mode=body.scene_visual_mode)
         except ChatError as exc:
             raise HTTPException(422, str(exc)) from exc
         return {"project_id": pid}

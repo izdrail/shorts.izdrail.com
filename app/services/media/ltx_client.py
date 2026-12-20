@@ -21,17 +21,30 @@ RANGE = re.compile(r"bytes=(?:[0-9]{1,10}-[0-9]{0,10}|-[0-9]{1,10})").fullmatch
 
 
 class LocalVideoClient:
-    def __init__(self, url: str, token: str, transport=None):
+    def __init__(self, url: str, token: str, transport=None, *, socket: str = ""):
         u = urlsplit(url)
         if u.scheme not in ("http", "https") or not u.hostname or u.username or u.password or u.query or u.fragment:
             raise ValueError("set a private HTTP(S) video generation service URL")
         if len(token) < 32:
             raise ValueError("VIDEO_GENERATION_TOKEN requires at least 32 characters")
-        self.url, self.token, self.transport = url.rstrip("/"), token, transport
+        self.url, self.token, self.transport, self.socket = url.rstrip("/"), token, transport, socket
+
+    @classmethod
+    def from_settings(cls, settings):
+        url = settings.video_generation_url
+        if not url:
+            return None
+        socket = settings.video_generation_socket
+        if socket and (not Path(socket).is_absolute() or url.rstrip("/") != "http://ltx.internal"):
+            raise ValueError("The local LTX socket needs http://ltx.internal and an absolute path")
+        return cls(url, settings.video_generation_token, socket=socket) if socket else cls(url, settings.video_generation_token)
 
     def _client(self):
+        transport = self.transport
+        if self.socket:
+            transport = httpx.HTTPTransport(uds=self.socket, retries=0, trust_env=False)
         return httpx.Client(base_url=self.url + "/", headers={"Authorization": "Bearer " + self.token},
-                            timeout=httpx.Timeout(10, connect=4), follow_redirects=False, trust_env=False, transport=self.transport)
+                            timeout=httpx.Timeout(10, connect=4), follow_redirects=False, trust_env=False, transport=transport)
 
     @staticmethod
     def _job(jid: str):

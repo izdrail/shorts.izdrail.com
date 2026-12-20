@@ -26,7 +26,7 @@
     e.preventDefault();
     var text = box.value.trim(); if (!text || busy) return;
     busy = true; send.disabled = true; showErr('');
-    var p = pid ? api('/api/chat/' + pid + '/messages', { text: text }) : api('/api/chat', { text: text, mode: kindMode || '' });
+    var p = pid ? api('/api/chat/' + pid + '/messages', { text: text }) : api('/api/chat', { text: text, mode: kindMode || '', scene_visual_mode: $('scene-visual-mode')?.value || 'images' });
     if (!pid) send.textContent = 'Creating…';
     p.then(function (d) {
       box.value = ''; box.style.height = 'auto'; kindMode = ''; kindAuto = ''; if (!pid) showKind();
@@ -79,11 +79,13 @@
     var strip = el('div', 'strip');
     scenes.filter(function (s) { return s.needs_image; }).forEach(function (s) {
       var f = el('figure');
-      f.title = 'Click to replace this image';
-      f.onclick = function () { box.value = 'replace the image in scene ' + s.index + ' with '; box.focus(); };
+      if (s.media_kind !== 'video') {
+        f.title = 'Click to replace this image';
+        f.onclick = function () { box.value = 'replace the image in scene ' + s.index + ' with '; box.focus(); };
+      }
       if (s.image_url) { var im = el('img', 'im'); im.loading = 'lazy'; im.src = s.image_url; im.alt = 'Scene ' + s.index; f.appendChild(im); }
       else f.appendChild(el('div', 'im wait', 'waiting'));
-      f.appendChild(el('figcaption', '', 'Scene ' + s.index)); strip.appendChild(f);
+      f.appendChild(el('figcaption', '', 'Scene ' + s.index + (s.media_kind === 'video' ? ' · Video' : ''))); strip.appendChild(f);
     });
     if (strip.children.length) c.appendChild(strip);
     if (j.log && j.log.length) c.appendChild(el('div', 'log', j.log.slice(-3).join('\n')));

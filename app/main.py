@@ -45,7 +45,6 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
     tpl.env.filters["timestamp"] = lambda v: _t.strftime("%Y-%m-%d %H:%M", _t.localtime(v))
     from app.auth import install as install_auth
     install_auth(api, ctx.settings, tpl)  # refuses to start without ADMIN_USER / ADMIN_PASSWORD_HASH / SECRET_KEY
-    ctx.jobs.recover()
 
     from fastapi.exceptions import RequestValidationError
     from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -107,17 +106,23 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
             "style_choices": STYLE_CHOICES, "video_styles": video_styles_by_category(), "default_preset": saved.get("video_preset", ""), "xtts_ok": ctx.pipeline.tts.engines["xtts"].available()})
 
     @api.post("/projects")
-    def create_project(topic: str = Form(""), script_text: str = Form(""), source_url: str = Form(""),
+    def create_project(request: Request, topic: str = Form(""), script_text: str = Form(""), source_url: str = Form(""),
                        duration_s: float = Form(30), language: str = Form("en"), voice: str = Form("en_GB-alba-medium"),
                        tts_engine: str = Form("auto"), visual_source: str = Form("auto"), music: bool = Form(False),
                        sfx: bool = Form(False), captions: bool = Form(False), series_title: str = Form("Weekly Brief"),
                        offline: bool = Form(False), auto_render: bool = Form(False), music_track: str = Form(""),
+                       scene_visual_mode: str = Form("images"),
                        theme_preset: str = Form(""), custom_colors: bool = Form(False), pal_bg_top: str = Form(""),
                        pal_bg_bottom: str = Form(""), pal_panel: str = Form(""), pal_cream: str = Form(""),
                        pal_gold: str = Form(""), pal_gold_dim: str = Form(""), pal_frame_line: str = Form(""), image_style: str = Form(""), video_style: str = Form("")):
         from app.services.styles import style_ids
         if video_style and video_style not in style_ids(ctx.settings.root):
             raise HTTPException(422, "unknown video style")
+        if scene_visual_mode == "ltx_video":
+            if request.headers.get("Sec-Fetch-Site") in {"cross-site", "same-site"}:
+                raise HTTPException(403, "Use the signed-in Shorts page to start a video Short")
+            if not ctx.settings.video_generation_url:
+                raise HTTPException(422, "Local LTX is not enabled")
         pal = {}
         if custom_colors:
             pal = {k: v for k, v in {"bg_top": pal_bg_top, "bg_bottom": pal_bg_bottom, "panel": pal_panel, "cream": pal_cream,
@@ -125,7 +130,8 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
         try:
             req = GenerationRequest(topic=topic, script_text=script_text, source_url=source_url, duration_s=duration_s,
                                     language=language, voice=voice, tts_engine=tts_engine,
-                                    visual_source=VisualSource(visual_source), music=music, sfx=sfx, captions=captions,
+                                    visual_source=VisualSource(visual_source), scene_visual_mode=scene_visual_mode,
+                                    music=music, sfx=sfx, captions=captions,
                                     series_title=series_title, offline=offline, music_track=music_track,
                                     theme_preset=theme_preset, palette=pal, image_style=image_style if image_style in STYLE_CHOICES else "",
                                     **({"style_profile": video_style} if video_style else {}))
@@ -240,13 +246,20 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
     def edit_scene(pid: str, sid: str, narration: str = Form(None), headline: str = Form(None),
                    search_query: str = Form(None), kicker: str = Form(None), transition: str = Form(None)):
         project_or_404(pid)
+        video_mode = ctx.pipeline.request(pid).scene_visual_mode == "ltx_video"
+        if video_mode and ctx.jobs.active_jobs(pid):
+            raise HTTPException(409, "Wait for this project's active job to finish before editing scenes")
         try:
-            ctx.pipeline.edit_scene(pid, sid, narration=narration, headline=headline, search_query=search_query, kicker=kicker,
-                                    transition=transition)
+            plan = ctx.pipeline.edit_scene(pid, sid, narration=narration, headline=headline,
+                                           search_query=search_query, kicker=kicker, transition=transition)
         except StopIteration:
             raise HTTPException(404, "unknown scene")
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
+        if video_mode:
+            from app.services.media.ltx_scenes import needs_video
+            if any(needs_video(scene) for scene in plan.scenes):
+                ctx.jobs.submit(pid, "prepare", {"project_id": pid})
         return RedirectResponse(f"/projects/{pid}#{sid}", 303)
 
     @api.post("/projects/{pid}/scenes/{sid}/asset")
@@ -784,6 +797,8 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
     def health():
         return {"ok": True, "db": ctx.db.journal_mode()}
 
+    # Register all handlers, including chat actions, before resuming persisted jobs.
+    ctx.jobs.recover()
     return api
 
 

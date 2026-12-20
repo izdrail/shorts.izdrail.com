@@ -193,6 +193,21 @@ class Pipeline:
             ctx.progress("media", 0.55 + 0.25 * i / max(1, n), f"image {i}/{n} ready")
 
     def media(self, pid: str, plan: ScenePlan, req: GenerationRequest, ctx: JobContext | None = None, strict: bool = True) -> ScenePlan:
+        if req.scene_visual_mode == "ltx_video":
+            # The synchronous storyboard edit saves changes; the caller queues preparation.
+            if not strict and ctx is None:
+                return plan
+            from app.services.media.ltx_client import LocalVideoClient
+            from app.services.media.ltx_scenes import LtxSceneGenerator
+            client = LocalVideoClient.from_settings(self.s)
+            if client is None:
+                raise ValueError("Local LTX is not enabled. Choose sliding images or enable the private video worker.")
+            def save_clip(index, count):
+                self.save_plan(pid, plan)
+                if ctx:
+                    ctx.progress("media", .55 + .25 * index / count, f"video {index}/{count} ready")
+            return LtxSceneGenerator(client).populate(self.pdir(pid), plan, self.lib, self.discovery._choice,
+                                                      save_clip, ctx)
         if ctx:
             ctx.progress("media", 0.55, "finding visuals")
         allow_offline = req.offline or req.visual_source == VisualSource.offline
@@ -247,6 +262,8 @@ class Pipeline:
             sc.transition = transition
         if search_query is not None and search_query.strip() != sc.search_query:
             sc.search_query = search_query.strip()
+            if req.scene_visual_mode == "ltx_video":
+                sc.visual_description = sc.search_query
             sc.media = None
         if changed_text:
             plan = self.voice(pid, plan, req)  # per-beat TTS is cached; only the edited beat is synthesised

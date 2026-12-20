@@ -29,6 +29,7 @@ class GenerationRequest(BaseModel):
     voice: str = "en_GB-alba-medium"
     tts_engine: str = "auto"  # auto | xtts | coqui | piper | gtts | videos_repo
     visual_source: VisualSource = VisualSource.auto
+    scene_visual_mode: Literal["images", "ltx_video"] = "images"
     music: bool = True
     sfx: bool = True
     captions: bool = False
