@@ -48,7 +48,7 @@ export function clipPanel(s){
   row('Timeline out',frameVal(c.start+c.length,d))+row('Playback speed',fnum('clip.speed',c.speed,.25,4,.05))+
   row('Reverse',check('clip.reverse',c.reverse))+row('Mute source audio',check('clip.silent',c.silent));
  const transform=section('Transform')+split(...[['X', 'x',-2,2,.01],['Y','y',-2,2,.01],['Scale','scale',.05,4,.01],['Rotation','rotation',-360,360,1],['Opacity','opacity',0,1,.01]].map(([n,k,l,h,i])=>row(n,fnum('clip.'+k,c[k],l,h,i))));
- return panel('Inspector',core+(t.kind==='audio'?'':transform)+section('Applied effects',pill(c.effects.filter(x=>x.enabled).length))+pad(tools(B('Effects','workspace',{view:'Effects'}),B('Split at playhead','split'),B('Relink media','workspace',{view:'Media'}))), '', 'Positions and lengths use sequence frames');
+ return panel('Inspector',(c.narration?section('Scene narration')+pad(tools(B('Edit & regenerate','edit-narration'))):'')+core+(t.kind==='audio'?'':transform)+section('Applied effects',pill(c.effects.filter(x=>x.enabled).length))+pad(tools(B('Effects','workspace',{view:'Effects'}),B('Split at playhead','split'),B('Relink media','workspace',{view:'Media'}))), '', 'Positions and lengths use sequence frames');
 }
 export const TRANSITIONS=['dissolve','fade-in','fade-out','wipe','slide','push','zoom'];
 function effectSection(s,c,track=false){
@@ -102,7 +102,8 @@ export function titleProps(s){
 export function audioProps(s){
  const c=lookup(s.doc,s.clip)?.c,t=s.doc.tracks.find(x=>x.id===s.track);
  const cfx=c?section(c.name)+row('Clip gain (dB)',fnum('clip.gain',c.gain,-60,18,.5))+row('Fade in (frames)',fnum('clip.fade_in',c.fade_in,0,c.length))+row('Fade out (frames)',fnum('clip.fade_out',c.fade_out,0,c.length))+section('Clip effects')+effectSection(s,c):pad('<p>Select an audio clip to edit its gain and fades.</p>');
- return panel('Audio effects',cfx+(t?section(t.name)+row('Duck under other tracks',check('track.duck',t.duck,{tid:t.id}))+row('Add track effect',sel('track-fx','',[['','Choose…'],...(s.caps.audio_effects||[])],{tid:t.id}))+effectSection(s,t,true):''),'','Clip gains and audio effects run before the track mixer');
+ const speech=section('Scene narration')+pad(tools(B('New narration','new-narration'),...(c?.narration?[B('Edit & regenerate','edit-narration')]:[])));
+ return panel('Audio effects',speech+cfx+(t?section(t.name)+row('Duck under other tracks',check('track.duck',t.duck,{tid:t.id}))+row('Add track effect',sel('track-fx','',[['','Choose…'],...(s.caps.audio_effects||[])],{tid:t.id}))+effectSection(s,t,true):''),'','Clip gains and audio effects run before the track mixer');
 }
 export function mixer(s){
  const d=s.doc;

@@ -20,6 +20,7 @@ class EditorStore:
                 body TEXT NOT NULL, updated REAL NOT NULL, PRIMARY KEY(project_id, revision));
             CREATE TABLE IF NOT EXISTS editor_recovery(project_id TEXT NOT NULL, client TEXT NOT NULL,
                 revision INTEGER NOT NULL, body TEXT NOT NULL, updated REAL NOT NULL, PRIMARY KEY(project_id, client));
+            CREATE TABLE IF NOT EXISTS editor_voice_profiles(project_id TEXT PRIMARY KEY, settings TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS editor_media(id TEXT PRIMARY KEY, data TEXT NOT NULL, created REAL NOT NULL);
             ''')
 
@@ -27,13 +28,20 @@ class EditorStore:
         with self.db.conn() as c:
             return [dict(r) for r in c.execute('SELECT id,title,revision,created,updated FROM editor_projects ORDER BY updated DESC LIMIT 500')]
 
-    def new(self, doc: Document, *, source_id=None):
+    def new(self, doc: Document, *, source_id=None, voice_profile=None):
         pid = source_id or uid()
         now = time.time()
         with self.db.conn() as c:
-            c.execute('INSERT INTO editor_projects VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',
-                      (pid, doc.title, 1, doc.model_dump_json(), now, now))
+            row = c.execute('INSERT INTO editor_projects VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',
+                            (pid, doc.title, 1, doc.model_dump_json(), now, now))
+            if row.rowcount and voice_profile:
+                c.execute('INSERT INTO editor_voice_profiles VALUES(?,?)', (pid,json.dumps(voice_profile)))
         return self.read(pid)
+
+    def voice_profile(self, pid):
+        with self.db.conn() as c:
+            row = c.execute('SELECT settings FROM editor_voice_profiles WHERE project_id=?', (pid,)).fetchone()
+        return json.loads(row[0]) if row else None
 
     def read(self, pid):
         with self.db.conn() as c:

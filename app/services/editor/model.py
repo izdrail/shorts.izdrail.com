@@ -83,6 +83,8 @@ class Clip(Model):
     start: Frame = 0
     length: Frame
     source_in: Frame = 0
+    narration: Annotated[str, Field(min_length=1, max_length=20000)] | None = None
+    narration_lead: Frame = 0
     speed: float = Field(default=1., ge=.25, le=4.)
     reverse: bool = False
     silent: bool = False
@@ -103,6 +105,8 @@ class Clip(Model):
             raise ValueError("Clip must have positive duration and end within the supported timeline")
         if (self.asset is None) == (self.text is None):
             raise ValueError("Clip needs exactly one media asset or title")
+        if self.narration is not None and self.asset is None:
+            raise ValueError("Narration text needs a source audio clip")
         if max(self.fade_in, self.fade_out) > self.length:
             raise ValueError("Fade extends outside clip")
         for kind, keys in self.keys.items():

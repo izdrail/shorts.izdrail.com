@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import io
 import json
 import shutil
 import subprocess
+import wave
 from pathlib import Path
 from uuid import uuid4
 
@@ -252,11 +254,14 @@ def test_script_handoff_requires_completed_chat_and_reopens_saved_edit(app_fixtu
     ctx, c = app_fixture
     login(c)
     # Keep the real Chat API and project creation; control the worker status and fixture assets.
+    enqueue = ctx.jobs._enqueue
     monkeypatch.setattr(ctx.jobs, '_enqueue', lambda jid: None)
     start = c.post('/api/chat', json={'mode': 'script', 'text': 'Light rises above the valley. The river runs toward the sea.'})
     assert start.status_code == 200 and start.json()['open_editor'] is True
     pid = start.json()['project_id']
     url = f'{P}/from-script/{pid}'
+    req = ctx.pipeline.request(pid).model_copy(update={'tts_engine':'kokoro','voice':'af_heart','language':'en_GB','voice_speed':1.25})
+    ctx.db.update_project(pid, request=req.model_dump(mode='json'))
     assert c.post(url).status_code == 403
     assert c.post(url, headers={**H, 'Sec-Fetch-Site': 'cross-site'}).status_code == 403
     assert c.get(f'/api/chat/{pid}').json()['editor_ready'] is False
@@ -265,15 +270,17 @@ def test_script_handoff_requires_completed_chat_and_reopens_saved_edit(app_fixtu
 
     d = ctx.pipeline.pdir(pid)
     wav = d/'voice.wav'
-    cli('-f', 'lavfi', '-i', 'sine=frequency=440:duration=4', wav)
+    cli('-f', 'lavfi', '-i', 'sine=frequency=440:duration=3.85:sample_rate=24000', wav)
     music = d/'hf/assets/audio/music.wav'
     music.parent.mkdir(parents=True)
     shutil.copyfile(wav, music)
     source = tmp_path/'scene.mp4'
     cli('-f', 'lavfi', '-i', 'color=c=blue:s=360x640:r=30:d=2', '-c:v', 'libx264', '-threads:v', '1', source)
     art = ctx.pipeline.lib.add_video(source, '0'*32, 'Generated B-roll')
-    plan = ScenePlan(width=360,height=640,duration=4,voice_path=str(wav),scenes=[Scene(id='s1',index=0,start=0,end=4,
-        headline='Valley',narration='Light rises above the valley.',media=MediaChoice(asset_id=art['id'],path=art['path'],kind='video'))])
+    plan = ScenePlan(width=360,height=640,duration=4,voice_path=str(wav),scenes=[Scene(id='s1',index=0,start=0,end=2.613,
+        headline='Valley',narration='Light rises above the valley.',media=MediaChoice(asset_id=art['id'],path=art['path'],kind='video')),
+        Scene(id='s2',index=1,start=2.613,end=4,headline='River',narration='The river runs toward the sea.',
+              media=MediaChoice(asset_id=art['id'],path=art['path'],kind='video'))])
     ctx.pipeline.save_plan(pid, plan)
     shutil.copyfile(source, d/'final.mp4')
     ctx.db.update_project(pid, status='done', output=str(d/'final.mp4'))
@@ -294,15 +301,94 @@ def test_script_handoff_requires_completed_chat_and_reopens_saved_edit(app_fixtu
     doc = c.get(f'{P}/projects/{edit}').json()['document']
     tracks = {t['name']:t['clips'] for t in doc['tracks']}
     assert tracks['Titles'][0]['text']['text'] == 'Valley'
-    assert [(x['start'],x['length'],x['asset']) for x in tracks['Main video']] == [(0,60,art['id']),(60,60,art['id'])]
-    assert tracks['Narration'][0]['length'] == tracks['Music'][0]['length'] == 120
+    assert [(x['start'],x['length'],x['asset']) for x in tracks['Main video']] == [
+        (0,60,art['id']),(60,18,art['id']),(78,42,art['id'])]
+    voice = tracks['Narration']
+    assert [(x['name'], x['start'], x['length'], x['source_in']) for x in voice] == [
+        ('Scene 01 narration', 0, 78, 0), ('Scene 02 narration', 78, 42, 0)]
+    assert voice[0]['asset'] != voice[1]['asset']
+    assert [x['narration'] for x in voice] == ['Light rises above the valley.','The river runs toward the sea.']
+    with wave.open(str(wav), 'rb') as original:
+        pcm = original.readframes(original.getnframes())
+    rebuilt = b''
+    for x in voice:
+        blob = c.get(f"{P}/media/{x['asset']}/file")
+        assert blob.status_code == 200
+        with wave.open(io.BytesIO(blob.content), 'rb') as segment:
+            assert (segment.getframerate(),segment.getnframes()) == (24000,x['length']*800)
+            rebuilt += segment.readframes(segment.getnframes())
+    # Concatenating the scene files reproduces every source PCM byte. Only the final visual hold adds silence.
+    assert rebuilt[:len(pcm)] == pcm
+    assert len(rebuilt) == 4*24000*2 and set(rebuilt[len(pcm):]) == {0}
+    assert tracks['Music'][0]['length'] == 116
     assert tracks['Music'][0]['gain'] == pytest.approx(-4.437, abs=.01)
     doc['title'] = 'Keep my editor changes'
+    voice[1]['length'] -= 1
     assert put(c,edit,1,doc).status_code == 200
     assert c.post(url,headers=H).json() == {'id':edit,'warnings':[],'created':False}
-    assert c.get(f'{P}/projects/{edit}').json()['title'] == doc['title']
+    reopened = c.get(f'{P}/projects/{edit}').json()
+    assert reopened['title'] == doc['title'] and reopened['document']['tracks'][4]['clips'][1]['length'] == 41
     assert len(c.get(P+'/projects').json()['projects']) == 1
     assert ctx.pipeline.load_plan(pid) == plan and (d/'final.mp4').read_bytes() == source.read_bytes()
+
+    # Editor TTS uses the captured project voice even after the source request changes.
+    changed = req.model_copy(update={'tts_engine':'piper','voice':'different-voice','voice_speed':1.0})
+    ctx.db.update_project(pid, request=changed.model_dump(mode='json'))
+    monkeypatch.setattr(ctx.jobs, '_enqueue', enqueue)
+    short = tmp_path/'rewritten.wav'
+    cli('-f', 'lavfi', '-i', 'sine=frequency=550:duration=1.2:sample_rate=24000', short)
+    calls = []
+
+    def speak(text, **voice):
+        calls.append((text,voice))
+        return wav if text == 'Does not fit' else short
+
+    monkeypatch.setattr(ctx.pipeline.tts, 'speak', speak)
+    root = f'{P}/projects/{edit}'
+
+    def synth(text, **slot):
+        res=c.post(root+'/generate',headers=H,json={'kind':'scene_voice','text':text,'fps':30,**slot})
+        assert res.status_code==202,res.text
+        jid=res.json()['id']
+        return ctx.jobs.wait(jid,10),root+f'/jobs/{jid}/result'
+
+    job,output=synth('The valley glows.',length=78,lead=12,keep_length=True)
+    assert job['status']=='done',job['error']
+    replacement=c.get(output).json()
+    assert replacement['narration']=='The valley glows.' and replacement['length']==78 and replacement['lead']==12
+    blob=c.get(f"{P}/media/{replacement['asset']['id']}/file").content
+    with wave.open(io.BytesIO(blob),'rb') as segment, wave.open(str(short),'rb') as generated:
+        assert segment.getnframes()==78*800
+        data=segment.readframes(segment.getnframes()); spoken=generated.readframes(generated.getnframes())
+        assert data[:12*1600]==bytes(12*1600) and data[12*1600:12*1600+len(spoken)]==spoken
+    job,_=synth('Does not fit',length=30,keep_length=True)
+    assert job['status']=='failed' and 'slot is 1.00s' in job['error']
+    job,output=synth('A new scene voice.')
+    assert job['status']=='done' and c.get(output).json()['length']==36
+    assert len(calls)==3 and all(v=={'engine':'kokoro','voice':'af_heart','language':'en_GB','speed':1.25} for _,v in calls)
+    assert c.get(root).json()==reopened  # generating a file is not a hidden edit or save
+
+    # Only the opted-in edit uses the replacement, including on actual export.
+    edited=reopened['document']
+    clip=edited['tracks'][4]['clips'][0]
+    clip.update(asset=replacement['asset']['id'],narration=replacement['narration'],narration_lead=replacement['lead'])
+    edited['tracks'][5]['muted']=True
+    assert put(c,edit,reopened['revision'],edited).status_code==200
+    res=c.post(root+'/render',headers=H,json={'document':edited})
+    assert res.status_code==202,res.text
+    jid=res.json()['id']
+    render=ctx.jobs.wait(jid,20)
+    assert render['status']=='done',render['log']
+    export_file=tmp_path/'scene-narration-export.mp4'
+    export_file.write_bytes(c.get(f'{root}/jobs/{jid}/result').content)
+    from array import array
+    samples=array('h');samples.frombytes(cli('-i',export_file,'-map','0:a:0','-ac','1','-ar','8000','-f','s16le','-'))
+    def measured_hz(start):
+        part=samples[start:start+3200]
+        return sum(x<=0<y for x,y in zip(part,part[1:]))/.4
+    assert measured_hz(6400)==pytest.approx(550,abs=6)
+    assert measured_hz(22400)==pytest.approx(440,abs=6)
+    assert (d/'final.mp4').read_bytes()==source.read_bytes()
 
     # A finished Classic job can still be imported manually, but cannot trigger this Chat handoff.
     classic = ctx.pipeline.create(GenerationRequest(topic='Classic fixture', script_text='Manual project.'))

@@ -51,13 +51,16 @@ class Subtitles(Model):
 
 
 class Generate(Model):
-    kind: Literal['image','voice','script','captions','advice']
-    text: str=Field(default='',max_length=4000)
+    kind: Literal['image','voice','script','captions','advice','scene_voice']
+    text: str=Field(default='',max_length=20000)
     asset: Id | None=None
     language: Literal['en','en_GB']='en'
     fps: Literal[24,25,30,50,60]=30
     at: Frame=0
     document: Document | None=None
+    length: Frame=0
+    lead: Frame=0
+    keep_length: bool=False
 
 
 def install(api: FastAPI,ctx,tpl):
@@ -76,6 +79,19 @@ def install(api: FastAPI,ctx,tpl):
         limit=media.limit+128*1024 if request.headers.get('Content-Type','').startswith('multipart/form-data') else 4*1024**2
         if size>limit:raise HTTPException(413,'Editor request is too large')
     WD=[Depends(write)]
+
+    def configured_voice(req):
+        engine,voice=ctx.pipeline.tts.resolve(req.tts_engine,req.voice)
+        return {'engine':engine,'voice':voice,'language':req.language,'speed':req.voice_speed}
+
+    def scene_voice_profile(pid):
+        profile=store.voice_profile(pid)
+        if profile:return profile
+        if re.fullmatch(r'src_[a-z0-9_]{4,35}',pid):
+            source=pid[4:].replace('_','-')
+            if not ctx.db.get_project(source):raise HTTPException(422,'The original voice settings are not available')
+            return configured_voice(ctx.pipeline.request(source))
+        return {'engine':'piper','voice':ctx.settings.piper_voice,'language':'en','speed':1.0}
 
     def known(pid):
         try:return store.read(pid)
@@ -142,6 +158,12 @@ def install(api: FastAPI,ctx,tpl):
             voice=ctx.settings.piper_voice
             path=ctx.pipeline.tts.speak(g.text,engine='piper',voice=voice,language=g.language)
             with path.open('rb') as f:data={'asset': media.add(f,'Generated narration.wav','ai-voice')}
+        elif g.kind=='scene_voice':
+            from app.services.editor.migrate import generated_voice
+            path=ctx.pipeline.tts.speak(g.text,**p['voice_profile'])
+            j.check_cancel()
+            a,length=generated_voice(path,g.fps,g.length,g.lead,g.keep_length,media)
+            data={'asset':a,'length':length,'lead':g.lead,'narration':g.text}
         elif g.kind=='script':
             s=ctx.pipeline.scripts.generate(GenerationRequest(topic=g.text))
             data={'text':'\n'.join(s.narration),'title':s.title}
@@ -282,7 +304,8 @@ def install(api: FastAPI,ctx,tpl):
                 raise HTTPException(409,'The script Short has not finished generating')
             if not (ctx.pipeline.pdir(pid)/'final.mp4').is_file():raise HTTPException(422,'The generated MP4 is missing')
             d,warnings=storyboard(pid,p,generated=True)
-            return {'id':store.new(d,source_id=edit)['id'],'warnings':warnings,'created':True}
+            return {'id':store.new(d,source_id=edit,voice_profile=configured_voice(ctx.pipeline.request(pid)))['id'],
+                    'warnings':warnings,'created':True}
 
     @api.post(PREFIX+'/legacy/{pid}',status_code=201,dependencies=WD)
     def import_legacy(pid:str):
@@ -366,12 +389,19 @@ def install(api: FastAPI,ctx,tpl):
 
     @api.post(PREFIX+'/projects/{pid}/generate',status_code=202,dependencies=WD)
     def generate(pid:str,data:Generate):
+        if data.kind!='scene_voice' and len(data.text)>4000:raise HTTPException(422,'Use at most 4,000 characters')
         if data.kind=='advice' and (data.document is None or not ctx.pipeline.scripts.llm):
             raise HTTPException(422,'Edit suggestions require a timeline and a configured writing model')
         if data.kind=='captions':
             if not data.asset or not asset(data.asset)['audio']:raise HTTPException(422,'Choose a source with audio')
         elif not data.text:raise HTTPException(422,'Provide a prompt or narration text')
-        return submit(pid,'editor_generate',{'data':data.model_dump()})
+        params={'data':data.model_dump()}
+        if data.kind=='scene_voice':
+            known(pid)
+            if (data.keep_length and not 0 < data.length <= data.fps*600) or (data.lead and (not data.keep_length or data.lead>=data.length)):
+                raise HTTPException(422,'Choose a narration slot of up to ten minutes with room after its lead-in')
+            params['voice_profile']=scene_voice_profile(pid)
+        return submit(pid,'editor_generate',params)
 
     @api.post(PREFIX+'/projects/{pid}/render',status_code=202,dependencies=WD)
     def queue(pid:str,request:RenderRequest):
