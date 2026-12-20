@@ -11,7 +11,7 @@ const s={pid:'',rev:0,doc:null,view:'Projects',track:null,clip:null,sel:new Set(
  saved:'',serial:0,play:0,zoom:prefs.zoom||48,snap:prefs.snap!==false,tool:'select',layouts:prefs.layouts||{},mode:'program',
  preview:null,previewPending:null,quality:prefs.quality||'half',meters:null,clipboard:[],waves:{},preset:'YouTube Shorts',generation:null,ltx:null,auto:prefs.auto===true};
 let past=[],future=[],mediaSeq=0,pollTimer,toastTimer,searchTimer,saveBusy=false,previewTimer,scrollFrame,gesture,gestureMove;
-let liveAudio,analyser;
+let liveAudio,analyser,voicePending=false;
 const LANES=$('lanes'), PLAYER=$('player');
 const pending=j=>j&&['running','queued'].includes(j.status);
 const root=pid=>`${A}/projects/${encodeURIComponent(pid||s.pid)}`;
@@ -407,9 +407,68 @@ function generatorDialog(){
  dialog('Generators',`<p>Generated assets appear in the media bin. Existing clips are not changed. Edit suggestions use your goal and timeline structure, not media contents.</p>
  <form class="dlg-main" data-form="generate"><label>Tool <select name="kind"><option value="image">Generate still image</option><option value="voice">Generate narration · default female Piper voice</option><option value="script">Write a script</option>${aid?'<option value="captions">Transcribe selected source</option>':''}${s.caps.llm?'<option value="advice">Suggest timeline edits</option>':''}${s.caps.ltx?'<option value="video">Generate local LTX video</option>':''}</select></label><input type="hidden" name="asset" value="${E(aid)}"><label>Prompt or exact narration<textarea name="prompt" maxlength="4000"></textarea></label><label>Video profile<select name="profile"><option value="vertical-preview">Vertical preview</option><option value="vertical-10s">Vertical 10 seconds</option></select></label><button type="submit" class="primary">Start generation</button></form>
  <div id="gen-status" class="block" aria-live="polite"></div><video id="ltx-preview" class="ltx-preview" controls playsinline disableremoteplayback hidden></video><div class="tools" id="gen-actions"></div>
- ${!s.caps.ltx?'<p>Local video generation is not enabled on this server.</p>':''}${B('Open job history','workspace',{view:'Export'})}`);
+ ${!s.caps.ltx?'<p>Local video generation is not enabled on this server.</p>':''}${B('New narration on timeline','new-narration')}${B('Open job history','workspace',{view:'Export'})}`);
  if(s.ltx)pollLtx().catch(err);
  else if(s.generation)pollGeneration(s.generation.pid,s.generation.id).catch(err);
+}
+function narrationDialog(replace=false,text=''){
+ const d=requireDoc(),h=replace?editable():null;
+ if(h&&(h.t.kind!=='audio'||!h.c.narration))throw new Error('Select a scene narration clip first.');
+ if(voicePending)throw new Error('Wait for the current narration job to finish.');
+ const at=h?h.c.start:s.play;
+ const note=h?'Replaces the selected audio in its current slot. Position, length, gain and fades stay the same. The new voice starts with fresh source trim and playback settings. If it does not fit, the old clip stays unchanged.':'Adds a new clip on the Narration track at the playhead. Move the playhead to an empty slot if needed.';
+ dialog(h?'Edit scene narration':'New scene narration',`<p class="mono">${timecode(at,d.fps)}</p><p>${note}</p>
+ <form class="dlg-main" data-form="narration" data-clip="${E(h?.c.id||'')}" data-at="${at}">
+ <label>Narration text<textarea name="text" rows="6" maxlength="20000" required>${E(h?.c.narration||text)}</textarea></label>
+ <button type="submit" class="primary">${h?'Regenerate this scene':'Generate and add to timeline'}</button>
+ <div data-narration-status aria-live="polite"></div></form>`);
+}
+async function submitNarration(form,text){
+ const d=requireDoc(),pid=s.pid,fps=d.fps,id=form.dataset.clip,h=id?editable(id):null,at=Number(form.dataset.at);
+ if(!text)throw new Error('Enter the narration text.');
+ if(voicePending)throw new Error('Wait for the current narration job to finish.');
+ const track=h?.t||d.tracks.find(t=>t.kind==='audio'&&t.name==='Narration');
+ if(track?.locked)throw new Error('Unlock the Narration track first.');
+ if(!h&&track?.clips.some(c=>c.start<=at&&c.start+c.length>at))throw new Error('Move the playhead to an empty part of the Narration track.');
+ const limitAt=Math.min(limit,...(track?.clips.filter(c=>c.start>at).map(c=>c.start)||[]));
+ if(!h&&limitAt<=at)throw new Error('There is no room at the playhead.');
+ const fingerprint=h?JSON.stringify(h.c):null,oldTrack=track?.id;
+ const lead=h?clamp(Math.round(((h.c.narration_lead||0)-h.c.source_in)/h.c.speed),0,h.c.length-1):0;
+ const status=form.querySelector('[data-narration-status]');
+ voicePending=true;
+ try{
+  status.textContent='Queuing voice generation…';
+  let j=await fetchJSON(root(pid)+'/generate','POST',{kind:'scene_voice',text,fps,length:h?h.c.length:limitAt-at,lead,keep_length:!!h});
+  while(pending(j)){
+   status.textContent=j.status==='queued'?'Waiting for the voice engine…':'Generating this narration…';
+   await new Promise(resolve=>setTimeout(resolve,1400));
+   j=await fetchJSON(`${root(pid)}/jobs/${encodeURIComponent(j.id)}`);
+  }
+  if(j.status!=='done')throw new Error(j.error||`Narration ${j.status}`);
+  const x=await fetchJSON(result(j.id,pid));
+  if(s.pid!==pid||s.doc?.fps!==fps)throw new Error('Project changed. The generated audio is in the media bin, but was not applied.');
+  storeInfo(x.asset);
+  mutate(doc=>{
+   if(id){
+    const current=lookup(doc,id);
+    if(!current||current.t.id!==oldTrack||current.t.locked||JSON.stringify(current.c)!==fingerprint)
+     throw new Error('The narration clip changed. The generated audio is in the bin, but was not applied.');
+    Object.assign(current.c,{asset:x.asset.id,narration:x.narration,narration_lead:x.lead,source_in:0,speed:1,reverse:false});
+   }else{
+    let t=oldTrack?doc.tracks.find(t=>t.id===oldTrack):doc.tracks.find(t=>t.kind==='audio'&&t.name==='Narration');
+    if(oldTrack&&!t||t?.locked||t?.clips.some(c=>c.start<at+x.length&&c.start+c.length>at))
+     throw new Error('That narration slot changed. The generated audio is in the bin, but was not applied.');
+    if(!t){t=trackDefault('audio','Narration');doc.tracks.push(t);}
+    const c={...clipDefault(),name:'New scene narration',asset:x.asset.id,narration:x.narration,narration_lead:x.lead,start:at,length:x.length};
+    t.clips.push(c);s.sel=new Set([c.id]);s.clip=c.id;s.track=t.id;
+   }
+   doc.assets[x.asset.id]='Generated scene narration';
+  });
+  if(form.isConnected)close();
+  await mediaLoad();await refreshJobs();
+  notify(id?'Scene narration regenerated. Save to keep this edit.':'Narration added. Save to keep this edit.');
+ }catch(e){status.textContent=e.message;throw e;}
+ finally{voicePending=false;}
 }
 function genDraw(text,actions=''){const z=$('gen-status'),a=$('gen-actions');if(z)z.textContent=text;if(a)a.innerHTML=actions;}
 async function pollGeneration(pid,id){
@@ -439,6 +498,7 @@ async function submitForm(event){
   if(k==='new'){if(dirty()){await recovery();}const x=await fetchJSON(A+'/projects','POST',{title:f.get('title'),shape:f.get('shape'),fps:Number(f.get('fps'))});close();await openProject(x.id,x,{ignoreDirty:true});}
   if(k==='track'){const tid=form.dataset.tid;
    mutate(d=>{let t=tid?d.tracks.find(t=>t.id===tid):null;if(!t){t=trackDefault(f.get('kind'),f.get('name'));d.tracks.unshift(t);}if(t.locked)throw new Error('Unlock the track first.');t.name=f.get('name');t.group=f.get('group')||'';s.track=t.id;});close();}
+  if(k==='narration')await submitNarration(form,f.get('text')?.trim());
   if(k==='generate'){
    const d=requireDoc(), kind=f.get('kind'),text=f.get('prompt')?.trim()||'';if(!text&&kind!=='captions')throw new Error('Enter a prompt or narration text.');
    if(kind==='video'){
@@ -576,6 +636,8 @@ async function act(k,data={}){
   case 'cancel-job':{
    await fetchJSON(`${root()}/jobs/${encodeURIComponent(data.job)}/cancel`,'POST',{});await refreshJobs();if($('gen-status'))genDraw('Cancellation requested');return;}
   case 'generators':return generatorDialog();
+  case 'new-narration':return narrationDialog();
+  case 'edit-narration':return narrationDialog(true);
   case 'generation-result':return useResult(data.job);
   case 'copy-script':return navigator.clipboard.writeText($('script-copy').value).then(()=>notify('Script copied'));
   case 'script-voice':{

@@ -48,10 +48,13 @@ def fixture_app():
         shutil.copyfile(media/'forest-morning.mp4', final)
         ctx.pipeline.save_script(pid, Script(title='Script handoff fixture', hook=req.script_text, sections=[]))
         ctx.pipeline.save_plan(pid, ScenePlan(width=360,height=640,duration=32,voice_path=str(voice),scenes=[
-            Scene(id='opening',index=0,start=0,end=32,narration=req.script_text,headline='The valley wakes',
+            Scene(id='opening',index=0,start=0,end=14,narration='The morning light reaches the valley.',headline='The valley wakes',
+                  media=MediaChoice(asset_id=a['id'],path=a['path'],kind='video')),
+            Scene(id='forest',index=1,start=14,end=32,narration='The quiet forest wakes beneath the granite cliff.',headline='Beneath the granite cliff',
                   media=MediaChoice(asset_id=a['id'],path=a['path'],kind='video'))]))
         ctx.db.update_project(pid, status='done', output=str(final))
 
+    ctx.pipeline.tts.speak = lambda text, **settings: media/'generated-voice.wav'
     chat.execute = render_fixture
     return app
 
@@ -83,6 +86,8 @@ def run(out, photos, chrome):
         else:Image.new('RGB',(360,640),'#927135').save(still)
         for p,f in [(audio,420),(music,554)]:
             subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i',f'sine=frequency={f}:duration=32',str(p)],check=True,timeout=20)
+        subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','sine=frequency=640:duration=1.2:sample_rate=24000',
+                        str(src/'generated-voice.wav')],check=True,timeout=20)
         (src/'guide.srt').write_text('1\n00:00:00,700 --> 00:00:02,700\nBefore the valley wakes.\n\n2\n00:00:03,000 --> 00:00:05,400\nThe hills catch the light.\n')
         with (src/'studio.log').open('w+b') as log:
             proc=subprocess.Popen([sys.executable,'-m','uvicorn','scripts.editor_browser_smoke:fixture_app','--factory','--host','127.0.0.1','--port',str(port),'--log-level','warning'],cwd=root,env=env,stdout=log,stderr=log)
@@ -201,8 +206,10 @@ def run(out, photos, chrome):
                     expect(page).to_have_url(re.compile(r'/editor/src_[a-z0-9_]+$'),timeout=22000)
                     edit_url=page.url
                     expect(track('Main video').locator('.clip')).to_have_count(2)
-                    expect(track('Titles').locator('.clip')).to_have_count(1)
-                    expect(track('Narration').locator('.clip')).to_have_count(1)
+                    expect(track('Titles').locator('.clip')).to_have_count(2)
+                    expect(track('Narration').locator('.clip')).to_have_count(2)
+                    expect(track('Narration').locator('.clip').first).to_contain_text('Scene 01 narration')
+                    expect(track('Narration').locator('.clip').last).to_contain_text('Scene 02 narration')
                     expect(track('Music').locator('.clip')).to_have_count(1)
                     expect(page.locator('#source-chat')).to_have_text('Source Chat')
                     expect(page.locator('#frame-note')).to_contain_text('Sequence',timeout=22000)
@@ -213,6 +220,33 @@ def run(out, photos, chrome):
                     if out:
                         click('fit-timeline')
                         page.screenshot(path=out/'09-script-opens-editor.png')
+                    auto_id=edit_url.rsplit('/',1)[-1]
+                    doc_path=base+'/api/editor/projects/'+auto_id
+                    before=page.request.get(doc_path).json()['document']['tracks'][4]['clips']
+                    nav('Audio')
+                    track('Narration').locator('.clip').first.click(position={'x':16,'y':10})
+                    click('edit-narration')
+                    form=page.locator('[data-form=narration]')
+                    expect(form.locator('[name=text]')).to_have_value('The morning light reaches the valley.')
+                    form.locator('[name=text]').fill('A brighter morning crosses the valley.')
+                    if out:page.screenshot(path=out/'10-edit-scene-narration.png')
+                    form.get_by_role('button',name='Regenerate this scene').click()
+                    expect(page.locator('#toast')).to_contain_text('Scene narration regenerated',timeout=15000)
+                    click('save');expect(page.locator('#status-left')).to_contain_text('Saved')
+                    revised=page.request.get(doc_path).json()['document']['tracks'][4]['clips']
+                    assert revised[0]['asset']!=before[0]['asset'] and revised[0]['length']==before[0]['length']
+                    assert revised[0]['narration']=='A brighter morning crosses the valley.' and revised[1]==before[1]
+                    click('fit-timeline')
+                    page.locator('.ruler-lane').click(position={'x':32*int(page.locator('[data-field=zoom]').input_value())+1,'y':13})
+                    click('new-narration')
+                    form.locator('[name=text]').fill('One more line after the forest.')
+                    form.get_by_role('button',name='Generate and add to timeline').click()
+                    expect(track('Narration').locator('.clip')).to_have_count(3,timeout=15000)
+                    click('save');expect(page.locator('#status-left')).to_contain_text('Saved')
+                    again=page.request.get(doc_path).json()['document']['tracks'][4]['clips']
+                    assert again[:2]==revised and again[2]['start']==960 and again[2]['narration']=='One more line after the forest.'
+                    if out:
+                        click('fit-timeline');page.screenshot(path=out/'11-regenerated-and-new-narration.png')
                     page.locator('#source-chat').click()
                     expect(page).to_have_url(re.compile(r'/chat/[^?]+$'))
                     expect(page.locator('#result video')).to_be_visible()
@@ -226,7 +260,7 @@ def run(out, photos, chrome):
                     expect(page.get_by_role('button',name='Open in editor')).to_have_count(0)
                     browser.close()
                     assert not errors,errors
-                    print('PASS: Chromium login, project creation, real media upload and drag/drop, split, undo/redo, move, trim, transition, keyframes, SRT, title, audio, project reload, timeline playback, export, automatic Chat script handoff and failure fallback.')
+                    print('PASS: Chromium login, project creation, real media upload and drag/drop, split, undo/redo, move, trim, transition, keyframes, SRT, title, audio, project reload, timeline playback, export, automatic Chat script handoff, per-scene narration regeneration and new clip, and failure fallback.')
             except BaseException:
                 log.seek(0);print(log.read().decode(errors='replace')[-3500:]);raise
             finally:
