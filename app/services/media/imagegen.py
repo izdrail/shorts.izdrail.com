@@ -15,6 +15,8 @@ from typing import Protocol
 from PIL import Image, ImageOps
 
 from app.config import Settings
+from app.jobs.manager import JobCancelled, cancel_requested
+from app.services.media.offline_xpu import OfflineXpuWorker, XpuCancelled, XpuUnavailable
 
 log = logging.getLogger(__name__)
 MODEL_LICENSE = {
@@ -158,15 +160,20 @@ def offline_models_status(settings: Settings) -> list[dict]:
 
 
 class OfflineImagesBackend:
-    """offline-images (SDXS / sd-turbo on Diffusers, CPU, offline). One `offimg generate` subprocess per image, run at low priority
-    (nice) with a capped thread count so the other services on the host keep their CPU. The subprocess runs in OFFLINE mode and never
-    downloads: models are installed once with `shorts-studio fetch-offline-images`."""
+    """Offline Diffusers images, with an optional B70 child and the unchanged low-priority CPU fallback."""
     name = "offline"
 
     def __init__(self, settings: Settings, model: str = "sdxs-512-0.9", steps: int = 0, threads: int = 0, nice: int = 15,
                  timeout: int = 600, runner=None):
         self.s, self.model, self.steps, self.threads, self.nice, self.timeout = settings, model, steps, threads, nice, timeout
         self._runner = runner   # test hook: callable(cmd, env) -> stdout text
+        self._xpu = None
+        if settings.image_offline_device == "xpu":
+            models = Path(os.environ.get("OFFIMG_MODELS_DIR") or offline_home(settings) / "models").expanduser()
+            self._xpu = OfflineXpuWorker(settings.image_offline_xpu_python, settings.image_offline_xpu_pci, models,
+                                         settings.root / "cache" / "offline-xpu-locks",
+                                         min_free_mib=settings.image_offline_xpu_min_free_mib,
+                                         timeout_s=settings.image_offline_xpu_timeout_s)
 
     def available(self) -> bool:
         if self._runner:
@@ -182,12 +189,14 @@ class OfflineImagesBackend:
             env["OMP_NUM_THREADS"] = str(self.threads)
         return env
 
-    def command(self, prompt: str, width: int, height: int, seed: int) -> list[str]:
+    def command(self, prompt: str, width: int, height: int, seed: int, *, selected_model: str | None = None,
+                selected_steps: int | None = None, negative: str | None = None) -> list[str]:
         import sys
-        neg = (getattr(self.s, "image_negative", "") or "").strip()
-        cmd = [getattr(self.s, "image_offline_python", "") or sys.executable, "-m", "offline_images.cli", "generate", prompt, "-m", self.model, "--seed", str(seed),
+        model = self.model if selected_model is None else selected_model
+        neg = (self.s.image_negative or "").strip() if negative is None else negative
+        cmd = [self.s.image_offline_python or sys.executable, "-m", "offline_images.cli", "generate", prompt, "-m", model, "--seed", str(seed),
                "--size", f"{width}x{height}", "--mode", "cpu"]
-        steps = clamp_offline_steps(self.model, self.steps)
+        steps = clamp_offline_steps(model, self.steps) if selected_steps is None else selected_steps
         if steps:
             cmd += ["--steps", str(steps)]
         if neg:
@@ -197,7 +206,30 @@ class OfflineImagesBackend:
     def generate(self, prompt, width, height, seed):
         import json
         import subprocess
-        cmd, env = self.command(prompt, min(width, 512), min(height, 512), seed), self._env()
+        width, height = min(width, 512), min(height, 512)
+        model, raw_steps = self.model, self.steps
+        steps = clamp_offline_steps(model, raw_steps)
+        negative = (self.s.image_negative or "").strip()
+        cmd, env = self.command(prompt, width, height, seed, selected_model=model, selected_steps=steps, negative=negative), self._env()
+        if self._xpu and (model != "sdxs-512-0.9" or self.s.image_offline_xpu_allow_sdxs):
+            try:
+                raw = self._xpu.generate(model, prompt, negative, width, height, seed, steps, cancel=cancel_requested)
+                try:
+                    with Image.open(io.BytesIO(raw)) as im:
+                        if im.format != "PNG" or im.size != (width, height):
+                            raise ValueError("unexpected image dimensions or type")
+                        im.load()
+                except (OSError, ValueError, Image.DecompressionBombError) as exc:
+                    self._xpu.invalidate()
+                    raise XpuUnavailable("XPU worker returned an invalid image") from exc
+                log.info("offline image device=xpu model=%s", model)
+                return raw
+            except XpuCancelled:
+                raise JobCancelled from None
+            except XpuUnavailable as exc:
+                if cancel_requested():
+                    raise JobCancelled from None
+                log.info("offline image device=cpu model=%s reason=%s", model, exc)
         if self._runner:
             out = self._runner(cmd, env)
         else:
@@ -500,6 +532,8 @@ class ImageGenerator:
                 raw = b.generate(prompt, 512, 512, seed)
                 model_used = getattr(b, "model", self.s.image_model)   # a remote backend may have fallen back to another model
                 img = ImageOps.fit(Image.open(io.BytesIO(raw)).convert("RGB"), size, Image.LANCZOS)
+            except JobCancelled:
+                raise
             except Exception as exc:  # noqa: BLE001
                 log.info("image backend %s failed: %s", b.name, exc)
                 errs.append(f"{b.name}: {exc}")

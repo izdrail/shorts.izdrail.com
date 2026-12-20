@@ -1,4 +1,4 @@
-FROM python:3.11-slim
+FROM python:3.11-slim AS shorts-cpu-base
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg chromium curl fontconfig && rm -rf /var/lib/apt/lists/*
 # Google Fonts (OFL) named by the style packs; fontconfig makes them resolve by family in Chromium
 COPY fonts /usr/share/fonts/truetype/googlefonts
@@ -25,3 +25,21 @@ ENV DATA_DIR=/data PYTHONPATH=/app OFFIMG_HOME=/data/offline-images
 VOLUME /data
 EXPOSE 8000
 CMD ["python", "-m", "app.cli", "serve", "--host", "0.0.0.0"]
+
+# Explicit opt-in only: docker build --target shorts-xpu .
+# Keep CPU torch and TTS deps in the original interpreter, and install XPU in an isolated one.
+FROM shorts-cpu-base AS shorts-xpu
+RUN sh inference/offline-xpu/install-driver.sh \
+    && python -m venv /opt/shorts-xpu \
+    && /opt/shorts-xpu/bin/pip install --no-cache-dir --only-binary=:all: --require-hashes \
+        --extra-index-url https://download.pytorch.org/whl/xpu -r inference/offline-xpu/requirements.lock \
+    && (cd vendor && sha256sum -c ../inference/offline-xpu/offline-images.sha256) \
+    && /opt/shorts-xpu/bin/pip install --no-cache-dir --no-deps vendor/offline_images-*.whl \
+    && /opt/shorts-xpu/bin/pip check \
+    && /opt/shorts-xpu/bin/python -c 'import ctypes, torch; from diffusers import StableDiffusionPipeline; assert torch.__version__ == "2.13.0+xpu" and torch.version.cuda is None; assert all(callable(getattr(torch.xpu, f, None)) for f in ("mem_get_info", "set_per_process_memory_fraction", "max_memory_reserved")); ctypes.CDLL("libze_loader.so.1"); ctypes.CDLL("libze_intel_gpu.so.1")' \
+    && install -d -o 1000 -g 1000 /home/shorts /data
+ENV IMAGE_OFFLINE_XPU_PYTHON=/opt/shorts-xpu/bin/python HOME=/home/shorts
+USER 1000:1000
+
+# Keep the original CPU stage the unqualified/default build; no XPU downloads unless targeted.
+FROM shorts-cpu-base AS shorts-cpu

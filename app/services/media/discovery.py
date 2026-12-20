@@ -15,6 +15,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from app.adapters.vendor.media.base import Media, MediaType
 from app.config import Settings
+from app.jobs.manager import JobCancelled
 from app.schemas.models import MediaChoice, Scene, VisualSource
 from app.services.media import faces
 from app.services.media.library import MediaLibrary, dhash, hamming, similarity, tokens
@@ -404,6 +405,8 @@ class MediaDiscovery:
                     self.gen_errors.pop(scene.id, None)
                     self._gen_fails = 0
                     return self._choice(row, 0.3)
+                except JobCancelled:
+                    raise
                 except Exception as exc:  # noqa: BLE001
                     log.info("image generation failed for %s: %s", scene.id, exc)
                     self.gen_errors[scene.id] = str(exc)[:240]
