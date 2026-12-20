@@ -79,6 +79,10 @@ class MediaLibrary:
                        json.dumps(tags or []), w, h, dh, sha, time.time()))
             return dict(c.execute("SELECT * FROM assets WHERE id=?", (aid,)).fetchone())
 
+    def add_video(self, src: Path, job_id: str, title: str = "") -> dict:
+        from app.services.media.generated_video import add_video
+        return add_video(self, src, job_id, title)
+
     def all(self) -> list[dict]:
         with self.db.conn() as c:
             return [dict(r) for r in c.execute("SELECT * FROM assets ORDER BY created_at DESC")]
@@ -88,9 +92,10 @@ class MediaLibrary:
             r = c.execute("SELECT * FROM assets WHERE id=?", (aid,)).fetchone()
         return dict(r) if r else None
 
-    def search(self, query: str, limit: int = 5, exclude: set[str] | None = None) -> list[tuple[float, dict]]:
+    def search(self, query: str, limit: int = 5, exclude: set[str] | None = None, *, include_video: bool = False) -> list[tuple[float, dict]]:
         exclude = exclude or set()
-        rows = [r for r in self.all() if r["id"] not in exclude and Path(r["path"]).exists()]
+        rows = [r for r in self.all() if r["id"] not in exclude and Path(r["path"]).exists()
+                and (include_video or r.get("kind") != "video")]
         if not rows:
             return []
         df = Counter()
@@ -115,6 +120,9 @@ class MediaLibrary:
             f = Path(row["path"]).resolve()
             if root in f.parents:
                 f.unlink(missing_ok=True)
+                if row.get("kind") == "video":
+                    f.with_suffix(".poster.jpg").unlink(missing_ok=True)
+                    f.with_suffix(".video.json").unlink(missing_ok=True)
             with self.db.conn() as c:
                 c.execute("DELETE FROM assets WHERE id=?", (aid,))
             n += 1

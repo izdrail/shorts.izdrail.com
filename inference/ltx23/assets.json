@@ -1,0 +1,127 @@
+{
+  "state": "Pinned prototype asset manifest. The exact first-smoke profile generated a video on the B70 on 20 December 2026.",
+  "candidate_bytes": 26610125318,
+  "intel_image": {
+    "reference": "intel/llm-scaler-omni@sha256:084744e5f69218e4fb2c8106429a951ca63e44f2f8d8677b28a1ba181c8e7b6d",
+    "tag_at_review": "0.2.0-b3",
+    "platform": "linux/amd64",
+    "compressed_layer_bytes": 7332626154,
+    "comfyui": "0.45.0",
+    "comfyui_revision": "989d93d0d968e704c589ce0146bb18c77f6b50cc",
+    "torch": "2.14.0+xpu",
+    "bundled_gguf_revision": "39671fe73117ba97de7011e7e06e32599dcda06d",
+    "requires_cpu_only_dependency_inventory_before_target_use": true
+  },
+  "official_workflow_reference": {
+    "repository": "https://github.com/Lightricks/ComfyUI-LTXVideo",
+    "revision": "ced6bad92b82f90028e1e1fd5a37527302550fc5",
+    "path": "example_workflows/2.3/LTX-2.3_T2V_I2V_Single_Stage_Distilled_Full.json",
+    "note": "The reference uses an official full checkpoint plus its distilled LoRA. The first-smoke split-GGUF graph must substitute the transformer, text connector and image/audio VAE loaders with no LoRA to avoid stacking distillation; do not run the reference unchanged."
+  },
+  "assets": [
+    {
+      "repository": "Lightricks/LTX-2.3",
+      "revision": "c1521179de480464f366a98a9d9b2acc4cc097b9",
+      "path": "ltx-2.3-22b-dev.safetensors",
+      "bytes": 46149344974,
+      "expected_sha256": "7ab7225325bc403448ea84b6db2269811a880e5118cd2ee2b6282a93d585016f",
+      "profile": "reference-do-not-stage-yet"
+    },
+    {
+      "repository": "Lightricks/LTX-2.3",
+      "revision": "c1521179de480464f366a98a9d9b2acc4cc097b9",
+      "path": "ltx-2.3-22b-distilled-1.1.safetensors",
+      "bytes": 46149345334,
+      "expected_sha256": "b33b7fe4bbfe084f484be4aaf90b0f1d95dca20d403ac4c0e037eb8c4f0af7cc",
+      "profile": "reference-do-not-stage-yet"
+    },
+    {
+      "repository": "Lightricks/LTX-2.3",
+      "revision": "c1521179de480464f366a98a9d9b2acc4cc097b9",
+      "path": "ltx-2.3-spatial-upscaler-x2-1.1.safetensors",
+      "bytes": 995743560,
+      "expected_sha256": "5f416311fa8172b65af67530758964708d29a317b830d689a51143b7f91913ed",
+      "profile": "reference-do-not-stage-yet"
+    },
+    {
+      "repository": "unsloth/LTX-2.3-GGUF",
+      "revision": "96e8ed4925ead3db9ff4d0084f165ef6a74f28d0",
+      "path": "distilled-1.1/ltx-2.3-22b-distilled-1.1-Q4_K_M.gguf",
+      "bytes": 14194441248,
+      "expected_sha256": "5d09efdc0b8ec2054c44a05366cd7c6634ffa333b379b1f8baf018a78974b73d",
+      "profile": "first-smoke-candidate"
+    },
+    {
+      "repository": "unsloth/LTX-2.3-GGUF",
+      "revision": "96e8ed4925ead3db9ff4d0084f165ef6a74f28d0",
+      "path": "text_encoders/ltx-2.3-22b-distilled_embeddings_connectors.safetensors",
+      "bytes": 2312144712,
+      "expected_sha256": "c61cbb396e2a8175d8b2da51f0fdac885a4ccd22c9f64dafa5aa2c455dc8a507",
+      "profile": "first-smoke-candidate"
+    },
+    {
+      "repository": "unsloth/LTX-2.3-GGUF",
+      "revision": "96e8ed4925ead3db9ff4d0084f165ef6a74f28d0",
+      "path": "vae/ltx-2.3-22b-distilled_audio_vae.safetensors",
+      "bytes": 364853140,
+      "expected_sha256": "3cd6a6eb8cb28f5ecc12f1f3126952b2a3d2b0b42ad3270e63cefafafe0d9b57",
+      "profile": "first-smoke-candidate"
+    },
+    {
+      "repository": "unsloth/LTX-2.3-GGUF",
+      "revision": "96e8ed4925ead3db9ff4d0084f165ef6a74f28d0",
+      "path": "vae/ltx-2.3-22b-distilled_video_vae.safetensors",
+      "bytes": 1452256522,
+      "expected_sha256": "e68d6d8f8a42942ac9b862cc315beb3bc30805a8876c7ad63ba5bf7a2b8e168a",
+      "profile": "first-smoke-candidate"
+    },
+    {
+      "repository": "unsloth/gemma-3-12b-it-qat-GGUF",
+      "revision": "858acec7ec0541a46c39985c95d3b52d8f3ab183",
+      "path": "gemma-3-12b-it-qat-UD-Q4_K_XL.gguf",
+      "bytes": 7432229248,
+      "expected_sha256": "da98f81c86916ed1c76b3eeda56b25cb7b8352b01093e2edb8028110fe2cb53b",
+      "profile": "first-smoke-candidate"
+    },
+    {
+      "repository": "unsloth/gemma-3-12b-it-qat-GGUF",
+      "revision": "858acec7ec0541a46c39985c95d3b52d8f3ab183",
+      "path": "mmproj-BF16.gguf",
+      "bytes": 854200448,
+      "expected_sha256": "e63e63bf219e0faa4ff2ec178745ca01674b5acf426d059ce9992f305654e4c5",
+      "profile": "first-smoke-candidate"
+    },
+    {
+      "repository": "Kijai/LTX2.3_comfy",
+      "revision": "6d980fde0d330f2fed6ff8dfdfddb06d88a004e5",
+      "path": "diffusion_models/ltx-2.3-22b-distilled-1.1_transformer_only_int8_convrot.safetensors",
+      "bytes": 21505993424,
+      "expected_sha256": "30fe2173fdb18881eb2482ece17ca044bedb8f28a38550ea7230da796fb8b614",
+      "profile": "reference-do-not-stage-yet"
+    },
+    {
+      "repository": "Kijai/LTX2.3_comfy",
+      "revision": "6d980fde0d330f2fed6ff8dfdfddb06d88a004e5",
+      "path": "text_encoders/ltx-2.3_text_projection_bf16.safetensors",
+      "bytes": 2312149072,
+      "expected_sha256": "911d59bb4cb7708179c9a0045ea0fe41212ecfb77aed3a02702b7c0a8274911f",
+      "profile": "reference-do-not-stage-yet"
+    },
+    {
+      "repository": "Kijai/LTX2.3_comfy",
+      "revision": "6d980fde0d330f2fed6ff8dfdfddb06d88a004e5",
+      "path": "vae/LTX23_audio_vae_bf16.safetensors",
+      "bytes": 364855188,
+      "expected_sha256": "5bc10fa4adecf99dda132d916e23048cbd56797702c5fa50eb5d2079048a38c3",
+      "profile": "reference-do-not-stage-yet"
+    },
+    {
+      "repository": "Kijai/LTX2.3_comfy",
+      "revision": "6d980fde0d330f2fed6ff8dfdfddb06d88a004e5",
+      "path": "vae/LTX23_video_vae_bf16.safetensors",
+      "bytes": 1452258578,
+      "expected_sha256": "01ea62d09bc139f95c5dee7b5c062ad6a3e6cd8be910a1983ac02e7eb5b8ee3b",
+      "profile": "reference-do-not-stage-yet"
+    }
+  ]
+}

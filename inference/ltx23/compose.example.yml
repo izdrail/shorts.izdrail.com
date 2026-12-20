@@ -1,0 +1,35 @@
+# Separate, opt-in example. Does not start or edit any existing Shorts container.
+services:
+  ltx:
+    build: .
+    init: true
+    restart: unless-stopped
+    environment:
+      LTX_TOKEN: ${LTX_TOKEN:?Set a private service token}
+    devices:
+      - ${LTX_RENDER_DEVICE:-/dev/dri/renderD129}:/dev/dri/renderD129
+      - ${LTX_CARD_DEVICE:-/dev/dri/card0}:/dev/dri/card0
+    volumes:
+      - ${LTX_MODELS:?Set an absolute verified model path}:/models/proto:ro
+      - ltx-state:/state
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 42g
+    memswap_limit: 42g
+    cpus: 6
+    pids_limit: 1024
+    shm_size: 256m
+    stop_grace_period: 25s
+    healthcheck:
+      test: [CMD, /opt/venv/bin/python, -c, 'import os, urllib.request as u; r = u.Request("http://127.0.0.1:8094/health", headers={"Authorization": "Bearer " + os.environ["LTX_TOKEN"]}); assert u.urlopen(r, timeout=4).status == 200']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks: [shorts-ltx]
+    # No published ports. Attach a test Shorts container to the private network.
+networks:
+  shorts-ltx:
+    name: shorts-ltx-internal
+    internal: true
+volumes:
+  ltx-state: {}

@@ -2,7 +2,8 @@
   <style>
 {% include "base.css.j2" %}
     #root .photo { position:absolute; left:0; top:0; width:{{ c.width }}px; height:{{ photo_h }}px; overflow:hidden; }
-    #root .photo img { position:absolute; left:50%; top:50%; width:{{ img_w }}px; height:{{ img_h }}px; margin-left:-{{ img_w // 2 }}px; margin-top:-{{ img_h // 2 }}px; }
+    #root .photo .photo-still { position:absolute; left:50%; top:50%; width:{{ img_w }}px; height:{{ img_h }}px; margin-left:-{{ img_w // 2 }}px; margin-top:-{{ img_h // 2 }}px; }
+    #root .photo video { position:absolute; left:0; top:0; width:{{ c.width }}px; height:{{ photo_h }}px; }
     #root .fade { position:absolute; left:0; top:{{ photo_h - fade_h }}px; width:{{ c.width }}px; height:{{ fade_h }}px; background:linear-gradient(180deg,rgba(72,13,26,0) 0%,{{ p.panel }} 100%); }
     #root .top-shade { position:absolute; left:0; top:0; width:{{ c.width }}px; height:380px; background:linear-gradient(180deg,rgba(20,3,8,.82) 0%,rgba(20,3,8,.6) 35%,rgba(20,3,8,0) 100%); }
     #root .header { position:absolute; left:0; top:{{ L.header_y_px }}px; width:{{ c.width }}px; text-align:center; font-size:24px; text-shadow:0 1px 8px rgba(20,3,8,.9); }
@@ -17,7 +18,7 @@
   </style>
   <div id="root" data-composition-id="{{ sid }}" data-width="{{ c.width }}" data-height="{{ c.height }}">
     <div id="{{ sid }}-scene" class="scene">
-      <div class="photo"><img id="{{ sid }}-img" src="{{ img_src }}" alt="" /></div>
+      <div class="photo">{% if is_video %}<video id="{{ sid }}-video" class="clip" src="{{ img_src }}" width="{{ c.width }}" height="{{ photo_h }}" style="position:absolute;left:0;top:0;width:{{ c.width }}px;height:{{ photo_h }}px;object-fit:contain" muted playsinline preload="auto" data-start="0" data-duration="{{ dur }}" data-track-index="0"></video>{% else %}<img id="{{ sid }}-img" class="photo-still" src="{{ img_src }}" alt="" />{% endif %}</div>
       <div class="top-shade"></div>
       <div class="fade"></div>
       <div id="{{ sid }}-header" class="header kicker">&#10022; {{ series }} &#10022;</div>
@@ -36,7 +37,9 @@
   <script>
     const tl = gsap.timeline({ paused: true });
 {% include "transition.js.j2" %}
+{% if not is_video %}
     tl.fromTo("#{{ sid }}-img", { scale: {{ m.photo_drift.scale_from }} }, { scale: {{ m.photo_drift.scale_to }}, duration: {{ dur }}, ease: "none" }, 0);
+{% endif %}
     const up = (sel, at, d) => tl.fromTo(sel, { opacity: 0, y: {{ m.entrance.distance_px }} }, { opacity: 1, y: 0, duration: {{ m.entrance.duration_s }}, ease: "{{ m.entrance.ease }}" }, at);
     tl.fromTo("#{{ sid }}-header", { opacity: 0 }, { opacity: 1, duration: 0.5, ease: "power2.out" }, {{ t0 + 0.1 }});
     up("#{{ sid }}-rule", {{ t0 + 0.30 }});

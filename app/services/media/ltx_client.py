@@ -1,0 +1,96 @@
+"""Server-side client for the private LTX service. Browser input cannot select an upstream URL."""
+from __future__ import annotations
+
+import re
+from contextlib import contextmanager
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import httpx
+
+
+class VideoBackendError(RuntimeError):
+    def __init__(self, code: int, detail: str):
+        super().__init__(detail)
+        self.code = code
+
+
+MAX_CLIP_BYTES = 50 * 1024**2
+JOB_ID = re.compile(r"[0-9a-f]{32}").fullmatch
+RANGE = re.compile(r"bytes=(?:[0-9]{1,10}-[0-9]{0,10}|-[0-9]{1,10})").fullmatch
+
+
+class LocalVideoClient:
+    def __init__(self, url: str, token: str, transport=None):
+        u = urlsplit(url)
+        if u.scheme not in ("http", "https") or not u.hostname or u.username or u.password or u.query or u.fragment:
+            raise ValueError("set a private HTTP(S) video generation service URL")
+        if len(token) < 32:
+            raise ValueError("VIDEO_GENERATION_TOKEN requires at least 32 characters")
+        self.url, self.token, self.transport = url.rstrip("/"), token, transport
+
+    def _client(self):
+        return httpx.Client(base_url=self.url + "/", headers={"Authorization": "Bearer " + self.token},
+                            timeout=httpx.Timeout(10, connect=4), follow_redirects=False, trust_env=False, transport=self.transport)
+
+    @staticmethod
+    def _job(jid: str):
+        if not JOB_ID(jid):
+            raise VideoBackendError(404, "Unknown generation job")
+        return f"jobs/{jid}"
+
+    @staticmethod
+    def _check(response):
+        if response.status_code not in {200, 202, 206}:
+            msg = {404: "Unknown generation job", 409: "The video is not ready yet", 410: "The generated file is no longer available",
+                   422: "Those settings are not available in the enabled profile", 429: "The video queue is full",
+                   503: "The local video engine is not ready", 416: "Invalid video byte range"}
+            code = response.status_code if response.status_code in msg else 502
+            raise VideoBackendError(code, msg.get(code, "The local video engine returned an unexpected response"))
+
+    def _json(self, method, path, **kw):
+        try:
+            with self._client() as c:
+                req = c.request(method, path, **kw)
+                self._check(req)
+                result = req.json()
+                if not isinstance(result, dict):
+                    raise ValueError("Invalid engine response")
+                return result
+        except (httpx.HTTPError, ValueError) as exc:
+            raise VideoBackendError(502, "The local video engine could not be reached") from exc
+
+    def health(self): return self._json("GET", "health")
+    def capabilities(self): return self._json("GET", "capabilities")
+    def models(self): return self._json("GET", "models")
+    def start(self, data, key): return self._json("POST", "jobs", json=data, headers={"Idempotency-Key": key})
+    def status(self, jid): return self._json("GET", self._job(jid))
+    def cancel(self, jid): return self._json("POST", self._job(jid) + "/cancel")
+
+    @contextmanager
+    def stream(self, jid, byte_range=""):
+        if byte_range and not RANGE(byte_range):
+            raise VideoBackendError(416, "Invalid video byte range")
+        try:
+            with self._client() as client:
+                with client.stream("GET", self._job(jid) + "/result", headers={"Range": byte_range} if byte_range else {}) as r:
+                    self._check(r)
+                    if r.headers.get("Content-Type", "").split(";", 1)[0] != "video/mp4":
+                        raise VideoBackendError(502, "The engine did not return an MP4")
+                    size = r.headers.get("Content-Length")
+                    if size is None or not size.isdecimal() or not 0 < int(size) <= MAX_CLIP_BYTES:
+                        raise VideoBackendError(502, "The generated video has an invalid size")
+                    yield r
+        except httpx.HTTPError as exc:
+            raise VideoBackendError(502, "The local video engine could not deliver the clip") from exc
+
+    def fetch(self, jid: str, target: Path):
+        with self.stream(jid) as r, target.open("xb") as f:
+            size = 0
+            for chunk in r.iter_raw():
+                size += len(chunk)
+                if size > MAX_CLIP_BYTES:
+                    raise VideoBackendError(502, "Generated video exceeded the size limit")
+                f.write(chunk)
+            if size != int(r.headers["Content-Length"]):
+                raise VideoBackendError(502, "The generated clip did not finish downloading")

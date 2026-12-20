@@ -5,7 +5,8 @@
 <a href="/queue" class="{{ 'on' if cur.startswith('/queue') }}">Queue</a>
 <a href="/voices" class="{{ 'on' if cur.startswith('/voices') }}">Voices</a>
 <a href="/music" class="{{ 'on' if cur.startswith('/music') }}">Music</a>
-<a href="/library" class="{{ 'on' if cur.startswith('/library') }}">Images</a>
+<a href="/library" class="{{ 'on' if cur.startswith('/library') }}">Media</a>
+{% if ltx_enabled %}<a href="/video-generation" class="{{ 'on' if cur == '/video-generation' }}">AI Video</a>{% endif %}
 <a href="/styles" class="{{ 'on' if cur.startswith('/styles') }}">Styles</a>
 <a href="/appearance" class="{{ 'on' if cur.startswith('/appearance') }}">Colours</a>
 <a href="/settings" class="{{ 'on' if cur.startswith('/settings') }}">Settings</a>
