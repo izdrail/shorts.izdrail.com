@@ -26,6 +26,10 @@ class Say(BaseModel):
 def install(api: FastAPI, ctx, tpl) -> ChatService:
     chat = ChatService(ctx)
     api.state.chat = chat
+    # The production Workspace has its own template and JS. Keep that project surface intact
+    # when deploying Create beside it, and use the standalone chat in plain repo installs.
+    template_dir = Path(__file__).resolve().parents[1] / "templates"
+    project_template = "chat.html" if (template_dir / "studio_workspace.html").is_file() else "project_chat.html"
 
     def known(pid: str) -> dict:
         p = ctx.db.get_project(pid)
@@ -44,8 +48,8 @@ def install(api: FastAPI, ctx, tpl) -> ChatService:
                  for key in featured if key in by_id]
         voices = studio_voices(ctx.pipeline.tts)
         default_voice = f"piper:{ctx.settings.piper_voice}"
-        return tpl.TemplateResponse(request, "chat.html", {
-            "pid": "", "style_cards": cards, "image_styles": STYLE_CHOICES,
+        return tpl.TemplateResponse(request, "create_studio.html", {
+            "style_cards": cards, "image_styles": STYLE_CHOICES,
             "studio_voices": sorted(voices.items(), key=lambda row: (row[0] != default_voice, row[1][2], row[1][1])),
             "studio_sample": next((e for e, jpg, mp4 in cards if e.id == "ai-futuristic" and jpg and mp4), None),
         })
@@ -61,7 +65,7 @@ def install(api: FastAPI, ctx, tpl) -> ChatService:
     @api.get("/chat/{pid}", response_class=HTMLResponse)
     def chat_page(request: Request, pid: str):
         known(pid)
-        return tpl.TemplateResponse(request, "chat.html", {"pid": pid})
+        return tpl.TemplateResponse(request, project_template, {"pid": pid})
 
     @api.get("/api/chat/projects")
     def chat_projects():
@@ -113,7 +117,7 @@ def install(api: FastAPI, ctx, tpl) -> ChatService:
     def chat_say(pid: str, body: Say):
         known(pid)
         try:
-            nav = chat.post(pid, body.text)
+            nav = None if chat.render_prepared_if_requested(pid, body.text) else chat.post(pid, body.text)
         except ChatError as exc:
             raise HTTPException(422, str(exc)) from exc
         st = chat.state(pid)

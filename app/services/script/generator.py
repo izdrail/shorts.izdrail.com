@@ -146,12 +146,8 @@ class ScriptService:
             prompt = PROMPT.format(dur=req.duration_s, words=words, topic=req.topic or "the article below",
                                source=("Source page (write the short from it: use only facts stated in this text, no outside claims; for a product, "
                                        f"say what it is, what stands out and who it suits):\n{source_text[:4000]}") if source_text else "")
-        if req.script_tone:
-            prompt += f"\nWrite in a {req.script_tone} tone."
-        if req.script_language:
-            prompt += f"\nUse language code {req.script_language} for the narration and title."
         try:
-            data = parse_json_block(self.llm.complete(prompt, json_mode=True))
+            data = parse_json_block(self.llm.complete(prompt + self._studio_directives(req), json_mode=True))
             sc = Script(title=data["title"], hook=data["hook"],
                         sections=[Beat(**b) for b in data["sections"]], cta=data.get("cta", ""),
                         description=data.get("description", ""), hashtags=data.get("hashtags", []))
@@ -172,6 +168,15 @@ class ScriptService:
             return fixed
         except Exception:  # noqa: BLE001 - review is best effort; keep original
             return sc
+
+    @staticmethod
+    def _studio_directives(req: GenerationRequest) -> str:
+        suffix = ""
+        if req.script_tone:
+            suffix += f"\nWrite in a {req.script_tone} tone."
+        if req.script_language:
+            suffix += f"\nUse language code {req.script_language} for the narration and title."
+        return suffix
 
     def _offline(self, req: GenerationRequest) -> Script:
         t = req.topic.strip().lower()

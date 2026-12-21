@@ -1,0 +1,40 @@
+{% from "_studio_bar.html" import icon %}
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shorts Studio</title>
+<link rel="stylesheet" href="/static/studio.css"><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/static/chat.css"><link rel="stylesheet" href="/static/polish.css"><link rel="stylesheet" href="/static/create-studio.css"><link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><meta name="theme-color" content="#0f172a">
+</head>
+<body class="chatpage studio-page studio-create">
+{% include "_studio_bar.html" %}
+<div class="app studio-layout">
+  <button id="menu" class="studio-outline studio-mobile-projects" type="button" aria-expanded="false" aria-controls="side">{{ icon('layers', 17) }} Projects</button>
+  <aside id="side" aria-label="Projects">
+    <div class="side-top"><button id="new" class="primary" type="button">{{ icon('plus', 17) }} New Project</button><h2>Your Projects</h2></div>
+    <nav id="plist" class="plist" aria-label="Recent projects"></nav>
+    <div class="studio-sidebar-foot"><a href="/queue">{{ icon('clock', 17) }} Generation queue {{ icon('chevron', 15) }}</a></div>
+  </aside>
+  <main id="studio-main" class="main studio-main">
+    {% include "_studio_create.html" %}
+  </main>
+  <aside class="studio-preview" id="studio-preview" aria-label="Video preview">
+    <div class="studio-preview-head"><b>{{ icon('film', 17) }} Preview</b><a href="/editor" id="preview-edit">{{ icon('pen', 16) }} Edit</a></div>
+    <figure class="studio-player" id="preview-player">
+      {% if studio_sample %}
+      <video id="preview-video" controls playsinline preload="none" poster="/static/studio-sample-poster.svg" src="/style-previews/{{ studio_sample.id }}.mp4" aria-label="Example style video"></video>
+      {% endif %}
+      <div id="preview-empty" class="preview-empty" {% if studio_sample %}hidden{% endif %}>{{ icon('film', 29) }}<b id="preview-empty-title">No render yet</b><small id="preview-empty-note">Your video will appear here when it is ready.</small></div>
+    </figure>
+    <div class="studio-preview-info">
+      {% if studio_sample %}<p id="preview-caption" class="studio-preview-caption"><span>STYLE SAMPLE</span>{{ studio_sample.name }} · Example, not your project</p>{% endif %}
+      <h2>Quick Actions</h2>
+      <div class="studio-actions">
+        <a href="/library#image-studio">{{ icon('spark', 20) }} Generate images</a>
+        <a href="/editor">{{ icon('layers', 20) }} Timeline editor</a>
+        <a href="/queue">{{ icon('clock', 20) }} Queue</a>
+      </div>
+      <ol class="studio-stages" aria-label="Creation stages"><li>Script</li><li>Images / Storyboard</li><li>Video</li></ol>
+    </div>
+  </aside>
+</div>
+<script src="/static/create-studio.js" defer></script>
+</body></html>

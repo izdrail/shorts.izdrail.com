@@ -20,6 +20,8 @@ def test_studio_home_shows_real_controls_and_keeps_classic(env):
     assert c.get("/static/studio-sample-poster.svg").status_code == 200
     assert c.get("/style-previews/ai-futuristic.mp4").status_code == 200
     assert c.get("/classic").status_code == 200
+    assert '/static/create-studio.js' in page.text and '/static/chat.js' not in page.text
+    assert '/static/create-studio.js' in c.get('/chat').text
     assert all(f'href="{path}"' in page.text for path in (
         '/classic', '/queue', '/voices', '/music', '/settings', '/appearance', '/editor', '/styles', '/library'))
     assert 'Try an example' in page.text and 'Instruction template' in page.text
@@ -76,10 +78,13 @@ def test_storyboard_stops_before_render_then_can_open_or_render(env):
     assert res.status_code == 200, res.text
     pid = res.json()['project_id']
     assert not res.json()['open_editor']
+    project_page = c.get(f'/chat/{pid}').text
+    assert '/static/project-chat.js' in project_page and '/static/create-studio.js' not in project_page
     idle(ctx, pid)
     state = c.get(f'/api/chat/{pid}').json()
     assert state['project']['status'] == 'ready' and state['storyboard_ready'] and not state['result']
     assert any(s['image_url'] for s in state['scenes'])
+    assert any({'label': 'Render the video', 'fill': 'render the video'} in m['data'].get('links', []) for m in state['messages'])
     assert not (ctx.pipeline.pdir(pid) / 'final.mp4').exists()
     job = ctx.db.list_jobs(pid, 1)[0]
     assert ctx.db.get_action(json.loads(job['params'])['action_id'])['args'] == {'storyboard_only':True}

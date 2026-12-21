@@ -1,0 +1,47 @@
+{% from "_studio_bar.html" import icon %}
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shorts Studio</title>
+<link rel="stylesheet" href="/static/studio.css"><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/static/chat.css"><link rel="stylesheet" href="/static/polish.css"><link rel="stylesheet" href="/static/create-studio.css"><link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><meta name="theme-color" content="#0f172a">
+</head>
+<body class="chatpage studio-page studio-project" data-pid="{{ pid }}">
+{% include "_studio_bar.html" %}
+<div class="app studio-layout">
+  <button id="menu" class="studio-outline studio-mobile-projects" type="button" aria-expanded="false" aria-controls="side">{{ icon('layers', 17) }} Projects</button>
+  <aside id="side" aria-label="Projects">
+    <div class="side-top"><button id="new" class="primary" type="button">{{ icon('plus', 17) }} New Project</button><h2>Your Projects</h2></div>
+    <nav id="plist" class="plist" aria-label="Recent projects"></nav>
+    <div class="studio-sidebar-foot"><a href="/queue">{{ icon('clock', 17) }} Generation queue {{ icon('chevron', 15) }}</a></div>
+  </aside>
+  <main id="studio-main" class="main studio-main">
+    <header class="top">
+      <span class="heading-mark">{{ icon('film', 23) }}</span><div class="ttl"><div><p class="studio-eyebrow">PROJECT CHAT</p><h1 id="title">Short</h1></div><span id="pill" class="pill" hidden></span></div>
+      <a id="mini" class="studio-outline studio-preview-jump" href="#studio-preview" hidden>{{ icon('film', 16) }} Preview</a>
+    </header>
+    <p id="opening-hook" class="opening-hook muted" hidden></p>
+    <div id="scroll" class="scroll"><div id="stream" class="stream" aria-live="polite"></div></div>
+    <form id="composer" class="composer" autocomplete="off">
+      <div class="cbox"><textarea id="box" rows="1" maxlength="20000" aria-label="Message" placeholder="Ask for a change…"></textarea>
+      <button id="send" class="primary" type="submit">Send</button></div>
+      <p id="err" class="err" role="alert" hidden></p>
+    </form>
+  </main>
+  <aside class="studio-preview" id="studio-preview" aria-label="Video preview">
+    <div class="studio-preview-head"><b>{{ icon('film', 17) }} Preview</b><a href="/editor" id="preview-edit">{{ icon('pen', 16) }} Edit</a></div>
+    <figure class="studio-player" id="preview-player">
+      <video id="preview-video" controls playsinline preload="metadata" hidden aria-label="Short preview"></video>
+      <div id="preview-empty" class="preview-empty">{{ icon('film', 29) }}<b id="preview-empty-title">No render yet</b><small id="preview-empty-note">Your video will appear here when it is ready.</small></div>
+    </figure>
+    <div class="studio-preview-info">
+      <h2>Quick Actions</h2>
+      <div class="studio-actions">
+        <a id="preview-download" href="/" download hidden>{{ icon('download', 20) }} Download</a>
+        <button id="preview-copy" type="button">{{ icon('link', 20) }} Copy project link</button>
+        <a id="preview-assets" href="/projects/{{ pid }}">{{ icon('layers', 20) }} Project files</a>
+      </div>
+      <p id="preview-feedback" class="studio-feedback" role="status"></p>
+    </div>
+  </aside>
+</div>
+<script src="/static/project-chat.js" defer></script>
+</body></html>

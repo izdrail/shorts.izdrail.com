@@ -412,12 +412,6 @@ class ChatService:
             if re.fullmatch(r"(no|nope|nah|cancel|never ?mind|don'?t|forget it|leave it|no thanks?)[.!]?",
                             " ".join(text.lower().split())):
                 return
-        if re.fullmatch(r"render (?:the )?(?:video|short)[.!]?", text, re.I):
-            if not self.storyboard_ready(pid):
-                self.db.add_message(pid, "assistant", "A storyboard must be ready and idle before it can render.", "note")
-                return
-            self._queue(pid, "render_storyboard", {}, "Render the storyboard", "Rendering with the original style and scene settings.")
-            return
         # a pasted script is never read as a command, whatever words it contains
         brief = split_brief(text)
         if brief is not None:  # instructions + "Script:" inside a Short: narrate only the script, apply the settings
@@ -1230,7 +1224,8 @@ class ChatService:
             self.db.update_action(aid, state="done")
             act = self.db.get_action(aid)
             if act and act["kind"] == "generate" and act["args"].get("storyboard_only"):
-                self.db.add_message(pid, "assistant", "Your storyboard is ready. Edit a copy in the timeline, or render these scenes with your selected visual style.")
+                self.db.add_message(pid, "assistant", "Your storyboard is ready. Edit a copy in the timeline, or render these scenes with your selected visual style.",
+                                    "text", {"links": [{"label": "Render the video", "fill": "render the video"}]})
             else:
                 self.db.add_message(pid, "assistant", "Your Short is ready.", "result", self.result(pid))
         elif job["status"] == "failed":
@@ -1800,6 +1795,20 @@ class ChatService:
             return "Nothing is running. " + ("The video is ready." if self.db.get_project(pid)["status"] == "done" else "")
         j = jobs[0]
         return f"Working: {j['stage']} ({round((j['progress'] or 0) * 100)}%)."
+
+    def render_prepared_if_requested(self, pid: str, text: str) -> bool:
+        """Accept the explicit render button/command only through signed-in standalone chat."""
+        if not re.fullmatch(r"render (?:the )?(?:video|short)[.!]?", text.strip(), re.I):
+            return False
+        with self._lock:
+            project = self.db.get_project(pid)
+            if not project or project.get("owner"):
+                raise ChatError("Use the owning project workspace to render this Short.")
+            if not self.storyboard_ready(pid):
+                raise ChatError("A storyboard must be ready and idle before it can render.")
+            self.db.add_message(pid, "user", text.strip())
+            self._queue(pid, "render_storyboard", {}, "Render the storyboard", "Rendering with the original style and scene settings.")
+        return True
 
     def storyboard_ready(self, pid: str, job: dict | None = None) -> bool:
         """A finished, idle preparation requested from the staged creation flow."""
