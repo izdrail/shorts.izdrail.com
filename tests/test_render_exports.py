@@ -101,7 +101,7 @@ def test_pipeline_finalization_publishes_and_uses_current_plan_subtitles(setting
         layout=LayoutType.title, narration='Current caption.', words=[WordTiming(word='Current', start=.1, end=.6),
         WordTiming(word='caption.', start=.7, end=1.1)])]))
     (directory / 'captions.srt').write_text('Stale root captions')
-    monkeypatch.setattr(pipe, 'build', lambda *args: directory)
+    monkeypatch.setattr(pipe, '_build_draft', lambda *args: directory)
     monkeypatch.setattr(pipe.runner, 'check', lambda path: SimpleNamespace(ok=True, errors=[], warnings=[], summary='OK'))
     monkeypatch.setattr(pipe.runner, 'snapshot', lambda *args: [])
     monkeypatch.setattr(pipe.runner, 'render', lambda hf, target, **kw: target.write_bytes(b'verified-fixture-mp4'))

@@ -254,8 +254,10 @@ class Pipeline:
         return scoped
 
     def news_timing(self, pid: str, req: GenerationRequest, source_text: str = "") -> NewsTiming | None:
+        if not self._integration_project(pid):
+            return None
         source = source_text or req.source_text
-        return NewsTiming(req.published_at, source) if self._integration_project(pid) and source else None
+        return NewsTiming(req.published_at, source) if source else None
 
     def _check_visual_policy(self, pid: str, req: GenerationRequest) -> None:
         if self._integration_project(pid) and (req.offline or req.image_model or req.visual_source not in (VisualSource.auto, VisualSource.ai)):
