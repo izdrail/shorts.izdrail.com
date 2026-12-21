@@ -195,3 +195,11 @@ body.studio-page .studio-layout { flex:1 0 auto; display:grid; grid-template-col
   .studio-project .scroll { max-height:57dvh; }
 }
 @media(prefers-reduced-motion:reduce) { .studio-page *, .studio-page *::before, .studio-page *::after { transition:none !important; animation:none !important; } }
+
+/* Audio import is optional within the script step. */
+.studio-transcribe { margin:12px 0 0; padding:10px 12px; border:1px solid var(--studio-edge); border-radius:10px; display:grid; gap:7px; min-width:0; }
+.transcribe-actions { display:flex; flex-wrap:wrap; gap:8px; }
+#transcribe-name { overflow-wrap:anywhere; }
+#transcribe-status { margin:0; }
+#transcribe-review:not([hidden]) { display:grid; gap:8px; justify-items:start; }
+#transcribe-text { width:100%; min-width:0; }

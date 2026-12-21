@@ -90,6 +90,8 @@ def _asset_view(row):
 def install(api: FastAPI, ctx, tpl) -> ChatService:
     chat = ChatService(ctx)
     api.state.chat = chat
+    from app.api.transcription import install as install_transcription
+    install_transcription(api, ctx.settings.cache_dir)
     # The production Workspace has its own template and JS. Keep that project surface intact
     # when deploying Create beside it, and use the standalone chat in plain repo installs.
     template_dir = Path(__file__).resolve().parents[1] / "templates"
@@ -178,7 +180,7 @@ def install(api: FastAPI, ctx, tpl) -> ChatService:
         if body.scene_visual_mode == "ltx_video" and request.headers.get("Sec-Fetch-Site") in {"cross-site", "same-site"}:
             raise HTTPException(403, "Use the signed-in Shorts page to start a video Short")
         try:
-            pid = chat.start(body.text, body.mode if body.mode in ("script", "instruction") else "",
+            pid = chat.start(body.text, body.mode if body.mode in ("script", "instruction", "transcript") else "",
                              scene_visual_mode=body.scene_visual_mode, auto_hook=body.auto_hook, options=body.options)
         except ChatError as exc:
             raise HTTPException(422, str(exc)) from exc

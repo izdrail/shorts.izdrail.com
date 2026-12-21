@@ -94,3 +94,18 @@ Times are measured on an i7-8850H with 6 threads; a 2 GB machine cannot run eith
 New Short and Classic turn Auto hook on for pasted English scripts. The local Ollama model chooses a ranked template from the supplied 200-hook library; if the model is off or returns unsupported text, a deterministic match is used. Only placeholders are filled. The same voice reads the hook first and then the original script. The hook is saved separately, so it never replaces the script or gets copied into it. The intro adds time; the script is not shortened to make room.
 
 Turn Auto hook off before generating to read only the script, or pass `--no-auto-hook` with `--script-file`. Topic/link shorts and non-English voiceovers are unchanged. An explicit chat request to change a project’s introduction disables its automatic hook so the new introduction is heard first.
+
+### Turn audio into narration
+
+In the signed-in Create page, choose an audio file under **Your Idea or Script**, click **Transcribe audio**, then edit the result and choose **Use as narration**. Only **Generate Short** or **Prepare Storyboard** creates a project. The chosen voice narrates the reviewed words; the original recording is not used as the soundtrack. Transcription does not translate the audio or add a hook.
+
+The server accepts WAV, MP3, M4A, AAC, OGG, FLAC and WebM up to 25 MB and three minutes. Shorts uses the existing ffmpeg and faster-whisper dependencies, runs the multilingual `small` model on CPU with one transcription at a time, and deletes the uploaded audio and temporary WAV when the request ends. The first request downloads the model to the existing persistent `DATA_DIR/cache/speech-models` directory if it is not cached. No separate service or API key is needed.
+
+The signed-in API takes the raw audio bytes and returns JSON with `text` and the detected `language`. `SHORTS_SESSION` below is an existing signed-in Studio session cookie; keep it private.
+
+```sh
+curl --fail-with-body -X POST https://shorts.izdrail.com/api/chat/transcribe \
+  --cookie "shorts_session=$SHORTS_SESSION" \
+  -H 'Content-Type: application/octet-stream' \
+  --data-binary @recording.wav
+```

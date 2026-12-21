@@ -2,7 +2,7 @@
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   var busy = false, createMode = 'chat', lastListKey = '';
-  var kindMode = '', kindAuto = '', kindT = null;
+  var kindMode = '', kindAuto = '', kindT = null, transcriptMode = false;
   var box = $('box'), send = $('send'), err = $('err');
 
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -26,8 +26,8 @@
     var text = box.value.trim(); if (!text || busy) return;
     busy = true; send.disabled = true; showErr('');
     var p = api('/api/chat', {
-      text: text, mode: kindMode || '', scene_visual_mode: $('scene-visual-mode')?.value || 'images',
-      auto_hook: $('auto-hook').checked, options: createOptions()
+      text: text, mode: transcriptMode ? 'transcript' : (kindMode || ''), scene_visual_mode: $('scene-visual-mode')?.value || 'images',
+      auto_hook: !transcriptMode && $('auto-hook').checked, options: createOptions()
     });
     send.querySelector('span').textContent = 'Creating…';
     p.then(function (d) {
@@ -58,11 +58,12 @@
   }
   function selectCreateMode(mode) {
     createMode = mode;
+    if (mode === 'article' || mode === 'url') transcriptMode = false;
     document.querySelectorAll('[data-create-mode]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.createMode === mode)); });
     var copy = CREATE_COPY[mode]; $('idea-label').textContent = copy[0]; box.placeholder = copy[1];
     $('idea-help').querySelector('span').textContent = copy[2];
     $('examples').hidden = mode === 'article' || mode === 'url';
-    kindAuto = ''; kindMode = ''; showKind(); classify(); announceCreateMode();
+    kindAuto = ''; kindMode = transcriptMode ? 'script' : ''; showKind(); classify(); announceCreateMode();
   }
 
   function syncSample() {
@@ -83,6 +84,7 @@
 
   function fillBox(ev) {
     var b = ev.target.closest('button[data-fill]'); if (!b) return;
+    transcriptMode = false; kindMode = '';
     box.value = b.getAttribute('data-fill'); box.dispatchEvent(new Event('input')); box.focus();
   }
   var ideas = $('ideas');
@@ -164,7 +166,7 @@
   }
   api('/api/chat/warmup', {}).catch(function () {});   // wake the writing model while the user types
   fillTpl();
-  $('tpl').onchange = function () { var t = tplAt(+this.value); if (t) { if (createMode !== 'chat' && createMode !== 'storyboard') selectCreateMode('chat'); box.value = t; box.dispatchEvent(new Event('input')); box.focus(); } this.value = ''; };
+  $('tpl').onchange = function () { var t = tplAt(+this.value); if (t) { transcriptMode = false; kindMode = ''; if (createMode !== 'chat' && createMode !== 'storyboard') selectCreateMode('chat'); box.value = t; box.dispatchEvent(new Event('input')); box.focus(); } this.value = ''; };
   $('tplsave').onclick = function () {
     var t = box.value.trim(); if (!t) return;
     var name = (window.prompt('Name this template') || '').trim(); if (!name) return;
@@ -193,7 +195,47 @@
   };
   audio.addEventListener('error', function () { if (!audio.hidden) showErr('Could not play this voice sample. Try another voice or use the Voices page.'); });
   box.addEventListener('input', function () { $('idea-count').textContent = box.value.length.toLocaleString('en-US') + ' / 20,000'; classify(); });
-  $('kindflip').onclick = function () { kindMode = (kindMode || kindAuto) === 'script' ? 'instruction' : 'script'; showKind(); };
+  $('kindflip').onclick = function () { transcriptMode = false; kindMode = (kindMode || kindAuto) === 'script' ? 'instruction' : 'script'; showKind(); };
+
+  var file = $('transcribe-file'), choose = $('transcribe-choose'), start = $('transcribe-start');
+  var reviewedText = $('transcribe-text'), review = $('transcribe-review');
+  function speechStatus(message) {
+    $('transcribe-status').textContent = message;
+    $('transcribe-status').hidden = !message;
+  }
+  choose.onclick = function () { file.click(); };
+  file.onchange = function () {
+    var selected = file.files[0];
+    $('transcribe-name').textContent = selected ? selected.name : 'Up to 3 minutes or 25 MB. Audio stays on your Shorts server.';
+    start.disabled = !selected;
+    speechStatus('');
+  };
+  start.onclick = async function () {
+    var selected = file.files[0];
+    if (!selected || start.disabled) return;
+    if (selected.size > 25 * 1024 * 1024) { speechStatus('Choose an audio file no larger than 25 MB.'); return; }
+    start.disabled = true; choose.disabled = true;
+    speechStatus('Transcribing on this server. This may take a minute.');
+    try {
+      var res = await fetch('/api/chat/transcribe', {method:'POST', headers:{'Content-Type':'application/octet-stream'}, body:selected});
+      var data = await res.json().catch(function () { return {}; });
+      if (!res.ok || typeof data.text !== 'string') throw new Error(data.detail || 'Could not transcribe. Try again.');
+      reviewedText.value = data.text;
+      review.hidden = false;
+      speechStatus('Transcript ready. Review the words before using them.');
+      reviewedText.focus();
+    } catch (e) { speechStatus(e.message || 'Could not transcribe. Try again.'); }
+    finally { start.disabled = !file.files[0]; choose.disabled = false; }
+  };
+  $('transcribe-use').onclick = function () {
+    var text = reviewedText.value.trim();
+    if (!text) { speechStatus('Enter some narration first.'); reviewedText.focus(); return; }
+    if (box.value.trim() && box.value.trim() !== text && !window.confirm('Replace the current draft with this transcript?')) return;
+    selectCreateMode(createMode === 'storyboard' ? 'storyboard' : 'chat');
+    transcriptMode = true; kindMode = 'script'; $('auto-hook').checked = false;
+    box.value = text; box.dispatchEvent(new Event('input')); showKind(); box.focus();
+    speechStatus('Copied to your script. Generate the Short when ready.');
+  };
 
   // ?q=... prefills the box (a link like "Use in chat"); it is never sent on its own
   try {

@@ -19,6 +19,20 @@
       <button type="button" id="hookbtn" class="studio-enhance" hidden>{{ icon('spark', 15) }} <span>Enhance hook</span></button></div>
     <textarea id="box" rows="3" maxlength="20000" placeholder="Paste a script or describe the short you want to make…" aria-describedby="idea-help" required></textarea>
     <div class="idea-foot"><span id="idea-help">{{ icon('bulb', 16) }} <span>Paste narration as written, or give the AI a topic and direction.</span></span><span id="idea-count">0 / 20,000</span></div>
+    <section id="studio-transcribe" class="studio-transcribe" aria-label="Audio to script">
+      <div class="transcribe-actions">
+        <button type="button" id="transcribe-choose" class="studio-outline">{{ icon('upload', 15) }} Choose audio</button>
+        <input id="transcribe-file" type="file" accept="audio/*,.m4a,.webm" hidden>
+        <button type="button" id="transcribe-start" class="studio-outline" disabled>Transcribe audio</button>
+      </div>
+      <small id="transcribe-name" class="control-hint">Up to 3 minutes or 25 MB. Audio stays on your Shorts server.</small>
+      <p id="transcribe-status" class="muted" role="status" hidden></p>
+      <div id="transcribe-review" hidden>
+        <label for="transcribe-text">Review transcript</label>
+        <textarea id="transcribe-text" rows="3" maxlength="20000" placeholder="Edit the transcript before using it."></textarea>
+        <button type="button" id="transcribe-use" class="studio-outline">Use as narration</button>
+      </div>
+    </section>
     <details class="studio-examples" id="examples">
       <summary>Try an example</summary>
       <div id="ideas" class="acts" aria-label="Example prompts">

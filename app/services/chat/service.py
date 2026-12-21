@@ -78,28 +78,34 @@ class ChatService:
         if scene_visual_mode == "ltx_video" and not self.ctx.settings.video_generation_url:
             raise ChatError("Local LTX is not enabled; choose sliding images instead.")
         options = options or CreateOptions()
-        link = find_link(text)
-        if options.source != "chat" and (not link or not link.startswith("https://")):
-            raise ChatError("Paste a public HTTPS link to a readable article or page.")
-        if link and (options.source != "chat" or len(text.replace(link, " ").split()) <= 15):
-            return self._start_from_link(text, link, scene_visual_mode, options=options)
-        brief = split_brief(text)  # instruction block + "Script:" marker: only what follows the marker is narrated
-        if brief is not None and mode != "instruction":
-            return self._start_from_brief(text, brief, scene_visual_mode, auto_hook=auto_hook, options=options)
-        from app.services.chat.instruction import is_instruction
-        if mode == "instruction" or (not mode and is_instruction(text) and len(text.split()) >= 12):
-            return self._start_from_instruction(text, scene_visual_mode, options=options)
-        # short command-like texts never become projects; long pastes are scripts even if a line matches a rule
-        it = parse_rules(text)
-        if it is not None and len(text.split()) < 25:
-            if it.kind != "new_project":
-                raise ChatError("That's something I do inside a Short — pick one of yours on the left and ask me there. "
-                                "Or paste a script (or an idea) here to make a new one.")
-            # "make a new short about X" on the home chat is simply a create: use the subject as the topic
-            text = (it.args.get("topic") or "").strip()
-            if not text:
-                raise ChatError('Tell me the subject: "new short about the army goat".')
-        script_mode = looks_like_script(text) or mode == "script" or (not mode and classify_kind(text) == "script")
+        if mode == "transcript":
+            # Spoken words that sound like commands, briefs or links are still narration.
+            if options.source != "chat":
+                raise ChatError("Use the script or storyboard mode to narrate a transcript.")
+            auto_hook = False
+        else:
+            link = find_link(text)
+            if options.source != "chat" and (not link or not link.startswith("https://")):
+                raise ChatError("Paste a public HTTPS link to a readable article or page.")
+            if link and (options.source != "chat" or len(text.replace(link, " ").split()) <= 15):
+                return self._start_from_link(text, link, scene_visual_mode, options=options)
+            brief = split_brief(text)  # instruction block + "Script:" marker: only what follows the marker is narrated
+            if brief is not None and mode != "instruction":
+                return self._start_from_brief(text, brief, scene_visual_mode, auto_hook=auto_hook, options=options)
+            from app.services.chat.instruction import is_instruction
+            if mode == "instruction" or (not mode and is_instruction(text) and len(text.split()) >= 12):
+                return self._start_from_instruction(text, scene_visual_mode, options=options)
+            # short command-like texts never become projects; long pastes are scripts even if a line matches a rule
+            it = parse_rules(text)
+            if it is not None and len(text.split()) < 25:
+                if it.kind != "new_project":
+                    raise ChatError("That's something I do inside a Short — pick one of yours on the left and ask me there. "
+                                    "Or paste a script (or an idea) here to make a new one.")
+                # "make a new short about X" on the home chat is simply a create: use the subject as the topic
+                text = (it.args.get("topic") or "").strip()
+                if not text:
+                    raise ChatError('Tell me the subject: "new short about the army goat".')
+        script_mode = looks_like_script(text) or mode in ("script", "transcript") or (not mode and classify_kind(text) == "script")
         if not script_mode and self.llm is None:
             raise ChatError("To write a script from a short idea I need the writing model, and it is not configured here. "
                             "Paste the script itself and I will do the rest.")
