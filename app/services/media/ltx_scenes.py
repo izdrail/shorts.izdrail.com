@@ -13,7 +13,7 @@ from app.jobs.manager import JobCancelled, JobVideoSceneBlocked, VIDEO_ADMISSION
 from app.schemas.models import LayoutType, Scene, ScenePlan
 from app.services.jsonio import read_json_tolerant, write_text_atomic
 from app.services.media.ltx_client import JOB_ID, LocalVideoClient, VideoAdmissionClosed, VideoBackendError
-from app.services.media.ltx_prompt import cinematic_scene_visual, cinematic_script_scene
+from app.services.media.ltx_prompt import _legacy_script_scene, cinematic_scene_visual, cinematic_script_scene
 
 
 MEDIA_LAYOUTS = {LayoutType.photo_headline, LayoutType.stat}
@@ -84,19 +84,16 @@ class LtxSceneGenerator:
             prior = records.get(scene.id, {})
             job = prior.get('id')
             current = isinstance(job, str) and JOB_ID(job) and not prior.get('terminal_failure')
+            legacy_resume = False
             if current and prior.get('request') != signature:
-                for old_prompt in (_legacy_scene_prompt, _v2_scene_prompt):
-                    previous = {**payload, 'prompt': old_prompt(scene)}
-                    previous_signature = _request_signature(previous)
-                    if prior.get('request') == previous_signature:
-                        # Preserve the accepted job and exact body, including ambiguous submissions.
-                        payload, signature = previous, previous_signature
-                        break
-                else:
+                archived = (_legacy_scene_prompt(scene), _v2_scene_prompt(scene), _legacy_script_scene(scene.narration))
+                legacy_resume = any(prior.get('request') == _request_signature({**payload, 'prompt': text})
+                                    for text in archived)
+                if not legacy_resume:
                     if not scene.narration.strip():
                         raise ValueError(f'Scene {scene.id} has no saved script for a video prompt.')
                     self._cancel(job)
-            resume = current and prior.get('request') == signature
+            resume = current and (prior.get('request') == signature or legacy_resume)
             if not resume:
                 if not scene.narration.strip():
                     raise ValueError(f'Scene {scene.id} has no saved script for a video prompt.')
@@ -108,8 +105,22 @@ class LtxSceneGenerator:
                 if ctx:
                     ctx.check_cancel()
                     ctx.progress('media', .55 + .25 * (index - 1) / len(media), f'video {index}/{len(media)} ({scene.id}): waiting for LTX')
-                # Use the saved id on any retry, including after an ambiguous submit or a Studio restart.
-                state = self._start(payload, job, resume, ctx)
+                # Existing jobs can finish, but never submit a prior format containing narration.
+                if legacy_resume:
+                    try:
+                        state = self.client.status(job)
+                    except VideoBackendError as exc:
+                        if exc.code != 404:
+                            raise
+                        if not payload['prompt']:
+                            raise ValueError(f'Scene {scene.id} has no saved script for a video prompt.') from exc
+                        job = secrets.token_hex(16)
+                        records[scene.id] = {'id': job, 'request': signature}
+                        write_text_atomic(path, json.dumps(records))
+                        state = self._start(payload, job, False, ctx)
+                else:
+                    # Use the saved id on retry, including after an ambiguous submit or restart.
+                    state = self._start(payload, job, resume, ctx)
                 deadline = self.now() + WAIT_SECONDS
                 while state.get('status') in ACTIVE and self.now() < deadline:
                     self._check_job(state, job)
