@@ -47,6 +47,9 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
     install_editor(api, ctx, tpl)
     from app.auth import install as install_auth
     install_auth(api, ctx.settings, tpl)  # refuses to start without ADMIN_USER / ADMIN_PASSWORD_HASH / SECRET_KEY
+    if ctx.settings.ralph_fixture_enabled and ctx.settings.ralph_environment in {"local", "staging"}:
+        from app.api.ralph import install as install_ralph
+        api.router.lifespan_context = install_ralph(api, ctx.db, ctx.settings.admin_user)
 
     from fastapi.exceptions import RequestValidationError
     from starlette.exceptions import HTTPException as StarletteHTTPException
