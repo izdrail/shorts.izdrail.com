@@ -6,7 +6,7 @@
   const pid = document.body.dataset.pid, project = '/projects/' + encodeURIComponent(pid);
   const stages = ['Script', 'Voice', 'Scenes', 'Visuals', 'Captions', 'Render'];
   const descriptions = ['Review the words saved in this project.', 'Listen to the narration already saved in this project.', 'See the storyboard and the time occupied by each beat.', 'Generate or choose images and clips for your scenes.', 'Review the ready subtitle track for this project.', 'Finish your short from its saved narration and visuals.'];
-  let step=3,tab='prompt',listTab='scenes',monitor='project',sceneId='',sound=null,data=null,stateKey='',finalKey='',previewTimer=null,sequence=0,editorBusy=false;
+  let step=3,tab='prompt',listTab='scenes',monitor='project',sceneId='',sound=null,data=null,stateKey='',finalKey='',sceneMediaKey='',previewTimer=null,sequence=0,editorBusy=false;
   const edits = new Map(), clipSettings = new Map(), noteUpdates = new Map(), noteBusy = new Set();
   let library=null,libraryLoading=false,libraryError='',clipAsset=null,inputScene='';
   const ws = () => data?.workspace || {};
@@ -64,9 +64,20 @@
   function noteTell(text) { $('ws-inspector-notice').textContent = text; }
   function href(label, path, download) { const a = create('a','ws-button',label); a.href = path; if (download) a.download = ''; return a; }
   function button(label, fn, main) { const b = create('button',main?'workspace-primary':'ws-button',label); b.type = 'button'; b.onclick = fn; return b; }
+  function pausePlayers(except) {
+    root.querySelectorAll('video, audio').forEach(player => { if(player!==except) player.pause(); });
+  }
+  root.addEventListener('play', e => pausePlayers(e.target), true);
+  function playMedia(v) {
+    v.play().catch(() => tell('Could not start playback. Try the player controls or download the video.'));
+  }
   function media(s, style) {
     if (s?.kind === 'video' && s.media_url) {
-      const v = create('video',style); v.controls = true; v.playsInline = true; v.preload = 'metadata'; v.src = s.media_url; if (s.poster) v.poster = s.poster; return v;
+      const v = create('video',style);
+      v.controls = true; v.playsInline = true; v.preload = 'metadata'; v.src = s.media_url;
+      v.setAttribute('aria-label', s.index ? 'Scene '+s.index+' video' : 'Video preview');
+      v.addEventListener('error', () => { if(v.isConnected) tell('Could not play this video. Try Download or review the selected asset.'); });
+      if (s.poster) v.poster = s.poster; return v;
     }
     if (s?.poster) { const i = create('img',style); i.src = s.poster; i.alt = ''; return i; }
     return create('div','ws-placeholder',s?.needs_visual ? 'No visual yet' : 'Title or text scene');
@@ -197,6 +208,7 @@
   }
   function setMonitor(mode) {
     if(previewTimer!==null)stopSequence();
+    if(mode!==monitor)pausePlayers();
     monitor=mode;
     root.querySelectorAll('[data-wsmonitor]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.wsmonitor===mode)));
     setFinal(true);
@@ -268,7 +280,7 @@
       const s=scene(),key=sound?.link||clipAsset?.media_url||s?.media_url||s?.id||'';
       if(force||finalKey!=='clip:'+key){
         finalKey='clip:'+key;
-        if(sound){const a=create('audio');a.controls=true;a.preload='none';a.src=sound.link;panel.replaceChildren(a);}else panel.replaceChildren(media(clipAsset || s));
+        if(sound){const a=create('audio');a.setAttribute('aria-label',sound.label);a.controls=true;a.preload='none';a.src=sound.link;panel.replaceChildren(a);}else panel.replaceChildren(media(clipAsset || s));
         $('ws-preview-label').textContent=sound?.label||(clipAsset ? clipAsset.title+' · source media, not the composed video' : '')||(s?'Source scene '+s.index+' · not the composed video':'No scene selected');
       }
       $('ws-preview-all').textContent='▷ Preview project';$('ws-preview-all').disabled=!data?.result?.video_url&&!scenes().some(s=>s.media_url);return;
@@ -289,7 +301,7 @@
     if(monitor!=='project')setMonitor('project');
     $('ws-scene-media').querySelector('video')?.pause();
     const v=$('ws-final-media').querySelector('video');
-    if(data?.result?.video_url && v){ v.play().catch(()=>tell('Use the player controls to start the preview.'));return; }
+    if(data?.result?.video_url && v){ playMedia(v);return; }
     const list=scenes().filter(s=>s.media_url), run=++sequence;
     if(!list.length)return;
     function show(index){
@@ -312,13 +324,22 @@
     const duration=$('ws-project-duration'); duration.hidden=!w.duration;duration.textContent=w.duration?'Storyboard · '+clock(w.duration):'';
     $('ws-bulk').hidden=!visual||w.visual_mode!=='images'||!scenes().some(x=>x.needs_visual); $('ws-bulk').disabled=active();
     $('ws-visuals').hidden=!visual;
+    if(!visual)$('ws-scene-media').querySelector('video')?.pause();
     renderList();
     $('ws-prev-scene').hidden=!visual;$('ws-next-scene').hidden=!visual;
     const n=scenes().findIndex(a=>a.id===sceneId);$('ws-prev-scene').disabled=n<=0;$('ws-next-scene').disabled=n<0||n>=scenes().length-1;
     $('ws-scene-heading').textContent=s?'Scene '+s.index+': '+(s.title||s.layout.replaceAll('_',' ')):'No scene selected';
     $('ws-scene-range').textContent=s?range(s):'';
     const [word,key]=s?status(s):['','']; $('ws-scene-status').textContent=word; $('ws-scene-status').className='ws-tag '+key;
-    $('ws-scene-media').replaceChildren(s?media(s):create('div','ws-placeholder','No storyboard yet'));
+    const sceneKey=JSON.stringify([s?.id,s?.kind,s?.media_url,s?.poster,s?.scene_version]);
+    if(sceneKey!==sceneMediaKey) {
+      sceneMediaKey=sceneKey;
+      $('ws-scene-media').replaceChildren(s?media(s):create('div','ws-placeholder','No storyboard yet'));
+    }
+    $('ws-play-scene').hidden=s?.kind!=='video'||!s?.media_url;
+    $('ws-attach-video').hidden=!s?.needs_visual||!w.video_configured;
+    if(s?.needs_visual&&w.video_configured)
+      $('ws-attach-video').href='/video-generation?'+new URLSearchParams({project_id:pid,scene_id:s.id})+'#ltx-existing';
     $('ws-prompt-caption').textContent=s?(s.draft!==null && s.draft!==undefined?'Project prompt draft saved · separate from the generated media.':'Save to keep this draft in the project. Clear the box and save to remove it.'):'Prepare the script and scenes first.';
     if(document.activeElement!==input || inputScene!==sceneId || !edits.has(sceneId))input.value=s?promptFor(s):'';
     inputScene=sceneId;input.disabled=!s;
@@ -330,7 +351,7 @@
     $('ws-profile').value=currentSettings?.profile||(s?.duration>2.04?'vertical-10s':'vertical-preview');
     $('ws-seed').value=currentSettings?.seed||'';
     $('ws-regen').disabled=!s?.needs_visual||active()||(video&&!w.video_configured);
-    $('ws-regen').textContent=video?'Open AI Video ↗':'↻ Regenerate image';
+    $('ws-regen').textContent=video?'Generate scene video ↗':'↻ Regenerate image';
     $('ws-improve').disabled=!s;
     const facts=[['Media',s?.kind==='video'?'Video':s?.kind?'Image':'Not yet selected'],['Duration',s?Number(s.duration).toFixed(1)+' s':'Not set'],['Aspect',aspect()],['Transition',s?.transition||'Default'],['Scene range',s?Number(s.start).toFixed(2)+' to '+Number(s.end).toFixed(2)+' s':'Not set']];
     $('ws-settings').replaceChildren(...facts.flatMap(([k,v])=>[create('dt','',k),create('dd','',v)]));
@@ -352,19 +373,21 @@
     if(scene())clipSettings.set(sceneId,{profile:$('ws-profile').value,seed:$('ws-seed').value});
   });
   input.addEventListener('input',()=>{const s=scene();if(s)setEdit(s,input.value);});
+  $('ws-play-scene').onclick=()=>{const v=$('ws-scene-media').querySelector('video');if(v)playMedia(v);};
   $('ws-preview-all').onclick=previewAll; $('ws-next').onclick=()=>selectStep(Math.min(stages.length-1,step+1));
   $('ws-regen').onclick=prepareImage; $('ws-bulk').onclick=bulk;
   $('ws-save').onclick=()=>saveNote('save_draft');
   $('ws-approve').onclick=()=>saveNote(scene()?.approved_at?'revoke':'approve');
   $('ws-reset').onclick=()=>{const s=scene();if(s && edits.has(s.id) && !window.confirm('Discard unsaved prompt changes? The project draft and media will stay as saved.'))return;
     if(s){edits.delete(s.id);clipSettings.delete(s.id);} tab='prompt'; draw();tell('Panel reset. Saved draft and media were not changed.');};
-  window.shortsWorkspace = {update(d){
+  window.shortsWorkspace = {pause:pausePlayers, update(d){
     if(d?.project?.id!==pid || !d.workspace)return;
     const key=JSON.stringify([d.workspace,d.result?.video_url,d.result?.thumb_url,d.job?.status,d.queued?.length,d.script]);
     const opening=!data, previous=data?.job;
     for(const s of d.workspace.scenes || [])if(noteUpdates.get(s.id)?.revision<=s.revision)noteUpdates.delete(s.id);
     data=d;
     if(opening && !scenes().length) step=0;
+    if(opening) { const wanted=new URLSearchParams(location.search).get('scene'); if(scenes().some(s=>s.id===wanted))sceneId=wanted; }
     if((opening && !scenes().length) || (d.job?.status==='failed' && (previous?.id!==d.job.id || previous?.status!=='failed'))){
       if(!opening)window.shortsStudioView?.showChat();
     }

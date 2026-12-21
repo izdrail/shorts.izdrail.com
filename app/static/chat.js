@@ -24,6 +24,7 @@
     if (projectView === 'chat' && chatVisited) chatScroll = $('scroll').scrollTop;
     projectView = mode === 'workspace' ? 'workspace' : 'chat';
     $('studio-workspace').hidden = projectView !== 'workspace';
+    if (projectView !== 'workspace') window.shortsWorkspace?.pause();
     $('studio-chat-view').hidden = projectView !== 'chat';
     document.querySelectorAll('[data-project-view]').forEach(function (button) {
       button.setAttribute('aria-pressed', String(button.dataset.projectView === projectView));

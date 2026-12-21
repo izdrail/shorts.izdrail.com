@@ -45,3 +45,8 @@
 #studio-chat-facts{margin:0;display:grid;grid-template-columns:1fr minmax(0,1fr);gap:7px 6px;font-size:11px}#studio-chat-facts dt{color:var(--ws-dim)}#studio-chat-facts dd{margin:0;text-align:right;color:#ebe5fa;overflow-wrap:anywhere}
 @media(max-width:900px){.studio-chat-view{grid-template-columns:minmax(0,1fr) minmax(155px,24%)}.studio-chat-head p{font-size:11px}}
 @media(max-width:760px){.studio-project-views{margin:0 8px 9px}.studio-project-views button{min-height:39px}.studio-chat-view{margin:0 8px 11px;grid-template-columns:minmax(0,1fr);gap:9px}.studio-conversation{min-height:0}.studio-conversation .scroll{max-height:clamp(245px,calc(100dvh - 320px),490px);padding:10px}.studio-conversation .msg{max-width:91%;font-size:13px;padding:8px 9px}.studio-chat-head{padding:9px;min-height:56px}.studio-chat-head h1{font-size:16px}.studio-conversation #composer{padding:7px 8px 8px}.studio-chat-context{grid-template-columns:minmax(0,1fr)}.studio-chat-side:has(#studio-chat-facts){grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.studio-chat-side:has(#studio-chat-facts) header,.studio-chat-side #studio-chat-workspace{grid-column:1/-1}.studio-chat-snapshot img{height:101px}.studio-conversation .studio-chat-starters .ws-button{min-height:34px}}
+
+/* Preserve native controls at both workstation and phone widths. */
+.ws-media-footer #ws-play-scene { flex:0 1 auto; }
+.ws-v2-player video,.ws-final-media video { min-width:0; width:100%; object-fit:contain; }
+@media(max-width:640px) { .ws-media-footer #ws-play-scene { flex:1; } }

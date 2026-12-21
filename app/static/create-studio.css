@@ -203,3 +203,7 @@ body.studio-page .studio-layout { flex:1 0 auto; display:grid; grid-template-col
 #transcribe-status { margin:0; }
 #transcribe-review:not([hidden]) { display:grid; gap:8px; justify-items:start; }
 #transcribe-text { width:100%; min-width:0; }
+.studio-transcribe h3 { margin:0; font-size:13px; }
+#transcribe-preview { width:100%; max-width:320px; }
+#transcribe-record[aria-pressed="true"] { border-color:#ed84a1; }
+.transcribe-actions button { min-height:40px; }

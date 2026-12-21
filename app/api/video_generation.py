@@ -76,6 +76,9 @@ def install(api: FastAPI, ctx: App, tpl, client: LocalVideoClient | None = None)
                 raise HTTPException(404, "Unknown project")
             if project.get("owner"):
                 raise HTTPException(409, "This project is read-only in Shorts")
+            if not any(p["id"] == project_id for p in projects):
+                projects = [project, *projects]
+                context["projects"] = projects
             plan = ctx.pipeline.load_plan(project_id)
             scenes = [s for s in plan.scenes if s.layout.value in {"photo_headline", "stat"}] if plan else []
             if scene_id:

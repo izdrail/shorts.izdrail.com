@@ -92,3 +92,9 @@ header nav form{flex:none}input,select,textarea{max-width:100%;min-width:0}}
 /* Styles gallery: "Use in chat" link */
 .sv-use{display:inline-block;margin-top:6px;padding:8px 14px;min-height:36px;border-radius:6px;border:1px solid var(--gold);color:var(--gold);text-decoration:none;font-weight:600}
 .sv-use:hover{background:var(--gold);color:var(--ongold)}
+
+.project-video-actions label { display:inline-block; margin-right:5px; }
+.project-video-actions select { width:auto; }
+.project-video-actions .muted:last-child { margin-bottom:0; }
+.project-scene-video { display:block; max-width:100%; width:100%; max-height:260px; background:#0c0e18; object-fit:contain; }
+.project-scene-generation { margin:7px 6px 7px 0; }

@@ -71,7 +71,7 @@
       job = s.id; remember(job);
       requestKey = null; payloadKey = null;
       $('output').hidden = true; $('preview').removeAttribute('src');
-      $('project').hidden = true; $('library').hidden = true; $('import-status').textContent = '';
+      $('project').hidden = true; $('workspace').hidden = true; $('library').hidden = true; $('import-status').textContent = '';
       draw(s);
     } catch (err) { $('status').textContent = err.message; }
     finally { submitting = false; actionState(); }
@@ -97,12 +97,18 @@
     } else $('import-status').textContent = '';
   });
   importForm.addEventListener('submit', async e => {
-    e.preventDefault(); importButton.disabled = true;
+    e.preventDefault();
     const f = importForm.elements;
+    if (f.project_id.value && !window.confirm('Attach this video to the chosen scene? It will replace that scene’s current visual.')) return;
+    importButton.disabled = true;
     try {
       const asset = await request(`${base()}/import`, { title: f.title.value, project_id: f.project_id.value || null, scene_id: f.scene_id.value || null });
       $('library').hidden = false; $('project').hidden = !asset.project_id;
-      if (asset.project_id) $('project').href = `/projects/${encodeURIComponent(asset.project_id)}#${encodeURIComponent(asset.scene_id)}`;
+      $('workspace').hidden = !asset.project_id;
+      if (asset.project_id) {
+        $('project').href = `/projects/${encodeURIComponent(asset.project_id)}#${encodeURIComponent(asset.scene_id)}`;
+        $('workspace').href = `/chat/${encodeURIComponent(asset.project_id)}?view=workspace&scene=${encodeURIComponent(asset.scene_id)}`;
+      }
       $('import-status').textContent = asset.project_id ? 'Saved to the media library and attached to your scene. Render the project to update its export.' : 'Saved to the media library.';
     } catch (err) { $('import-status').textContent = err.message; }
     finally { importButton.disabled = false; }
@@ -131,5 +137,5 @@
     } catch (_) { /* Native AI Video is usable without a saved draft. */ }
   }
   const selected = params.get('job');
-  if (validId(selected)) { job = selected; running = true; actionState(); poll(); }
+  if (validId(selected)) { $('existing-job').value = selected; job = selected; running = true; actionState(); poll(); }
 })();

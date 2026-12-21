@@ -2,6 +2,19 @@
 {% block title %}{{ p.title }}{% endblock %}
 {% block body %}
 <h1>{{ p.title }} <span class="badge {{ p.status }}">{{ p.status }}</span> <form method="post" action="/projects/{{ p.id }}/duplicate" class="inline"><button title="new project with the same settings and script">Duplicate</button></form> <a class="btn danger" href="/projects/{{ p.id }}/delete">Delete project</a></h1>
+<section class="card project-video-actions" aria-labelledby="project-video-title">
+ <h2 id="project-video-title">Generate videos</h2>
+ {% if job and job.status in ('running','queued') %}<p class="muted">This project has active work. Check Progress below before starting another render.</p>{% endif %}
+ {% if plan and plan.scenes %}
+ <form method="post" action="/projects/{{ p.id }}/render" class="inline">
+  <label for="project-render-quality">Final MP4 quality</label>
+  <select id="project-render-quality" name="quality"><option>draft</option><option selected>standard</option><option>high</option></select>
+  <button class="primary" {% if job and job.status in ('running','queued') %}disabled{% endif %}>Render final MP4</button>
+ </form>
+ <p class="muted">Uses the saved narration, captions and scene visuals.</p>
+ {% else %}<p class="muted">Prepare the storyboard before rendering the final MP4.</p>{% endif %}
+ {% if ltx_enabled and plan and plan.scenes %}<p class="muted">For a new AI video clip, choose <b>Generate scene video</b> on a visual scene below. Review and attach it before rendering the final MP4.</p>{% endif %}
+</section>
 <section class="card"><h2>Video style</h2>
 <form method="post" action="/projects/{{ p.id }}/video-style" class="inline"><select name="video_style">{% for cat, es in video_styles %}<optgroup label="{{ cat | capitalize }}">{% for e in es %}<option value="{{ e.id }}" {{ 'selected' if req.style_profile == e.id }}>{{ e.name }}</option>{% endfor %}</optgroup>{% endfor %}</select> <button>Save style</button> <a href="/styles?pid={{ p.id }}">Browse with previews</a></form>
 <p class="muted">Takes effect at the next render. The script, narration and images are kept.</p></section>
@@ -37,7 +50,7 @@
 <p class="muted">{{ plan.scenes | length }} scenes, {{ plan.duration }} s. Edits rebuild only the affected beat.</p>
 <div class="story">{% for s in plan.scenes %}
 <article class="scene" id="{{ s.id }}">
- <div class="thumb">{% if s.media %}<img src="/media/{{ s.media.asset_id }}{% if s.media.kind == 'video' %}/poster{% endif %}" alt="">{% else %}<div class="ph">{{ s.layout.value }}</div>{% endif %}</div>
+ <div class="thumb">{% if s.media %}{% if s.media.kind == 'video' %}<video class="project-scene-video" controls playsinline preload="none" src="/media/{{ s.media.asset_id | urlencode }}" poster="/media/{{ s.media.asset_id | urlencode }}/poster" aria-label="Scene {{ s.index + 1 }} video"></video>{% else %}<img src="/media/{{ s.media.asset_id | urlencode }}" alt="">{% endif %}{% else %}<div class="ph">{{ s.layout.value }}</div>{% endif %}</div>
  <div class="meta"><b>{{ s.id }} · {{ s.layout.value }}</b> <small>{{ '%.2f' % s.start }}s to {{ '%.2f' % s.end }}s ({{ '%.1f' % s.duration }}s)</small>
  {% if s.media and s.media.source == 'ai-generated' %}<span class="tag ok">AI image, generated offline</span>{% endif %}
  {% if s.media %}<small class="muted">{{ s.media.source }}: {{ s.media.title[:60] }} {{ s.media.license }}</small>{% elif s.layout.value in ('photo_headline','stat') %}<small class="err">needs a visual</small>{% endif %}
@@ -50,6 +63,7 @@
  {% if scene_history.get(s.id) %}<div class="prev"><small class="muted">Earlier media for this scene:</small>
   {% for a in scene_history[s.id] %}<form method="post" action="/projects/{{ p.id }}/scenes/{{ s.id }}/asset" class="inline"><input type="hidden" name="asset_id" value="{{ a.id }}"><button class="thumbbtn" title="Use this media again"><img src="/media/{{ a.id }}{% if a.kind == 'video' %}/poster{% endif %}" alt="earlier media"></button></form>{% endfor %}</div>{% endif %}
  {% if s.layout.value in ('photo_headline','stat') %}
+ {% if ltx_enabled %}<a class="btn project-scene-generation" href="/video-generation?from=scene&amp;project_id={{ p.id | urlencode }}&amp;scene_id={{ s.id | urlencode }}">Generate scene video</a>{% endif %}
  <form method="post" action="/projects/{{ p.id }}/scenes/{{ s.id }}/regenerate" class="inline"><button>Find another image</button></form>
  <form method="post" action="/projects/{{ p.id }}/scenes/{{ s.id }}/generate" class="inline"><input name="prompt" placeholder="describe an image to generate" value="{{ s.search_query }}">
   <select name="model" title="image model"><option value="">default model</option><option value="sdxs-512-0.9">SDXS (fast)</option><option value="sd-turbo">sd-turbo</option></select>
@@ -57,9 +71,7 @@
  <form method="post" action="/projects/{{ p.id }}/scenes/{{ s.id }}/asset" class="inline">
   <select name="asset_id">{% for a in assets %}<option value="{{ a.id }}">{{ (a.title or a.id)[:50] }}</option>{% endfor %}</select><button>Use library asset</button></form>{% endif %}
  </div></article>{% endfor %}</div>
-<form method="post" action="/projects/{{ p.id }}/render" class="inline">
- <select name="quality"><option>draft</option><option selected>standard</option><option>high</option></select>
- <button class="primary">Run checks and render MP4</button></form></section>{% endif %}
+</section>{% endif %}
 
 {% if history %}<section class="card"><h2>History</h2><ul>{% for h in history %}<li>{{ h.event }} {{ h.detail }}</li>{% endfor %}</ul></section>{% endif %}
 {% endblock %}

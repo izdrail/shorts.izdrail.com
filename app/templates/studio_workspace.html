@@ -12,7 +12,7 @@
       <article class="workspace-editor ws-v2-player" aria-label="Selected scene monitor">
         <div class="workspace-scene-head"><h2 id="ws-scene-heading">No scene selected</h2><span id="ws-scene-range" class="ws-tag"></span></div>
         <div class="ws-scene-media" id="ws-scene-media"></div>
-        <footer class="ws-media-footer"><div id="ws-media-facts" class="ws-media-facts"></div><a id="ws-download" class="ws-button" download hidden>Download</a><a id="ws-replace" class="ws-button">Replace ↗</a></footer>
+        <footer class="ws-media-footer"><div id="ws-media-facts" class="ws-media-facts"></div><button id="ws-play-scene" class="workspace-primary" type="button" hidden>Play clip</button><a id="ws-download" class="ws-button" download hidden>Download</a><a id="ws-replace" class="ws-button">Replace ↗</a></footer>
       </article>
       <article class="workspace-editor ws-v2-inspector" aria-label="Generation inspector">
         <div class="workspace-tabs" aria-label="Generation settings"><button type="button" data-wstab="prompt" aria-pressed="true">Prompt</button><button type="button" data-wstab="settings" aria-pressed="false">Settings</button><button type="button" data-wstab="advanced" aria-pressed="false">Advanced</button></div>
@@ -21,7 +21,7 @@
         <div id="ws-advanced-panel" class="ws-edit-form" hidden><p>Worker readiness is checked only on the existing AI Video page. A clip can be reviewed there and then attached explicitly; it is not added automatically.</p><p>720×1280 and custom resolutions are unavailable on the current worker. Approval records your review of the saved scene and visual only; it does not render or publish.</p></div>
         <div id="ws-ltx-controls" class="ws-edit-form ws-ltx-controls" hidden><dl><dt>Model</dt><dd>LTX-2.3</dd><dt>Resolution</dt><dd>288×512</dd></dl><label for="ws-profile">Duration profile</label><select id="ws-profile"><option value="vertical-preview">2-second preview</option><option value="vertical-10s">10-second clip</option></select><label for="ws-seed">Seed (optional)</label><input id="ws-seed" type="number" min="0" max="4294967295" step="1" placeholder="Random"><a class="ws-button" href="/video-generation#ltx-style-reference" target="_blank" rel="noopener">Cinematic prompt examples ↗</a></div>
         <p id="ws-inspector-notice" class="ws-muted" role="status"></p>
-        <div class="ws-inspector-actions"><button id="ws-regen" class="workspace-primary" type="button">↻ Regenerate image</button><button id="ws-approve" class="ws-button" type="button" disabled>Approve saved scene</button></div>
+        <div class="ws-inspector-actions"><button id="ws-regen" class="workspace-primary" type="button">↻ Regenerate image</button><button id="ws-approve" class="ws-button" type="button" disabled>Approve saved scene</button><a id="ws-attach-video" class="ws-button" hidden>Attach existing video ↗</a></div>
       </article>
     </div>
   </section>

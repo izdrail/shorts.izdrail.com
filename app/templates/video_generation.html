@@ -19,6 +19,14 @@
     {% else %}<p><small>There are no prepared visual scenes in this project yet. You can still write a prompt manually.</small></p>{% endif %}
   </form>
   {% endif %}
+  <form id="ltx-existing" action="/video-generation" method="get" class="ltx-source" aria-label="Open an existing AI Video result">
+    {% if source %}<input type="hidden" name="project_id" value="{{ source.project_id }}">
+    {% if source.selected_id %}<input type="hidden" name="scene_id" value="{{ source.selected_id }}">{% endif %}{% endif %}
+    <label for="ltx-existing-job">Existing video job ID</label>
+    <input id="ltx-existing-job" name="job" maxlength="32" pattern="[0-9a-f]{32}" placeholder="32 characters from the AI Video result link" required>
+    <button type="submit">Open existing result</button>
+    <p><small>Play a saved result, then choose whether to attach it. Opening a result does not generate or replace anything.</small></p>
+  </form>
   <form id="ltx-generate" class="grid">
     <label class="ltx-prompt">Prompt<textarea name="prompt" required maxlength="2000" rows="4" placeholder="Describe one shot: subject and action, camera movement, setting, light, and sound or quoted dialogue if wanted.">{{ prefill|default('') }}</textarea></label>
     <label>Profile<select name="profile" aria-describedby="ltx-profile-note"><option value="vertical-preview">Vertical preview (2 seconds)</option><option value="vertical-10s">Vertical clip (10 seconds)</option></select><small id="ltx-profile-note">9:16 · 288×512 · 24 fps · 8 steps</small></label>
@@ -39,14 +47,15 @@
     <p><a class="btn" id="ltx-download" download="shorts-ltx.mp4">Download MP4</a></p>
     <form id="ltx-import" class="grid">
       <label>Library title (optional)<input name="title" maxlength="120" placeholder="LTX-2.3 generated clip"></label>
-      <label>Send to a project<select name="project_id"><option value="">Save to the media library only</option>{% for p in projects %}<option value="{{ p.id }}">{{ p.title }}</option>{% endfor %}</select></label>
-      <label>Prepared scene<select name="scene_id" disabled><option value="">Choose a project first</option></select></label>
+      <label>Send to a project<select name="project_id"><option value="">Save to the media library only</option>{% for p in projects %}<option value="{{ p.id }}"{% if source and source.selected_id and source.project_id == p.id %} selected{% endif %}>{{ p.title }}</option>{% endfor %}</select></label>
+      <label>Prepared scene<select name="scene_id" {% if source and source.selected_id %}required{% else %}disabled{% endif %}><option value="">{% if source and source.selected_id %}Choose a prepared scene{% else %}Choose a project first{% endif %}</option>{% if source and source.selected_id %}{% for scene in source.scenes %}<option value="{{ scene.id }}"{% if scene.id == source.selected_id %} selected{% endif %}>Scene {{ scene.index + 1 }}{% if scene.headline %}: {{ scene.headline }}{% endif %}</option>{% endfor %}{% endif %}</select></label>
       <p><small>Generated audio stays in your downloaded clip. In a Shorts scene, the video is muted B-roll so narration and music stay unchanged.</small></p>
       <button type="submit">Save to Shorts</button>
     </form>
     <p id="ltx-import-status" role="status" aria-live="polite"></p>
     <a href="/library" id="ltx-library" hidden>Open media library</a>
     <a id="ltx-project" hidden>Open project and render</a>
+    <a id="ltx-workspace" hidden>Open Workspace to play the attached clip</a>
   </section>
   {% include "ltx_prompt_examples.html" %}
 </section>

@@ -24,6 +24,7 @@
   $('composer').addEventListener('submit', function (e) {
     e.preventDefault();
     var text = box.value.trim(); if (!text || busy) return;
+    if (!transcriptMode && speech.command(text)) return;
     busy = true; send.disabled = true; showErr('');
     var p = api('/api/chat', {
       text: text, mode: transcriptMode ? 'transcript' : (kindMode || ''), scene_visual_mode: $('scene-visual-mode')?.value || 'images',
@@ -197,45 +198,14 @@
   box.addEventListener('input', function () { $('idea-count').textContent = box.value.length.toLocaleString('en-US') + ' / 20,000'; classify(); });
   $('kindflip').onclick = function () { transcriptMode = false; kindMode = (kindMode || kindAuto) === 'script' ? 'instruction' : 'script'; showKind(); };
 
-  var file = $('transcribe-file'), choose = $('transcribe-choose'), start = $('transcribe-start');
-  var reviewedText = $('transcribe-text'), review = $('transcribe-review');
-  function speechStatus(message) {
-    $('transcribe-status').textContent = message;
-    $('transcribe-status').hidden = !message;
-  }
-  choose.onclick = function () { file.click(); };
-  file.onchange = function () {
-    var selected = file.files[0];
-    $('transcribe-name').textContent = selected ? selected.name : 'Up to 3 minutes or 25 MB. Audio stays on your Shorts server.';
-    start.disabled = !selected;
-    speechStatus('');
-  };
-  start.onclick = async function () {
-    var selected = file.files[0];
-    if (!selected || start.disabled) return;
-    if (selected.size > 25 * 1024 * 1024) { speechStatus('Choose an audio file no larger than 25 MB.'); return; }
-    start.disabled = true; choose.disabled = true;
-    speechStatus('Transcribing on this server. This may take a minute.');
-    try {
-      var res = await fetch('/api/chat/transcribe', {method:'POST', headers:{'Content-Type':'application/octet-stream'}, body:selected});
-      var data = await res.json().catch(function () { return {}; });
-      if (!res.ok || typeof data.text !== 'string') throw new Error(data.detail || 'Could not transcribe. Try again.');
-      reviewedText.value = data.text;
-      review.hidden = false;
-      speechStatus('Transcript ready. Review the words before using them.');
-      reviewedText.focus();
-    } catch (e) { speechStatus(e.message || 'Could not transcribe. Try again.'); }
-    finally { start.disabled = !file.files[0]; choose.disabled = false; }
-  };
-  $('transcribe-use').onclick = function () {
-    var text = reviewedText.value.trim();
-    if (!text) { speechStatus('Enter some narration first.'); reviewedText.focus(); return; }
-    if (box.value.trim() && box.value.trim() !== text && !window.confirm('Replace the current draft with this transcript?')) return;
+  var speech = window.shortsStudioAudio(function (text) {
+    if (box.value.trim() && box.value.trim() !== text && !speech.isCommand(box.value.trim()) &&
+        !window.confirm('Replace the current draft with this transcript?')) return false;
     selectCreateMode(createMode === 'storyboard' ? 'storyboard' : 'chat');
     transcriptMode = true; kindMode = 'script'; $('auto-hook').checked = false;
     box.value = text; box.dispatchEvent(new Event('input')); showKind(); box.focus();
-    speechStatus('Copied to your script. Generate the Short when ready.');
-  };
+    return true;
+  });
 
   // ?q=... prefills the box (a link like "Use in chat"); it is never sent on its own
   try {
