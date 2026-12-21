@@ -100,12 +100,13 @@ lists every variable. Required: `ADMIN_USER`, `ADMIN_PASSWORD_HASH` (create with
 http on a local machine. Changing the password hash or the secret key signs everyone out.
 
 ## Offline scene images (offline-images)
-Scene images are generated on this machine with SDXS (about 5 s per image) or sd-turbo (about 23 s), CPU only, offline, via the vendored
-`offline-images` wheel (vendor/, from github.com/izdrail/offline-images 4d04d6b). Generation runs as a low-priority subprocess
+Scene images default to CPU with SDXS (about 5 s per image) or sd-turbo (about 23 s), offline, via the vendored
+`offline-images` wheel (vendor/, from github.com/izdrail/offline-images 4d04d6b). CPU generation runs as a low-priority subprocess
 (`IMAGE_OFFLINE_NICE`, `IMAGE_OFFLINE_THREADS`) so other services on the host keep their CPU. Models live under `OFFIMG_HOME`
 (default `DATA_DIR/offline-images`; mount a volume there). Install once with `shorts-studio fetch-offline-images` (the only networked step);
 renders never download. Choose model, steps, threads and priority in Settings > Images. A scene can also pick a model per image.
 Times are measured on an i7-8850H with 6 threads; a 2 GB machine cannot run either model.
+The opt-in [Intel Arc Pro B70 path](docs/offline-b70-images.md) uses a separately built runtime and falls back to CPU if it cannot safely render.
 
 ### Auto hook for pasted scripts
 

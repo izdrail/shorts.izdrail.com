@@ -2,6 +2,8 @@
 from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -46,7 +48,13 @@ class Settings(BaseSettings):
     image_hypersd_enabled: bool = False  # Hyper-SD15 8-step CFG (GPU, in-process diffusers) as the first image source. Off by default; needs CUDA + diffusers + peft
     image_hypersd_base: str = "sd15"  # sd15 | dreamshaper8
     image_hypersd_config: str = "hyper-sd15-8step-cfg"  # or hyper-sd15-2step (faster, more artifacts)
-    image_offline_python: str = ""  # interpreter that has torch+diffusers+offline-images; empty = the same Python as the studio
+    image_offline_python: str = ""  # CPU interpreter; empty = the same Python as the studio
+    image_offline_device: Literal["cpu", "xpu"] = "cpu"  # deployment-only switch; XPU always has CPU fallback
+    image_offline_xpu_python: str = ""
+    image_offline_xpu_pci: str = ""  # full PCI address of the sole render node mapped to the container
+    image_offline_xpu_allow_sdxs: bool = False  # separate until its FP16 decoder passes visual qualification
+    image_offline_xpu_min_free_mib: int = Field(0, ge=0, le=32768)  # may raise but never lower the per-model guard
+    image_offline_xpu_timeout_s: int = Field(35, ge=1, le=90)
     offimg_home: str = ""  # offline-images home (models, DB). Empty = DATA_DIR/offline-images; mount a volume here
     image_style_custom: str = ""  # used when the image style is "custom": appended to every image prompt
     image_style: str = "cartoon"  # photo | photorealistic | cinematic | illustration | cartoon | custom. "photo" = stock first; the rest generate every scene.  (old note: cartoon | photo. cartoon = AI cartoon images for every scene (no stock photos)
