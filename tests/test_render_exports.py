@@ -189,3 +189,18 @@ def test_five_visible_versions_use_commit_order_when_mtimes_tie(tmp_path, monkey
         os.utime(tmp_path / render_exports.DIRECTORY / version, (1000, 1000))
     assert render_exports.recent(tmp_path) == versions[:0:-1]
     assert render_exports.artifact(tmp_path, versions[0], 'final.mp4').read_bytes() == b'render 0'
+
+
+def test_versioned_routes_do_not_expose_managed_projects(settings):
+    app = build_app(settings)
+    root = settings.projects_dir / 'managed-fixture'
+    root.mkdir()
+    pid = app.db.create_project('Managed fixture', {}, str(root), owner='managed-fixture-owner')
+    finalize_files(root, b'managed-fixture')
+    version = render_exports.publish(root, 'Managed fixture subtitle', lambda: None)
+    with TestClient(create_app(app)) as client:
+        login(client)
+        url = f'/projects/{pid}/renders/{version}/final.mp4'
+        assert client.get(url).status_code == 404
+        assert client.head(url).status_code == 404
+    app.jobs.pool.shutdown()
