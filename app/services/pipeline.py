@@ -680,7 +680,7 @@ class Pipeline:
                 "duration": plan.duration, "language": req.language, "voice": req.voice, "engine": req.tts_engine,
                 "engine_used": [req.tts_engine, req.voice] if draft_revision else list(self.tts.last_engine), "device": __import__("app.services.gpu", fromlist=["device"]).device(),
                 "created": datetime.now().isoformat(), "hyperframes": self.s.hyperframes_version,
-                "source": {"url": req.source_url, "name": req.source_name, "published_at": req.published_at},
+                "source": {"url": req.source_url, "name": getattr(req, "source_name", ""), "published_at": getattr(req, "published_at", "")},
                 "verification": v["info"], "metrics": pm, "reference_comparison": cmp_rows,
                 "opening_hook": plan.opening_hook.model_dump() if plan.opening_hook else None,
                 "credits": [{"scene": s.id, "attribution": s.media.attribution, "source_url": s.media.source_url,
