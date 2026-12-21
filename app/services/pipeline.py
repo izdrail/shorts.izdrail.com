@@ -14,6 +14,7 @@ import requests
 from app.config import Settings
 from app.services.integration_outputs import publish as publish_integration_output
 from app.services.jsonio import read_json_tolerant, write_text_atomic
+from app.services import render_exports
 from app.database.db import Database
 from app.jobs.manager import JobContext, JobNeedsReview
 from app.schemas.models import (GenerationRequest, LayoutType, MediaChoice, Scene, ScenePlan, Script, StyleProfile,
@@ -628,6 +629,16 @@ class Pipeline:
         return hf
 
     def render(self, pid: str, ctx: JobContext | None = None, quality: str = "standard", revision: str = "") -> dict:
+        # Managed exports have their own scoped publication path and cookie-free access checks.
+        standalone = not self._integration_project(pid)
+        try:
+            import fcntl  # noqa: F401
+        except ImportError:
+            return self._render(pid, ctx, quality, revision=revision, save_version=False)
+        with render_exports.writer_lock(self.pdir(pid) / ".render.lock", ctx.check_cancel if ctx else lambda: None):
+            return self._render(pid, ctx, quality, revision=revision, save_version=standalone)
+
+    def _render(self, pid: str, ctx: JobContext | None, quality: str, *, revision: str, save_version: bool) -> dict:
         d = self.pdir(pid)
         step = ctx.progress if ctx else (lambda *a: None)
         step("compose", 0.80, "building HyperFrames project")
@@ -684,8 +695,21 @@ class Pipeline:
         (d / "report.md").write_text(self.report(pid, script, plan, res, v, pm, cmp_rows))
         out_copy = self.s.output_dir / f"{pid}.mp4"
         shutil.copy2(final, out_copy)
-        if ctx is not None and self._integration_project(pid):
-            publish_integration_output(d, ctx.job_id)
+        if self._integration_project(pid):
+            if ctx is not None:
+                publish_integration_output(d, ctx.job_id)
+        else:
+            archive = 'unsupported'
+            if save_version:
+                try:
+                    render_exports.publish(d, to_srt([word for scene in plan.scenes for word in scene.words]),
+                                           ctx.check_cancel if ctx else lambda: None)
+                    archive = 'saved'
+                except render_exports.ExportLimit:
+                    archive = 'storage_limit'
+                except OSError:
+                    archive = 'write_failed'
+            self.db.log_event(pid, render_exports.HISTORY_EVENT, archive)
         self.db.update_project(pid, status="done", output=str(final))
         self.db.log_event(pid, "rendered", str(final))
         step("done", 1.0, "done")

@@ -37,6 +37,16 @@
 <a href="/files/{{ p.id }}/metadata.json">metadata.json</a> · <a href="/files/{{ p.id }}/report.md">report</a></p>
 <p class="muted">Editable HyperFrames source: <code>{{ p.dir }}/hf</code>. Open it with <code>npx hyperframes preview</code> in that folder.</p></section>{% endif %}
 
+{% if render_versions or archive_notice %}<section class="card"><h2>Saved render downloads</h2>
+{% if archive_notice %}<p>{{ archive_notice }}{% if render_versions %} Earlier saved links are unchanged.{% endif %}
+{% if final %} Use the regular downloads above for the latest available output.{% endif %}</p>{% endif %}
+{% if render_versions %}
+<p class="muted">Newest first. The MP4 and ZIP in each row are from the same render.</p>
+<ul>{% for version in render_versions %}<li><code>{{ version[:8] }}</code> ·
+<a href="/projects/{{ p.id }}/renders/{{ version }}/final.mp4">MP4</a> ·
+<a href="/projects/{{ p.id }}/renders/{{ version }}/export.zip">ZIP</a></li>{% endfor %}</ul>
+{% endif %}</section>{% endif %}
+
 {% if script %}<section class="card"><h2>Script</h2>
 {% if plan and plan.opening_hook %}<p><strong>Auto hook #{{ plan.opening_hook.rank }}:</strong> {{ plan.opening_hook.text }}</p>{% endif %}
 <form method="post" action="/projects/{{ p.id }}/script">

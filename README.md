@@ -51,6 +51,24 @@ curl -b shorts.cookies -H 'Content-Type: application/json'   --data '{"text":"Id
 `final.mp4, thumbnail.jpg, script.json, scene_plan.json, captions.srt, metadata.json, report.md` and an editable HyperFrames project in `hf/`.
 Captions are off by default; enable with the toggle or `--captions`.
 
+### Saved render downloads
+
+New renders on POSIX filesystems with advisory locks can save a versioned MP4 and ZIP. Open a project's
+**Saved render downloads** section to find its five newest versions. Both links in a row come from the
+same finalized render. Older links continue to work even after a rerender, until the project is deleted.
+The authenticated routes are `GET /projects/{project}/renders/{version}/final.mp4` and
+`GET /projects/{project}/renders/{version}/export.zip`. They also support `HEAD` and single byte ranges.
+A missing version returns 404 rather than switching to the latest render.
+
+Old projects are not backfilled, and the existing preview and download links still work as before.
+Saved versions use approximately twice the MP4 size plus sidecars. Downloads are limited to 256 MiB per
+version, 512 MiB per project and 2 GiB across the studio's project directory. The app never prunes an older
+version to make room. If a limit would be exceeded or the archive cannot be written, the project page
+says the latest render wasn't saved as a version and points to the regular downloads. A stopped process
+may leave hidden staging files, which count against the limits but aren't served. Service operators can
+remove abandoned staging after confirming no archive writer is running. No database migration is required.
+
+
 ## Rules
 An approved or supplied script is never rewritten. Downloaded media keeps source and licence (CC BY attribution is written to metadata and the report). Reference footage, music, logos and branding are not copied. Audio is normalised to -18.7 LUFS.
 

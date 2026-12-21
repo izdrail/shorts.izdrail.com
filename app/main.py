@@ -13,6 +13,7 @@ from fastapi.templating import Jinja2Templates
 
 from app.context import App, build_app
 from app.schemas.models import GenerationRequest, Script, VisualSource
+from app.services import render_exports
 from app.services.media.safety import UnsafeInput, safe_join
 from app.services.audio.library import MusicError
 from app.services.hyperframes.builder import TRANSITIONS as TRANSITIONS_MAP
@@ -165,12 +166,15 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
         jobs = ctx.db.list_jobs(pid, 10)
         job = jobs[0] if jobs else None
         d = Path(p["dir"])
+        history = ctx.db.history(pid)
+        archive = next((event['detail'] for event in history if event['event'] == render_exports.HISTORY_EVENT), '')
         return tpl.TemplateResponse(request, "project.html", {
             "p": p, "job": job, "jobs": jobs, "stages": stage_state(job),
             "script": ctx.pipeline.load_script(pid), "plan": ctx.pipeline.load_plan(pid),
-            "final": (d / "final.mp4").exists(), "report": (d / "report.md").exists(),
+            "final": (d / "final.mp4").exists(), "render_versions": render_exports.recent(d) if not p.get("owner") else [],
+            "archive_notice": render_exports.SKIP_MESSAGES.get(archive), "report": (d / "report.md").exists(),
             "scene_history": scene_image_history(pid, ctx.pipeline.load_plan(pid)),
-            "history": ctx.db.history(pid)[:15], "assets": ctx.pipeline.lib.all()[:60],
+            "history": [event for event in history if event["event"] != render_exports.HISTORY_EVENT][:15], "assets": ctx.pipeline.lib.all()[:60],
             "req": ctx.pipeline.request(pid), "transitions": TRANSITIONS_MAP,
             "style_choices": STYLE_CHOICES, "video_styles": video_styles_by_category(),
             "style_note": MODEL_STYLE_NOTE.get(ctx.settings.image_offline_model, ""),
@@ -432,6 +436,8 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
             f = safe_join(Path(p["dir"]), path)
         except UnsafeInput:
             raise HTTPException(400, "bad path")
+        if render_exports.DIRECTORY in f.relative_to(Path(p["dir"]).resolve()).parts:
+            raise HTTPException(404, "not found")
         if not f.is_file() or f.suffix.lower() not in ALLOWED_PREVIEW:
             raise HTTPException(404)
         mt = PREVIEW_TYPES.get(f.suffix.lower())
@@ -486,6 +492,27 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
         except ImageGenError as exc:
             raise HTTPException(503, str(exc)) from exc
         return RedirectResponse("/library?src=ai", 303)
+
+    @api.get("/projects/{pid}/renders/{version}/{name}")
+    @api.head("/projects/{pid}/renders/{version}/{name}")
+    def versioned_download(request: Request, pid: str, version: str, name: str):
+        project = project_or_404(pid)
+        if project.get("owner"):
+            raise HTTPException(404, "Render version not found")
+        path = render_exports.artifact(Path(project["dir"]), version, name)
+        if path is None:
+            raise HTTPException(404, "Render version not found")
+        try:
+            info = path.stat()
+        except FileNotFoundError:
+            raise HTTPException(404, "Render version not found") from None
+        headers = {"Cache-Control": "private, no-store"}
+        ranges = request.headers.getlist("range")
+        if len(ranges) > 1 or (ranges and "," in ranges[0]):
+            return Response(status_code=416, headers={**headers, "Content-Range": f"bytes */{info.st_size}",
+                                                        "Accept-Ranges": "bytes"})
+        return FileResponse(path, stat_result=info, media_type=render_exports.FILES[name],
+                            headers=headers, filename=f"short-{version}{path.suffix}")
 
     @api.get("/projects/{pid}/export.zip")
     def project_export(pid: str):
