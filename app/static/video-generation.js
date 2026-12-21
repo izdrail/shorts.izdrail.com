@@ -136,6 +136,21 @@
       }
     } catch (_) { /* Native AI Video is usable without a saved draft. */ }
   }
+  const existingInput=$('existing-job');
+  existingInput.addEventListener('input', () => existingInput.setCustomValidity(''));
+  $('existing').addEventListener('submit', e => {
+    const value=existingInput.value.trim();
+    let id=value;
+    if (!validId(id)) {
+      try {
+        const link=new URL(value, location.origin);
+        if (link.origin===location.origin && link.pathname==='/video-generation') id=link.searchParams.get('job');
+        else if (link.origin===location.origin) id=/^\/api\/video-generation\/jobs\/([0-9a-f]{32})(?:\/result)?$/.exec(link.pathname)?.[1];
+      } catch (_) {}
+    }
+    if (!validId(id)) { e.preventDefault();existingInput.setCustomValidity('Paste a 32-character job ID or a result link from this Shorts site.');existingInput.reportValidity();return; }
+    existingInput.value=id;
+  });
   const selected = params.get('job');
   if (validId(selected)) { $('existing-job').value = selected; job = selected; running = true; actionState(); poll(); }
 })();

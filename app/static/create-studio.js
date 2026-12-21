@@ -2,7 +2,7 @@
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   var busy = false, createMode = 'chat', lastListKey = '';
-  var kindMode = '', kindAuto = '', kindT = null, transcriptMode = false;
+  var kindMode = '', kindAuto = '', kindT = null, transcriptMode = false, transcriptLanguage = null, oldHook = null;
   var box = $('box'), send = $('send'), err = $('err');
 
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -28,7 +28,7 @@
     busy = true; send.disabled = true; showErr('');
     var p = api('/api/chat', {
       text: text, mode: transcriptMode ? 'transcript' : (kindMode || ''), scene_visual_mode: $('scene-visual-mode')?.value || 'images',
-      auto_hook: !transcriptMode && $('auto-hook').checked, options: createOptions()
+      auto_hook: !transcriptMode && $('auto-hook').checked, transcript_language: transcriptLanguage, options: createOptions()
     });
     send.querySelector('span').textContent = 'Creating…';
     p.then(function (d) {
@@ -55,11 +55,12 @@
     storyboard: ['Your Idea or Script', 'Paste a script or describe the scenes you want to prepare…', 'Prepare narration and scene visuals first. Review the storyboard before rendering.']
   };
   function announceCreateMode() {
-    send.querySelector('span').textContent = createMode === 'storyboard' ? 'Prepare Storyboard' : 'Generate Short';
+    send.querySelector('span').textContent = !transcriptMode && isTranscribeCommand(box.value.trim()) ? 'Transcribe audio'
+      : createMode === 'storyboard' ? 'Prepare Storyboard' : 'Generate Short';
   }
   function selectCreateMode(mode) {
     createMode = mode;
-    if (mode === 'article' || mode === 'url') transcriptMode = false;
+    if (mode === 'article' || mode === 'url') clearTranscript();
     document.querySelectorAll('[data-create-mode]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.createMode === mode)); });
     var copy = CREATE_COPY[mode]; $('idea-label').textContent = copy[0]; box.placeholder = copy[1];
     $('idea-help').querySelector('span').textContent = copy[2];
@@ -85,7 +86,7 @@
 
   function fillBox(ev) {
     var b = ev.target.closest('button[data-fill]'); if (!b) return;
-    transcriptMode = false; kindMode = '';
+    clearTranscript(); kindMode = '';
     box.value = b.getAttribute('data-fill'); box.dispatchEvent(new Event('input')); box.focus();
   }
   var ideas = $('ideas');
@@ -121,7 +122,7 @@
   var KIND = { script: 'Script: I narrate your words exactly', instruction: 'Instruction: I write the script from your brief' };
   function showKind() {
     var k = kindMode || kindAuto, el = $('kind');
-    if (!k || !box.value.trim() || createMode === 'article' || createMode === 'url') { el.hidden = true; $('hookbtn').hidden = true; showHooks([]); return; }
+    if (!k || !box.value.trim() || (!transcriptMode && isTranscribeCommand(box.value.trim())) || createMode === 'article' || createMode === 'url') { el.hidden = true; $('hookbtn').hidden = true; showHooks([]); return; }
     el.hidden = false;
     $('kindlbl').textContent = (kindMode ? 'Sending as ' : 'Detected ') + '\u2192 ' + KIND[k];
     $('kindinfo').hidden = k !== kindAuto;
@@ -131,10 +132,12 @@
   function classify() {
     var text = box.value.trim();
     clearTimeout(kindT);
+    if (transcriptMode && text) { kindMode = 'script'; kindAuto = ''; showKind(); return; }
+    if (isTranscribeCommand(text)) { kindAuto = ''; kindMode = ''; showKind(); return; }
     if (!text || createMode === 'article' || createMode === 'url') { kindAuto = ''; kindMode = ''; showKind(); return; }
     kindT = setTimeout(function () {
       api('/api/chat/classify', { text: text }).then(function (d) {
-        if (box.value.trim() !== text || createMode === 'article' || createMode === 'url') return;
+        if (transcriptMode || box.value.trim() !== text || createMode === 'article' || createMode === 'url') return;
         kindAuto = d.kind === 'command' ? 'instruction' : d.kind;
         $('kindinfo').textContent = d.kind === 'script' ? (d.words + ' words, about ' + d.seconds + ' s spoken')
           : (d.understood && d.understood.length ? 'I read: ' + d.understood.join('; ') : '') + (d.warning ? '  ' + d.warning : '');
@@ -167,7 +170,7 @@
   }
   api('/api/chat/warmup', {}).catch(function () {});   // wake the writing model while the user types
   fillTpl();
-  $('tpl').onchange = function () { var t = tplAt(+this.value); if (t) { transcriptMode = false; kindMode = ''; if (createMode !== 'chat' && createMode !== 'storyboard') selectCreateMode('chat'); box.value = t; box.dispatchEvent(new Event('input')); box.focus(); } this.value = ''; };
+  $('tpl').onchange = function () { var t = tplAt(+this.value); if (t) { clearTranscript(); kindMode = ''; if (createMode !== 'chat' && createMode !== 'storyboard') selectCreateMode('chat'); box.value = t; box.dispatchEvent(new Event('input')); box.focus(); } this.value = ''; };
   $('tplsave').onclick = function () {
     var t = box.value.trim(); if (!t) return;
     var name = (window.prompt('Name this template') || '').trim(); if (!name) return;
@@ -195,14 +198,24 @@
     audio.hidden = false; audio.play().catch(function () {});
   };
   audio.addEventListener('error', function () { if (!audio.hidden) showErr('Could not play this voice sample. Try another voice or use the Voices page.'); });
-  box.addEventListener('input', function () { $('idea-count').textContent = box.value.length.toLocaleString('en-US') + ' / 20,000'; classify(); });
-  $('kindflip').onclick = function () { transcriptMode = false; kindMode = (kindMode || kindAuto) === 'script' ? 'instruction' : 'script'; showKind(); };
+  box.addEventListener('input', function () { $('idea-count').textContent = box.value.length.toLocaleString('en-US') + ' / 20,000'; if (!box.value.trim()) clearTranscript(); classify(); if (!busy) announceCreateMode(); });
+  $('kindflip').onclick = function () { clearTranscript(); kindMode = (kindMode || kindAuto) === 'script' ? 'instruction' : 'script'; showKind(); };
 
-  var speech = window.shortsStudioAudio(function (text) {
-    if (box.value.trim() && box.value.trim() !== text && !speech.isCommand(box.value.trim()) &&
+  function isTranscribeCommand(text) { return speech && speech.isCommand(text); }
+  function clearTranscript() {
+    if (!transcriptMode) return;
+    transcriptMode = false; transcriptLanguage = null;
+    $('auto-hook').disabled = false; $('auto-hook').checked = oldHook;
+    $('auto-hook-hint').textContent = 'Adds a matching English intro before a pasted script.';
+  }
+  var speech = window.shortsStudioAudio(function (text, language) {
+    if (box.value.trim() && box.value.trim() !== text && !isTranscribeCommand(box.value.trim()) &&
         !window.confirm('Replace the current draft with this transcript?')) return false;
     selectCreateMode(createMode === 'storyboard' ? 'storyboard' : 'chat');
-    transcriptMode = true; kindMode = 'script'; $('auto-hook').checked = false;
+    if (!transcriptMode) oldHook = $('auto-hook').checked;
+    transcriptMode = true; transcriptLanguage = language; kindMode = 'script';
+    $('auto-hook').checked = false; $('auto-hook').disabled = true;
+    $('auto-hook-hint').textContent = 'A transcript is narrated as written, without an added intro.';
     box.value = text; box.dispatchEvent(new Event('input')); showKind(); box.focus();
     return true;
   });

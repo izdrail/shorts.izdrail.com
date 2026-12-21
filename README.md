@@ -97,7 +97,7 @@ Turn Auto hook off before generating to read only the script, or pass `--no-auto
 
 ### Turn audio into narration
 
-In the signed-in Create page, choose an audio file or record your voice under **Audio to script**. Click **Transcribe audio** (or type `transcribe this` in Create and submit), then edit the result and choose **Use as narration**. Only **Generate Short** or **Prepare Storyboard** creates a project. The chosen voice narrates the reviewed words; the original recording is not used as the soundtrack. Transcription does not translate the audio or add a hook.
+In the signed-in Create page, choose an audio file or record your voice under **Audio to script**. Click **Transcribe audio** (or type `transcribe this` in Create and submit), then edit the result and choose **Use as narration**. Only **Generate Short** or **Prepare Storyboard** creates a project. The chosen voice narrates the reviewed words; the original recording is not used as the soundtrack. Transcription does not translate the audio or add a hook. Auto voice uses a matching woman's voice where one is installed and keeps the configured Piper Alba default for English. If no matching voice is installed, choose an available voice explicitly.
 
 The server accepts WAV, MP3, M4A, AAC, OGG, FLAC and WebM up to 25 MB and three minutes. Shorts uses the existing ffmpeg and faster-whisper dependencies, runs the multilingual `small` model on CPU with one transcription at a time, and deletes the uploaded audio and temporary WAV when the request ends. The first request downloads the model to the existing persistent `DATA_DIR/cache/speech-models` directory if it is not cached. No separate service or API key is needed.
 
@@ -112,6 +112,6 @@ curl --fail-with-body -X POST https://shorts.izdrail.com/api/chat/transcribe \
 
 ### Play and generate project videos
 
-A video attached to a scene plays in the Workspace with native controls. If the scene still shows an image, open **Attach existing video**, enter the saved result's 32-character AI Video job ID, play the result, and explicitly confirm the project and scene when saving. This does not launch a generation job or change the project until you attach it. The source clip plays with its own sound; exports still use the project's narration and music.
+A video attached to a scene plays in the Workspace with native controls. If the scene still shows an image, open **Attach existing video**, paste the saved result's AI Video link or 32-character job ID, play the result, and explicitly confirm the project and scene when saving. This does not launch a generation job or change the project until you attach it. The source clip plays with its own sound; exports still use the project's narration and music.
 
 On the project detail page, **Render final MP4** queues the existing project render using the saved storyboard. On an eligible visual scene, **Generate scene video** opens the existing AI Video screen with the correct script beat. There you can review settings, start the clip, preview it and decide whether to attach it.

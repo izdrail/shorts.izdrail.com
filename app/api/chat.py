@@ -24,7 +24,8 @@ from app.services.media.ltx_scenes import scene_prompt
 
 class Say(BaseModel):
     text: str = Field("", max_length=20000)
-    mode: str = Field("", max_length=12)  # the kind chip: script | instruction | command ("" = auto)
+    mode: str = Field("", max_length=12)  # script | transcript | instruction ("" = auto)
+    transcript_language: str | None = Field(None, pattern=r"^[a-z]{2,3}$")
     scene_visual_mode: Literal["images", "ltx_video"] = "images"
     auto_hook: bool = True
     options: CreateOptions | None = None
@@ -181,7 +182,8 @@ def install(api: FastAPI, ctx, tpl) -> ChatService:
             raise HTTPException(403, "Use the signed-in Shorts page to start a video Short")
         try:
             pid = chat.start(body.text, body.mode if body.mode in ("script", "instruction", "transcript") else "",
-                             scene_visual_mode=body.scene_visual_mode, auto_hook=body.auto_hook, options=body.options)
+                             scene_visual_mode=body.scene_visual_mode, auto_hook=body.auto_hook, options=body.options,
+                             transcript_language=body.transcript_language)
         except ChatError as exc:
             raise HTTPException(422, str(exc)) from exc
         staged = bool(body.options and body.options.finish == "storyboard")

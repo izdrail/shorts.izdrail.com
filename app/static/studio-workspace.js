@@ -71,11 +71,16 @@
   function playMedia(v) {
     v.play().catch(() => tell('Could not start playback. Try the player controls or download the video.'));
   }
+  function scenePlaybackLabel() {
+    const v=$('ws-scene-media').querySelector('video');
+    $('ws-play-scene').textContent=v && !v.paused?'Pause clip':'Play clip';
+  }
   function media(s, style) {
     if (s?.kind === 'video' && s.media_url) {
       const v = create('video',style);
       v.controls = true; v.playsInline = true; v.preload = 'metadata'; v.src = s.media_url;
       v.setAttribute('aria-label', s.index ? 'Scene '+s.index+' video' : 'Video preview');
+      v.addEventListener('play',scenePlaybackLabel);v.addEventListener('pause',scenePlaybackLabel);v.addEventListener('ended',scenePlaybackLabel);
       v.addEventListener('error', () => { if(v.isConnected) tell('Could not play this video. Try Download or review the selected asset.'); });
       if (s.poster) v.poster = s.poster; return v;
     }
@@ -336,7 +341,7 @@
       sceneMediaKey=sceneKey;
       $('ws-scene-media').replaceChildren(s?media(s):create('div','ws-placeholder','No storyboard yet'));
     }
-    $('ws-play-scene').hidden=s?.kind!=='video'||!s?.media_url;
+    $('ws-play-scene').hidden=s?.kind!=='video'||!s?.media_url;scenePlaybackLabel();
     $('ws-attach-video').hidden=!s?.needs_visual||!w.video_configured;
     if(s?.needs_visual&&w.video_configured)
       $('ws-attach-video').href='/video-generation?'+new URLSearchParams({project_id:pid,scene_id:s.id})+'#ltx-existing';
@@ -353,7 +358,7 @@
     $('ws-regen').disabled=!s?.needs_visual||active()||(video&&!w.video_configured);
     $('ws-regen').textContent=video?'Generate scene video ↗':'↻ Regenerate image';
     $('ws-improve').disabled=!s;
-    const facts=[['Media',s?.kind==='video'?'Video':s?.kind?'Image':'Not yet selected'],['Duration',s?Number(s.duration).toFixed(1)+' s':'Not set'],['Aspect',aspect()],['Transition',s?.transition||'Default'],['Scene range',s?Number(s.start).toFixed(2)+' to '+Number(s.end).toFixed(2)+' s':'Not set']];
+    const facts=[['Media',s?.kind==='video'?'Source video':s?.kind?'Image':'Not yet selected'],['Scene duration',s?Number(s.duration).toFixed(1)+' s':'Not set'],['Aspect',aspect()],['Transition',s?.transition||'Default'],['Scene range',s?Number(s.start).toFixed(2)+' to '+Number(s.end).toFixed(2)+' s':'Not set']];
     $('ws-settings').replaceChildren(...facts.flatMap(([k,v])=>[create('dt','',k),create('dd','',v)]));
     const footer=$('ws-media-facts'); footer.replaceChildren(...facts.slice(0,3).map(([k,v])=>create('span','ws-tag',k+': '+v)));
     setTab(tab,false);renderOther();timeline();setFinal(false);
@@ -373,7 +378,7 @@
     if(scene())clipSettings.set(sceneId,{profile:$('ws-profile').value,seed:$('ws-seed').value});
   });
   input.addEventListener('input',()=>{const s=scene();if(s)setEdit(s,input.value);});
-  $('ws-play-scene').onclick=()=>{const v=$('ws-scene-media').querySelector('video');if(v)playMedia(v);};
+  $('ws-play-scene').onclick=()=>{const v=$('ws-scene-media').querySelector('video');if(v) { if(v.paused)playMedia(v);else v.pause(); }};
   $('ws-preview-all').onclick=previewAll; $('ws-next').onclick=()=>selectStep(Math.min(stages.length-1,step+1));
   $('ws-regen').onclick=prepareImage; $('ws-bulk').onclick=bulk;
   $('ws-save').onclick=()=>saveNote('save_draft');

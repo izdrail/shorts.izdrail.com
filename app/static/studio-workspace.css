@@ -50,3 +50,6 @@
 .ws-media-footer #ws-play-scene { flex:0 1 auto; }
 .ws-v2-player video,.ws-final-media video { min-width:0; width:100%; object-fit:contain; }
 @media(max-width:640px) { .ws-media-footer #ws-play-scene { flex:1; } }
+@media(max-width:640px) {
+  .ws-v2-player .ws-media-footer > a,.ws-v2-player .ws-media-footer #ws-play-scene { flex:1 1 calc(50% - 5px); }
+}

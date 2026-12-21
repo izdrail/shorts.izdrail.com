@@ -14,7 +14,7 @@ from app.schemas.models import Beat, GenerationRequest, LayoutType, ScenePlan, V
 from app.services.audio.library import MusicError
 from app.services.media.imagegen import offline_models_status
 from app.services.chat import scripting
-from app.services.chat.create_options import CreateOptions, studio_voices
+from app.services.chat.create_options import CreateOptions, studio_voices, transcript_voice
 from app.services.chat.briefing import resolve_style, split_brief
 from app.services.chat.intents import Intent, MUSIC_MOODS, STYLES, looks_like_script, parse_llm, split_compound, parse_rules, spoken_seconds
 from app.services.chat.instruction import classify as classify_kind
@@ -69,7 +69,7 @@ class ChatService:
 
     # ------------------------------------------------------------------ entry points
     def start(self, text: str, mode: str = "", *, scene_visual_mode: str = "images", auto_hook: bool = True,
-              options: CreateOptions | None = None) -> str:
+              options: CreateOptions | None = None, transcript_language: str | None = None) -> str:
         """First message of a new conversation: create the project and queue the generation.
         `mode` is the kind chip the user set (script | instruction | command); empty means auto-detect."""
         text = text.strip()
@@ -109,7 +109,13 @@ class ChatService:
         if not script_mode and self.llm is None:
             raise ChatError("To write a script from a short idea I need the writing model, and it is not configured here. "
                             "Paste the script itself and I will do the rest.")
-        pick = self.voices.pick(text)
+        if mode == "transcript":
+            try:
+                pick = transcript_voice(self.pl.tts, text, transcript_language, options.voice)
+            except ValueError as exc:
+                raise ChatError(str(exc)) from exc
+        else:
+            pick = self.voices.pick(text)
         spoken = spoken_seconds(text)
         if script_mode:
             dur = min(90.0, max(10.0, round(len(text.split()) * 60 / WPM)))

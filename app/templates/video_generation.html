@@ -22,8 +22,8 @@
   <form id="ltx-existing" action="/video-generation" method="get" class="ltx-source" aria-label="Open an existing AI Video result">
     {% if source %}<input type="hidden" name="project_id" value="{{ source.project_id }}">
     {% if source.selected_id %}<input type="hidden" name="scene_id" value="{{ source.selected_id }}">{% endif %}{% endif %}
-    <label for="ltx-existing-job">Existing video job ID</label>
-    <input id="ltx-existing-job" name="job" maxlength="32" pattern="[0-9a-f]{32}" placeholder="32 characters from the AI Video result link" required>
+    <label for="ltx-existing-job">Existing video job ID or AI Video result link</label>
+    <input id="ltx-existing-job" name="job" maxlength="512" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Paste the job ID or link" required>
     <button type="submit">Open existing result</button>
     <p><small>Play a saved result, then choose whether to attach it. Opening a result does not generate or replace anything.</small></p>
   </form>

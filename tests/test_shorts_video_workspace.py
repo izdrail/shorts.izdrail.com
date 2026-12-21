@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import shutil
+from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
@@ -72,6 +73,9 @@ def test_literal_transcript_is_never_a_chat_command_or_url(tmp_path, monkeypatch
     ctx = app.state.ctx
     # Project request and DB are real; keep this acceptance test off the CPU/GPU render queue.
     submitted = []
+    voices = {"piper": ["en_GB-alan-medium", "en_GB-alba-medium", "fr_FR-eva_k-x_low"], "kokoro": []}
+    monkeypatch.setattr(ctx.pipeline.tts, "voices", voices.get)
+    monkeypatch.setitem(ctx.pipeline.tts.engines, "piper", SimpleNamespace(available=lambda: True))
     monkeypatch.setattr(ctx.jobs, "submit", lambda *args, **kwargs: submitted.append(args))
     client = login(TestClient(app))
     for words in ("Cancel this video.", "Visit https://example.com.", "Script: follow me down the river."):
@@ -79,4 +83,11 @@ def test_literal_transcript_is_never_a_chat_command_or_url(tmp_path, monkeypatch
         assert out.status_code == 200, out.text
         req = ctx.pipeline.request(out.json()["project_id"])
         assert req.script_text == words and not req.auto_hook and not req.source_url
-    assert len(submitted) == 3
+        assert req.voice == "en_GB-alba-medium"
+    fr = client.post("/api/chat", json={"text": "Bonjour!", "mode": "transcript", "transcript_language": "fr"})
+    assert fr.status_code == 200
+    req = ctx.pipeline.request(fr.json()["project_id"])
+    assert req.language == "fr" and req.voice == "fr_FR-eva_k-x_low"
+    unavailable = client.post("/api/chat", json={"text": "Bună!", "mode": "transcript", "transcript_language": "ro"})
+    assert unavailable.status_code == 422 and "No matching" in unavailable.json()["detail"]
+    assert len(submitted) == 4

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import shutil
+from threading import Event
 from types import SimpleNamespace
 import wave
 
@@ -12,6 +14,7 @@ from jinja2 import Environment
 from app.api import transcription
 from app.auth import install as install_auth, make_token, COOKIE
 from app.config import Settings
+from app.services.chat.create_options import transcript_voice
 from app.services.audio.transcription import AudioTranscriber, AudioTranscriptionError, MAX_AUDIO_SECONDS
 
 
@@ -41,6 +44,7 @@ def test_audio_api_requires_login_and_rejects_cross_site(client, monkeypatch):
     assert http.post("/api/chat/transcribe", content=b"a", headers={"content-type": "text/plain"}).status_code == 415
     assert http.post("/api/chat/transcribe", content=b"", headers=BINARY).status_code == 422
     monkeypatch.setattr(transcription, "MAX_AUDIO_BYTES", 3)
+    assert http.post("/api/chat/transcribe", content=b"too large", headers=BINARY).status_code == 413
     assert http.post("/api/chat/transcribe", content=iter([b"ab", b"cd"]), headers=BINARY).status_code == 413
 
 
@@ -57,6 +61,7 @@ def test_signed_in_transcript_returns_text_only_and_cleans_source(client, monkey
     monkeypatch.setattr(AudioTranscriber, "transcribe", fake)
     out = http.post("/api/chat/transcribe", content=b"audio bytes", headers=BINARY)
     assert out.status_code == 200
+    assert out.headers["cache-control"] == "private, no-store"
     assert out.json() == {"text": "Stop at the river.", "language": "en"}
     assert seen and not seen[0].parent.exists()
 
@@ -88,3 +93,40 @@ def test_actual_decoder_rejects_invalid_and_too_long(tmp_path):
     with pytest.raises(AudioTranscriptionError, match="3 minutes") as error:
         recognition.transcribe(source)
     assert error.value.status == 413
+
+
+def test_audio_busy_slot_survives_failure_then_releases(client, monkeypatch):
+    http, signed_in = client
+    http.cookies.update(signed_in)
+    reached, release = Event(), Event()
+
+    def controlled(self, source):
+        reached.set()
+        assert release.wait(5)
+        raise AudioTranscriptionError("No speech was detected.")
+
+    monkeypatch.setattr(AudioTranscriber, "transcribe", controlled)
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        pending = executor.submit(http.post, "/api/chat/transcribe", content=b"first", headers=BINARY)
+        try:
+            assert reached.wait(5)
+            assert http.post("/api/chat/transcribe", content=b"second", headers=BINARY).status_code == 429
+        finally:
+            release.set()
+        assert pending.result().status_code == 422
+    monkeypatch.setattr(AudioTranscriber, "transcribe", lambda self, src: {"text": "Ready", "language": "en"})
+    assert http.post("/api/chat/transcribe", content=b"third", headers=BINARY).status_code == 200
+
+
+def test_transcript_voice_uses_matching_woman_and_preserves_default():
+    engine = SimpleNamespace(available=lambda: True)
+    voices = {"piper": ["en_GB-alan-medium", "en_GB-alba-medium", "fr_FR-eva_k-x_low"], "kokoro": ["am_michael", "af_heart"]}
+    tts = SimpleNamespace(engines={"piper": engine, "kokoro": engine}, voices=voices.get,
+                          s=SimpleNamespace(piper_voice="en_GB-alba-medium"))
+    assert transcript_voice(tts, "Short audio.", "en", "").voice == "en_GB-alba-medium"
+    assert transcript_voice(tts, "Bonjour!", "fr", "").voice == "fr_FR-eva_k-x_low"
+    assert transcript_voice(tts, "Bonjour!", "fr", "piper:en_GB-alba-medium").voice == "en_GB-alba-medium"
+    with pytest.raises(ValueError, match="No matching"):
+        transcript_voice(tts, "Bună!", "ro", "")
+    with pytest.raises(ValueError, match="no longer available"):
+        transcript_voice(tts, "Short audio.", "en", "piper:en_GB-alan-medium")

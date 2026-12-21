@@ -4,11 +4,11 @@ window.shortsStudioAudio = function (useNarration) {
   const $ = id => document.getElementById(id);
   const file = $('transcribe-file'), choose = $('transcribe-choose'), start = $('transcribe-start');
   const record = $('transcribe-record'), preview = $('transcribe-preview');
-  const review = $('transcribe-review'), reviewedText = $('transcribe-text');
-  const limit = 25 * 1024 * 1024, recordingMs = 180000;
+  const review = $('transcribe-review'), reviewedText = $('transcribe-text'), use = $('transcribe-use');
+  const limit = 25 * 1024 * 1024, recordingMs = 179000;
   const fallback = 'Up to 3 minutes or 25 MB. Audio stays on your Shorts server.';
   let selected = null, previewUrl = '', uploading = false, waiting = false;
-  let recorder = null, stream = null, timer = null, startedAt = 0;
+  let recorder = null, stream = null, timer = null, startedAt = 0, language = null, leaving = false;
 
   function status(message) {
     $('transcribe-status').textContent = message;
@@ -17,7 +17,7 @@ window.shortsStudioAudio = function (useNarration) {
   function sync() {
     start.disabled = !selected || uploading || waiting || !!recorder;
     choose.disabled = uploading || waiting || !!recorder;
-    record.disabled = uploading || waiting;
+    record.disabled = uploading || waiting; use.disabled = uploading;
     record.setAttribute('aria-pressed', String(!!recorder));
     if (!recorder) record.textContent = waiting ? 'Waiting for microphone…' : 'Record voice';
   }
@@ -55,6 +55,7 @@ window.shortsStudioAudio = function (useNarration) {
       waiting = true; sync();
       try {
         stream = await navigator.mediaDevices.getUserMedia({audio:true});
+        if (leaving) { stopTracks(); return; }
         const encoding = ['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'].find(t => MediaRecorder.isTypeSupported(t));
         const active = encoding ? new MediaRecorder(stream, {mimeType: encoding}) : new MediaRecorder(stream);
         const chunks = [];
@@ -70,7 +71,7 @@ window.shortsStudioAudio = function (useNarration) {
         active.onerror = () => { failed = true; finish(); status('Recording stopped unexpectedly. You can still upload a file.'); };
         active.onstop = () => {
           finish();
-          if (failed) return;
+          if (failed || leaving) return;
           if (bytes > limit) { status('Recording exceeded 25 MB. Try a shorter one.'); return; }
           if (!bytes) { status('No audio was recorded. Try again or upload a file.'); return; }
           const blob = new Blob(chunks, {type:active.mimeType});
@@ -84,7 +85,8 @@ window.shortsStudioAudio = function (useNarration) {
         status('Could not use the microphone. Check browser permissions or choose an audio file.');
       } finally { waiting = false; sync(); }
     };
-    window.addEventListener('pagehide', () => { stopRecord(); clearPreview(); });
+    window.addEventListener('pagehide', () => { leaving = true; stopRecord(); clearPreview(); if (!file.files[0]) { selected = null; sync(); } });
+    window.addEventListener('pageshow', () => { leaving = false; });
   }
   choose.onclick = () => file.click();
   file.onchange = () => {
@@ -101,18 +103,23 @@ window.shortsStudioAudio = function (useNarration) {
     try {
       const res = await fetch('/api/chat/transcribe', {method:'POST', headers:{'Content-Type':'application/octet-stream'}, body:selected});
       const data = await res.json().catch(() => ({}));
+      if (res.status === 401) throw new Error('Your session expired. Sign in again in another tab, then retry here.');
       if (!res.ok || typeof data.text !== 'string') throw new Error(data.detail || 'Could not transcribe. Try again.');
+      language = typeof data.language === 'string' && /^[a-z]{2,3}$/.test(data.language) ? data.language : null;
+      let languageName = language;
+      try { if (language) languageName = new Intl.DisplayNames([document.documentElement.lang || 'en'], {type:'language'}).of(language); } catch (_) {}
       reviewedText.value = data.text; review.hidden = false;
+      $('transcribe-language').textContent = languageName ? 'Detected speech: '+languageName : '';
       status('Transcript ready. Review the words before using them.');
       reviewedText.focus();
     } catch (e) { status(e.message || 'Could not transcribe. Try again.'); }
     finally { uploading = false; sync(); }
   }
   start.onclick = transcribe;
-  $('transcribe-use').onclick = () => {
+  use.onclick = () => {
     const text = reviewedText.value.trim();
     if (!text) { status('Enter some narration first.'); reviewedText.focus(); return; }
-    if (useNarration(text)) status('Copied to your script. Generate the Short when ready.');
+    if (useNarration(text, language)) status('Copied to your script. Generate the Short when ready.');
   };
   const isCommand = text => /^(?:please\s+)?transcribe(?:\s+(?:this|this audio|the audio|my audio|my recording))?[.!?]?$/i.test(text);
   return {isCommand, command: text => { if (!isCommand(text)) return false; transcribe(); return true; }};

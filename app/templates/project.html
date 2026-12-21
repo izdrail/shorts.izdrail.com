@@ -13,7 +13,7 @@
  </form>
  <p class="muted">Uses the saved narration, captions and scene visuals.</p>
  {% else %}<p class="muted">Prepare the storyboard before rendering the final MP4.</p>{% endif %}
- {% if ltx_enabled and plan and plan.scenes %}<p class="muted">For a new AI video clip, choose <b>Generate scene video</b> on a visual scene below. Review and attach it before rendering the final MP4.</p>{% endif %}
+ {% if ltx_enabled and plan and plan.scenes %}<p class="muted">For a new AI video clip, choose <b>Generate scene video</b> on a <a href="#project-storyboard">visual scene below</a>. Review and attach it before rendering the final MP4.</p>{% endif %}
 </section>
 <section class="card"><h2>Video style</h2>
 <form method="post" action="/projects/{{ p.id }}/video-style" class="inline"><select name="video_style">{% for cat, es in video_styles %}<optgroup label="{{ cat | capitalize }}">{% for e in es %}<option value="{{ e.id }}" {{ 'selected' if req.style_profile == e.id }}>{{ e.name }}</option>{% endfor %}</optgroup>{% endfor %}</select> <button>Save style</button> <a href="/styles?pid={{ p.id }}">Browse with previews</a></form>
@@ -30,8 +30,8 @@
 {% if job.status in ('failed','cancelled') %}<form method="post" action="/jobs/{{ job.id }}/retry"><button class="primary">Retry</button></form>{% endif %}
 <details><summary>Log</summary><pre>{{ job.log }}</pre></details>{% endif %}</section>
 
-{% if final %}<section class="card"><h2>Preview</h2>
-<video controls playsinline preload="metadata" poster="/files/{{ p.id }}/thumbnail.jpg" height="560" src="/files/{{ p.id }}/final.mp4"></video>
+{% if final %}<section class="card"><h2>Preview final MP4</h2>
+<video aria-label="Final project video" controls playsinline preload="metadata" poster="/files/{{ p.id }}/thumbnail.jpg" height="560" src="/files/{{ p.id }}/final.mp4"></video>
 <p><a class="btn" href="/projects/{{ p.id }}/export.zip">Download everything (.zip)</a> <a href="/files/{{ p.id }}/final.mp4">final.mp4</a> · <a href="/files/{{ p.id }}/captions.srt">captions.srt</a> ·
 <a href="/files/{{ p.id }}/metadata.json">metadata.json</a> · <a href="/files/{{ p.id }}/report.md">report</a></p>
 <p class="muted">Editable HyperFrames source: <code>{{ p.dir }}/hf</code>. Open it with <code>npx hyperframes preview</code> in that folder.</p></section>{% endif %}
@@ -46,7 +46,7 @@
 {% if script.review_notes %}<ul class="notes">{% for n in script.review_notes %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
 </section>{% endif %}
 
-{% if plan %}<section class="card"><h2>Storyboard</h2>
+{% if plan %}<section class="card" id="project-storyboard"><h2>Storyboard</h2>
 <p class="muted">{{ plan.scenes | length }} scenes, {{ plan.duration }} s. Edits rebuild only the affected beat.</p>
 <div class="story">{% for s in plan.scenes %}
 <article class="scene" id="{{ s.id }}">
