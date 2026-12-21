@@ -1,8 +1,10 @@
 """Orchestration of stages A-H. Python plans and prepares; HyperFrames composes and renders."""
 from __future__ import annotations
+import hashlib
 import json
 import re
 import shutil
+from copy import copy
 from datetime import datetime
 from pathlib import Path
 from typing import Callable
@@ -10,18 +12,21 @@ from typing import Callable
 import requests
 
 from app.config import Settings
+from app.services.integration_outputs import publish as publish_integration_output
 from app.services.jsonio import read_json_tolerant, write_text_atomic
 from app.database.db import Database
-from app.jobs.manager import JobContext
+from app.jobs.manager import JobContext, JobNeedsReview
 from app.schemas.models import (GenerationRequest, LayoutType, MediaChoice, Scene, ScenePlan, Script, StyleProfile,
                                 VisualSource)
 from app.services.captions.align import Transcriber, align_to_text, to_srt
 from app.services.hyperframes.builder import HyperframesBuilder
 from app.services.hyperframes.runner import HyperframesRunner
 from app.services.media.discovery import MediaDiscovery, ProviderSet
+from app.services.media.editorial import fingerprint, lettering_hint, needs_image, review_context, scene_subjects
 from app.services.audio.library import MusicError, MusicLibrary
-from app.services.media.imagegen import ImageGenError, ImageGenerator
+from app.services.media.imagegen import ImageGenError, ImageGenerator, RemoteBackend
 from app.services.media.library import MediaLibrary
+from app.services.media.isolation import owns_asset, public_narration, scoped_discovery, source_grounded_prompt
 from app.services.media.safety import UnsafeInput
 from app.services.theme import resolve_video_palette, video_warnings
 from app.services.media.safety import safe_join
@@ -30,6 +35,7 @@ from app.services.qa import checks
 from app.services.script.generator import ScriptService
 from app.services.script.hooks import local_hook_model, select_hook
 from app.services.script.llm import build_llm
+from app.services.script.news_timing import NewsTiming
 from app.services.voice.tts import TTSService
 
 GAP_S = 0.65
@@ -50,12 +56,16 @@ def load_style(settings: Settings, name: str = "reference-style") -> StyleProfil
 class Pipeline:
     def __init__(self, settings: Settings, db: Database, *, tts: TTSService | None = None,
                  discovery: MediaDiscovery | None = None, scripts: ScriptService | None = None,
-                 runner: HyperframesRunner | None = None, transcriber: Transcriber | None = None):
+                 runner: HyperframesRunner | None = None, transcriber: Transcriber | None = None,
+                 integration_settings: Settings | None = None):
         self.s, self.db = settings, db
         self.lib = MediaLibrary(db, settings.library_dir)
         self.tts = tts or TTSService(settings)
         self.discovery = discovery or MediaDiscovery(settings, self.lib, ProviderSet(settings))
         self.imagegen = ImageGenerator(settings, self.lib)
+        # Scope visual runtime to the startup configuration, not later legacy settings edits.
+        self.integration_settings = (integration_settings or settings).model_copy(deep=True)
+        self.integration_imagegen = ImageGenerator(self.integration_settings, self.lib)
         self.discovery.generator = self.imagegen
         self.music = MusicLibrary(settings)
         self.scripts = scripts or ScriptService(build_llm(settings))
@@ -66,18 +76,24 @@ class Pipeline:
     def pdir(self, pid: str) -> Path:
         return safe_join(self.s.projects_dir, pid)
 
-    def create(self, req: GenerationRequest, title: str = "") -> str:
+    def create(self, req: GenerationRequest, title: str = "", owner: str = "") -> str:
         pid = re.sub(r"[^a-z0-9]+", "-", (title or req.topic or "video").lower()).strip("-")[:24] or "video"
         pid = f"{pid}-{datetime.now().strftime('%m%d%H%M%S')}"
+        if owner:
+            from uuid import uuid4
+            pid = f"{pid}-{uuid4().hex[:16]}"  # concurrently submitted same-title integration projects
         d = self.pdir(pid)
         d.mkdir(parents=True, exist_ok=True)
         (d / "tmp").mkdir(exist_ok=True)
-        self.db.create_project(title or req.topic or "Untitled", req.model_dump(mode="json"), str(d), pid)
+        self.db.create_project(title or req.topic or "Untitled", req.model_dump(mode="json"), str(d), pid, owner=owner)
         return pid
 
     def request(self, pid: str) -> GenerationRequest:
-        saved = json.loads(self.db.get_project(pid)["request"])
+        project = self.db.get_project(pid)
+        saved = json.loads(project["request"])
         saved.setdefault("auto_hook", False)  # legacy projects retain their original narration on rebuild
+        if project.get("owner"):
+            saved["auto_hook"] = False  # managed Trending scripts keep their reviewed narration
         return GenerationRequest.model_validate(saved)
 
     def load_script(self, pid: str) -> Script | None:
@@ -109,15 +125,21 @@ class Pipeline:
         script = None if fresh_script else self.load_script(pid)
         if script is None:
             step("script", 0.05, "generating script")
-            source_text = ""
-            if req.source_url.strip() and not req.script_text.strip():
+            source_text = req.source_text.strip()  # caller-supplied text wins; the link is only fetched when nothing was supplied
+            if not source_text and req.source_url.strip() and not req.script_text.strip():
+                if self._integration_project(pid):
+                    raise RuntimeError("Integration news requires stored source text; external article fetch is disabled")
                 art = self._read_link(pid, req.source_url, step)
                 source_text = art.brief() if art else ""
                 if art and not req.topic.strip():
                     req = req.model_copy(update={"topic": art.title or art.site})
-            script = self.scripts.generate(req, source_text)
+            news = self.news_timing(pid, req, source_text)
+            script = self.scripts.generate(req, source_text, **({"news": news} if news else {}))
             if source_text and req.source_url.strip() and "Source:" not in script.description:
-                script = script.model_copy(update={"description": f"{script.description}\n\nSource: {req.source_url.strip()}".strip()})  # credit the page the short was made from
+                credit = req.source_url.strip()
+                if req.source_name.strip():
+                    credit = f"{req.source_name.strip()} ({credit})"
+                script = script.model_copy(update={"description": f"{script.description}\n\nSource: {credit}".strip()})  # credit the page the short was made from
             self.save_script(pid, script)
         step("script", 0.15, f"script ready: {script.title} (review notes: {len(script.review_notes)})")
         plan = self.load_plan(pid) if not fresh_script else None
@@ -126,7 +148,7 @@ class Pipeline:
             self.save_plan(pid, plan)
             step("plan", 0.25, f"{len(plan.scenes)} scenes planned")
         plan = self.voice(pid, plan, req, ctx)
-        plan = self.media(pid, plan, req, ctx)
+        plan = self.media(pid, plan, req, ctx, managed_prepare=True)
         self.save_plan(pid, plan)
         self.db.update_project(pid, status="ready")
         return plan
@@ -176,23 +198,25 @@ class Pipeline:
         return [s.narration for s in plan_scenes(script, style, series_title=req.series_title).scenes]
 
     def voice(self, pid: str, plan: ScenePlan, req: GenerationRequest, ctx: JobContext | None = None) -> ScenePlan:
+        self._check_audio_policy(pid, req)
         if ctx:
             ctx.progress("voice", 0.3, f"engine={req.tts_engine} voice={req.voice}")
         d = self.pdir(pid)
         hook = plan.opening_hook if plan.scenes else None
         clips = []
+        tts = self.narration_service(pid)
         if hook:
             if ctx:
                 ctx.check_cancel()
-            clips.append(self.tts.speak(hook.text, engine=req.tts_engine, voice=req.voice,
+            clips.append(tts.speak(hook.text, engine=req.tts_engine, voice=req.voice,
                                         language=req.language, speed=req.voice_speed))
         for i, sc in enumerate(plan.scenes):
-            clips.append(self.tts.speak(sc.narration, engine=req.tts_engine, voice=req.voice, language=req.language,
+            clips.append(tts.speak(sc.narration, engine=req.tts_engine, voice=req.voice, language=req.language,
                                         speed=req.voice_speed))
             if ctx:
                 ctx.progress("voice", 0.3 + 0.15 * (i + 1) / len(plan.scenes))
         voice_wav = d / "tmp" / "voice.wav"
-        spans = self.tts.assemble(clips, GAP_S, voice_wav, lead_s=LEAD_IN_S)
+        spans = tts.assemble(clips, GAP_S, voice_wav, lead_s=LEAD_IN_S)
         if ctx:
             ctx.progress("captions", 0.47, "word timestamps")
         hook_words = []
@@ -215,8 +239,41 @@ class Pipeline:
         if ctx:
             ctx.progress("media", 0.55 + 0.25 * i / max(1, n), f"image {i}/{n} ready")
 
-    def media(self, pid: str, plan: ScenePlan, req: GenerationRequest, ctx: JobContext | None = None, strict: bool = True) -> ScenePlan:
+    def _integration_project(self, pid: str) -> bool:
+        return bool((self.db.get_project(pid) or {}).get("owner"))
+
+    def narration_service(self, pid: str):
+        if not self._integration_project(pid):
+            return self.tts
+        # Public speech engines may share installed model resources; their prepared clips and counters do not.
+        scoped = copy(self.tts)
+        scoped.cache = self.pdir(pid) / "tmp" / "tts"
+        scoped.cache.mkdir(parents=True, exist_ok=True)
+        scoped.stats = {"hits": 0, "misses": 0}
+        return scoped
+
+    def news_timing(self, pid: str, req: GenerationRequest, source_text: str = "") -> NewsTiming | None:
+        source = source_text or req.source_text
+        return NewsTiming(req.published_at, source) if self._integration_project(pid) and source else None
+
+    def _check_visual_policy(self, pid: str, req: GenerationRequest) -> None:
+        if self._integration_project(pid) and (req.offline or req.image_model or req.visual_source not in (VisualSource.auto, VisualSource.ai)):
+            raise ValueError("Trending Shorts uses generated illustrations from the configured model only")
+
+    def _check_audio_policy(self, pid: str, req: GenerationRequest) -> None:
+        if self._integration_project(pid) and (req.music_track or not public_narration(self.tts, req.tts_engine, req.voice)):
+            raise ValueError("Integration projects must use a public narration voice and cannot use private music tracks")
+
+    def _scene_discovery(self, pid: str) -> MediaDiscovery:
+        if not self._integration_project(pid):
+            return self.discovery
+        return scoped_discovery(self.pdir(pid), self.integration_imagegen)
+
+    def media(self, pid: str, plan: ScenePlan, req: GenerationRequest, ctx: JobContext | None = None, strict: bool = True,
+              *, managed_prepare: bool = False) -> ScenePlan:
         if req.scene_visual_mode == "ltx_video":
+            if self._integration_project(pid):
+                raise ValueError("Trending Shorts uses generated illustrations from the configured model only")
             # The synchronous storyboard edit saves changes; the caller queues preparation.
             if not strict and ctx is None:
                 return plan
@@ -233,32 +290,69 @@ class Pipeline:
                                                       save_clip, ctx)
         if ctx:
             ctx.progress("media", 0.55, "finding visuals")
-        allow_offline = req.offline or req.visual_source == VisualSource.offline
-        self.discovery.on_note = (lambda m: ctx.log(m)) if ctx else None
-        self.discovery.style_override = req.image_style
-        self.discovery.page_images = self._page_images(pid) if (getattr(req, "source_url", "") or "").strip() else []
-        self.discovery._page_i = 0
-        self.discovery.gen_down = ""
-        gen = getattr(self.discovery, "generator", None)
+        scoped = self._integration_project(pid)
+        self._check_visual_policy(pid, req)
+        discovery = self._scene_discovery(pid)
+        allow_offline = not scoped and (req.offline or req.visual_source == VisualSource.offline)
+        if scoped:
+            for scene in plan.scenes:
+                if scene.media and not owns_asset(discovery, scene.media):
+                    scene.media = None
+        discovery.on_note = (lambda m: ctx.log(m)) if ctx else None
+        discovery.style_override = req.image_style
+        discovery.page_images = self._page_images(pid) if not scoped and req.source_url.strip() else []
+        discovery._page_i = 0
+        discovery.gen_down = ""
+        gen = getattr(discovery, "generator", None)
+        if (managed_prepare and scoped and req.source_text and gen is not None
+                and self.integration_settings.image_backend == "remote"
+                and self.integration_settings.image_api_model in RemoteBackend.HYPER_IDS):
+            for backend in getattr(gen, "backends", ()):
+                if isinstance(backend, RemoteBackend) and backend.remote_model in RemoteBackend.HYPER_IDS:
+                    backend.hold_on_unavailable = True  # this backend is a project-local copy
         if gen is not None and hasattr(gen, "health"):
             try:
-                self.discovery.gen_down = gen.health()
+                discovery.gen_down = gen.health()
             except Exception:  # noqa: BLE001 - a failing pre-check must not block the render
-                self.discovery.gen_down = ""
-            if self.discovery.gen_down and ctx:
-                ctx.log(f"image pre-check: {self.discovery.gen_down}; stock photos only for this run")
-        attention = self.discovery.assign(
-            plan.scenes, VisualSource.local if req.offline else req.visual_source, allow_offline,
-            progress=lambda i, n: self._media_checkpoint(pid, plan, i, n, ctx))
+                discovery.gen_down = ""
+            if discovery.gen_down and ctx:
+                ctx.log(f"image pre-check: {discovery.gen_down}; stock photos only for this run")
+        original_prompts = [scene.ai_prompt for scene in plan.scenes]
+        prior_assets = {scene.id: scene.media.asset_id if scene.media else "" for scene in plan.scenes}
+        if scoped and req.source_text:
+            script = self.load_script(pid)
+            title = script.title if script else req.topic
+            for scene, prompt in zip(plan.scenes, original_prompts):
+                if needs_image(scene.layout):
+                    scene.required_visual_subjects = scene_subjects(req.source_text, title, scene.narration, scene.visual_description)
+                    target = scene.required_visual_subjects[0] if scene.required_visual_subjects else req.topic
+                    scene.ai_prompt = source_grounded_prompt(target, scene.narration, prompt)
+
+        def persist(i, n):
+            if scoped and req.source_text:
+                stored = plan.model_copy(deep=True)
+                for scene, prompt in zip(stored.scenes, original_prompts):
+                    scene.ai_prompt = prompt
+                self._media_checkpoint(pid, stored, i, n, ctx)
+            else:
+                self._media_checkpoint(pid, plan, i, n, ctx)
+
+        attention = discovery.assign(
+            plan.scenes, VisualSource.ai if scoped else VisualSource.local if req.offline else req.visual_source, allow_offline,
+            progress=persist)
+        for scene, prompt in zip(plan.scenes, original_prompts):
+            scene.ai_prompt = prompt
+            if scoped and req.source_text and scene.media and scene.media.asset_id != prior_assets[scene.id]:
+                self._new_visual_review(scene)
         if attention:
             if ctx:
                 ctx.log(f"needs attention (no suitable visual found): {', '.join(attention)}")
             self.db.log_event(pid, "media_attention", ",".join(attention))
             if strict:
                 self.save_plan(pid, plan)   # scenes already done stay saved; retry only makes the missing ones
-                why = next(iter(dict.fromkeys(self.discovery.gen_errors.get(a, "") for a in attention if self.discovery.gen_errors.get(a))), "")
-                if self.discovery.gen_down:
-                    raise ValueError(f"The image server is down ({self.discovery.gen_down}), so {len(attention)} scene(s) have no picture "
+                why = next(iter(dict.fromkeys(discovery.gen_errors.get(a, "") for a in attention if discovery.gen_errors.get(a))), "")
+                if discovery.gen_down:
+                    raise ValueError(f"The image server is down ({discovery.gen_down}), so {len(attention)} scene(s) have no picture "
                                      f"({', '.join(attention)}). Nothing was lost: finished scenes are kept. Say retry later and it continues from here.")
                 raise ValueError(f"images failed for {len(attention)} scene(s): {', '.join(attention)}"
                                  + (f" (cause: {why})" if why else "") + ". Finished scenes are kept; retry continues from here."
@@ -298,12 +392,15 @@ class Pipeline:
         return plan
 
     def replace_asset(self, pid: str, scene_id: str, asset_id: str) -> ScenePlan:
-        row = self.lib.get(asset_id)
+        discovery = self._scene_discovery(pid)
+        row = discovery.lib.get(asset_id)
         if not row:
             raise KeyError("unknown asset")
         plan = self.load_plan(pid)
         sc = next(s for s in plan.scenes if s.id == scene_id)
-        sc.media = self.discovery._choice(row, 1.0)
+        sc.media = discovery._choice(row, 1.0)
+        if self._integration_project(pid) and not owns_asset(discovery, sc.media):
+            raise KeyError("unknown asset")
         self.save_plan(pid, plan)
         self.db.log_event(pid, "asset_replaced", f"{scene_id}={asset_id}")
         return plan
@@ -383,16 +480,42 @@ class Pipeline:
             t += s.duration
         return out
 
-    def generate_visual(self, pid: str, scene_id: str, prompt: str = "", model: str = "") -> ScenePlan:
+    @staticmethod
+    def _new_visual_review(scene: Scene) -> None:
+        scene.visual_review = "pending"
+        scene.reviewed_asset_sha256 = ""
+        scene.reviewed_visual_context = ""
+        scene.lettering_hint = lettering_hint(Path(scene.media.path)) if scene.media else "unavailable"
+
+    def generate_visual(self, pid: str, scene_id: str, prompt: str = "", model: str = "", *, automatic: bool = False) -> ScenePlan:
         """Generate a new AI image for one scene (each call with the same prompt gives a new variation)."""
         plan = self.load_plan(pid)
         sc = next(s for s in plan.scenes if s.id == scene_id)
         n = sum(1 for e in self.db.history(pid) if e.get("event") == "image_generated" and e.get("detail", "").startswith(scene_id))
-        row = self.imagegen.generate(prompt.strip() or sc.ai_prompt or sc.search_query or sc.headline, scene_text=sc.narration,
+        discovery = self._scene_discovery(pid)
+        generator = self.imagegen if discovery is self.discovery else discovery.generator
+        req = self.request(pid)
+        self._check_visual_policy(pid, req)
+        if discovery is not self.discovery and model:
+            raise ImageGenError("Trending Shorts uses the configured image model")
+        planned = prompt.strip() or sc.ai_prompt or sc.search_query or sc.headline
+        news = discovery is not self.discovery and bool(req.source_text)
+        protected = {}
+        if news and (automatic or not prompt.strip()):
+            script = self.load_script(pid)
+            sc.required_visual_subjects = scene_subjects(req.source_text, script.title if script else req.topic,
+                                                        sc.narration, sc.visual_description)
+            target = sc.required_visual_subjects[0] if sc.required_visual_subjects else req.topic
+            planned = source_grounded_prompt(target, sc.narration, planned)
+            if sc.required_visual_subjects:
+                protected["required_subjects"] = sc.required_visual_subjects
+        row = generator.generate(planned, scene_text=sc.narration,
                                      variation=n + int("".join(c for c in sc.id if c.isdigit()) or 0) * 100,
                                      model=model or self.request(pid).image_model,
-                                     style=self.request(pid).image_style)
-        sc.media = self.discovery._choice(row, 1.0)
+                                     style=self.request(pid).image_style, **protected)
+        sc.media = discovery._choice(row, 1.0)
+        if news:
+            self._new_visual_review(sc)
         self.save_plan(pid, plan)
         self.db.log_event(pid, "image_generated", f"{scene_id}={row['id']} {row.get('creator', '')}")
         return plan
@@ -400,28 +523,93 @@ class Pipeline:
     def regenerate_visual(self, pid: str, scene_id: str) -> ScenePlan:
         plan = self.load_plan(pid)
         req = self.request(pid)
+        self._check_visual_policy(pid, req)
         sc = next(s for s in plan.scenes if s.id == scene_id)
         exclude = {s.media.asset_id for s in plan.scenes if s.media}
         sc.media = None
-        self.discovery.style_override = req.image_style
-        ch = self.discovery.choose(sc, exclude, [], req.visual_source, req.offline)
+        discovery = self._scene_discovery(pid)
+        discovery.style_override = req.image_style
+        scoped = discovery is not self.discovery
+        candidate = sc
+        if scoped and req.source_text:
+            script = self.load_script(pid)
+            sc.required_visual_subjects = scene_subjects(req.source_text, script.title if script else req.topic,
+                                                        sc.narration, sc.visual_description)
+            target = sc.required_visual_subjects[0] if sc.required_visual_subjects else req.topic
+            candidate = sc.model_copy(update={"ai_prompt": source_grounded_prompt(target, sc.narration, sc.ai_prompt)})
+        ch = discovery.choose(candidate, exclude, [], VisualSource.ai if scoped else req.visual_source, req.offline and not scoped)
         if ch:
             sc.media = ch
+            if scoped and req.source_text:
+                self._new_visual_review(sc)
         self.save_plan(pid, plan)
         return plan
 
+    def visual_review_ready(self, pid: str, req: GenerationRequest, plan: ScenePlan, script_title: str) -> bool:
+        if not self._integration_project(pid) or not req.source_text:
+            return True
+        discovery = self._scene_discovery(pid)
+        for scene in plan.scenes:
+            if not needs_image(scene.layout):
+                continue
+            if not scene.media or scene.visual_review != "approved" or not owns_asset(discovery, scene.media):
+                return False
+            try:
+                digest = fingerprint(Path(scene.media.path))
+                if digest != scene.reviewed_asset_sha256 or review_context(req, scene, script_title, digest) != scene.reviewed_visual_context:
+                    return False
+            except (OSError, ValueError):
+                return False
+        return True
+
     # ---------- stage G/H: build, check, render ----------
+    def draft(self, pid: str) -> tuple[GenerationRequest, ScenePlan | None, Script | None]:
+        return self.request(pid), self.load_plan(pid), self.load_script(pid)
+
+    def draft_revision(self, draft: tuple, style: StyleProfile | None = None) -> str:
+        style = style if style is not None else load_style(self.integration_settings, draft[0].style_profile)
+        inputs = [entry.model_dump(mode="json") if entry is not None else None for entry in draft]
+        payload = {"draft": inputs, "style": style.model_dump(mode="json"),
+                   "default_transition": self.integration_settings.default_transition,
+                   "hyperframes": self.integration_settings.hyperframes_version}
+        return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
     def build(self, pid: str, ctx: JobContext | None = None) -> Path:
-        req, plan, script = self.request(pid), self.load_plan(pid), self.load_script(pid)
-        style = load_style(self.s, req.style_profile)
+        draft = self.draft(pid)
+        return self._build_draft(pid, draft, load_style(self.s, draft[0].style_profile), ctx)
+
+    def _build_draft(self, pid: str, draft: tuple, style: StyleProfile, ctx: JobContext | None) -> Path:
+        req, plan, script = draft
+        if plan is None or script is None:
+            raise ValueError("Prepare the script and scenes before building")
+        news = self.news_timing(pid, req)
+        if news and not script.approved:
+            from app.services.script.llm import LLMError
+            try:
+                neutral = news.script(script)
+            except LLMError as exc:
+                raise JobNeedsReview("Use date-anchored narration before rendering", news_timing=True) from exc
+            if (neutral.title, neutral.narration) != (script.title, script.narration):
+                raise JobNeedsReview("Use date-anchored narration before rendering", news_timing=True)
+        self._check_audio_policy(pid, req)
+        self._check_visual_policy(pid, req)
+        if self._integration_project(pid):
+            discovery = self._scene_discovery(pid)
+            if Path(plan.voice_path).resolve() != (self.pdir(pid) / "tmp" / "voice.wav").resolve():
+                raise ValueError("Prepare narration for this project before rendering")
+            if any(scene.media and not owns_asset(discovery, scene.media) for scene in plan.scenes):
+                raise ValueError("One or more scene assets are not in this project's media store. Regenerate those scenes first.")
+        if not self.visual_review_ready(pid, req, plan, script.title):
+            raise JobNeedsReview("Inspect the current news illustrations before rendering", visual_review=True)
         missing = [s.id for s in plan.scenes if s.layout in (LayoutType.photo_headline, LayoutType.stat) and not s.media]
         if missing:
             raise ValueError(f"scenes without media: {', '.join(missing)}")
-        b = HyperframesBuilder(style, hf_version=self.s.hyperframes_version, default_transition=self.s.default_transition,
+        build_settings = self.integration_settings if self._integration_project(pid) else self.s
+        b = HyperframesBuilder(style, hf_version=build_settings.hyperframes_version, default_transition=build_settings.default_transition,
                                style_id=req.style_profile)
         palette = resolve_video_palette(style.palette, req.theme_preset, req.palette)
         music_file = None
-        if req.music and req.music_track:
+        if req.music and req.music_track and not self._integration_project(pid):
             try:
                 music_file = Path(self.music.get(req.music_track)["path"])
             except (MusicError, OSError, ValueError, KeyError) as exc:
@@ -429,20 +617,27 @@ class Pipeline:
                 self.db.log_event(pid, "warning", warning)
                 if ctx:
                     ctx.progress("compose", 0.80, warning)
+        source_date_label = None
+        if self._integration_project(pid) and req.source_text:
+            source_date_label = f"SOURCE · {req.published_at}" if req.published_at else "SOURCE DATE UNAVAILABLE"
         hf = b.build(self.pdir(pid), plan, script, voice_wav=Path(plan.voice_path), cache_dir=self.s.cache_dir,
-                     music=req.music, sfx=req.sfx, captions=req.captions, series=req.series_title, lang=req.language,
+                     date_text=source_date_label, news_illustration=bool(source_date_label), music=req.music, sfx=req.sfx, captions=req.captions, series=req.series_title, lang=req.language,
                      palette=palette, music_file=music_file, music_volume=req.music_volume)
         if ctx:
             ctx.progress("compose", 0.82, "HyperFrames project written")
         return hf
 
-    def render(self, pid: str, ctx: JobContext | None = None, quality: str = "standard") -> dict:
+    def render(self, pid: str, ctx: JobContext | None = None, quality: str = "standard", revision: str = "") -> dict:
         d = self.pdir(pid)
         step = ctx.progress if ctx else (lambda *a: None)
         step("compose", 0.80, "building HyperFrames project")
-        hf = self.build(pid, ctx)
-        plan, script, req = self.load_plan(pid), self.load_script(pid), self.request(pid)
-        style = load_style(self.s, req.style_profile)
+        draft = self.draft(pid)
+        req, plan, script = draft
+        style = load_style(self.integration_settings if self._integration_project(pid) else self.s, req.style_profile)
+        draft_revision = self.draft_revision(draft, style=style) if self._integration_project(pid) else ""
+        if revision and draft_revision != revision:
+            raise JobNeedsReview("Draft changed before rendering. Review and start a new render.")
+        hf = self._build_draft(pid, draft, style, ctx)
         step("check", 0.84, "hyperframes check")
         res = self.runner.check(hf)
         write_text_atomic(d / "check-summary.json", json.dumps({"ok": res.ok, "errors": res.errors, "warnings": res.warnings}, indent=2)[:100000])
@@ -470,8 +665,9 @@ class Pipeline:
         cmp_rows = checks.compare_to_reference(pm, style)
         meta = {"title": script.title, "description": script.description, "hashtags": script.hashtags,
                 "duration": plan.duration, "language": req.language, "voice": req.voice, "engine": req.tts_engine,
-                "engine_used": list(self.tts.last_engine), "device": __import__("app.services.gpu", fromlist=["device"]).device(),
+                "engine_used": [req.tts_engine, req.voice] if draft_revision else list(self.tts.last_engine), "device": __import__("app.services.gpu", fromlist=["device"]).device(),
                 "created": datetime.now().isoformat(), "hyperframes": self.s.hyperframes_version,
+                "source": {"url": req.source_url, "name": req.source_name, "published_at": req.published_at},
                 "verification": v["info"], "metrics": pm, "reference_comparison": cmp_rows,
                 "opening_hook": plan.opening_hook.model_dump() if plan.opening_hook else None,
                 "credits": [{"scene": s.id, "attribution": s.media.attribution, "source_url": s.media.source_url,
@@ -481,10 +677,15 @@ class Pipeline:
                 "music": self._music_credit(req),
                 "music_mix": self._music_mix_state(req, hf, plan),
                 "palette_warnings": video_warnings(resolve_video_palette(style.palette, req.theme_preset, req.palette))}
+        if draft_revision:
+            meta["draft_revision"] = draft_revision
+            write_text_atomic(d / "captions.srt", to_srt([w for scene in plan.scenes for w in scene.words]))
         write_text_atomic(d / "metadata.json", json.dumps(meta, indent=2))
         (d / "report.md").write_text(self.report(pid, script, plan, res, v, pm, cmp_rows))
         out_copy = self.s.output_dir / f"{pid}.mp4"
         shutil.copy2(final, out_copy)
+        if ctx is not None and self._integration_project(pid):
+            publish_integration_output(d, ctx.job_id)
         self.db.update_project(pid, status="done", output=str(final))
         self.db.log_event(pid, "rendered", str(final))
         step("done", 1.0, "done")
