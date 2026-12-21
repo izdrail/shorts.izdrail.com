@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 450 800" width="450" height="800">
+ <defs>
+  <linearGradient id="sky" x2=".24" y2="1"><stop stop-color="#060e2d"/><stop offset=".42" stop-color="#164587"/><stop offset=".70" stop-color="#7143a5"/><stop offset="1" stop-color="#150b3a"/></linearGradient>
+  <radialGradient id="glow"><stop stop-color="#d0fbff"/><stop offset=".2" stop-color="#60d7ff" stop-opacity=".85"/><stop offset="1" stop-color="#735dff" stop-opacity="0"/></radialGradient>
+  <linearGradient id="planet" x2=".76" y2="1"><stop stop-color="#bbfdff"/><stop offset=".35" stop-color="#3979df"/><stop offset=".72" stop-color="#221f76"/><stop offset="1" stop-color="#100d39"/></linearGradient>
+  <linearGradient id="floor" x2="0" y2="1"><stop stop-color="#080d21" stop-opacity="0"/><stop offset=".37" stop-color="#0b0c25" stop-opacity=".85"/><stop offset="1" stop-color="#07091a"/></linearGradient>
+  <pattern id="city" width="18" height="16" patternUnits="userSpaceOnUse"><path d="M5 5h4v3H5zm8 0h2v3h-2z" fill="#81e7fb" opacity=".7"/></pattern>
+ </defs>
+ <path fill="url(#sky)" d="M0 0h450v800H0z"/>
+ <g fill="#d2ddfc" opacity=".66"><circle cx="25" cy="115" r="1.8"/><circle cx="52" cy="87" r="1"/><circle cx="57" cy="195" r="1.6"/><circle cx="30" cy="284" r="1.4"/><circle cx="122" cy="111" r="1.6"/><circle cx="166" cy="77" r="1.2"/><circle cx="247" cy="64" r="1.2"/><circle cx="298" cy="97" r="1.3"/><circle cx="399" cy="95" r="1.4"/><circle cx="425" cy="188" r="1.2"/><circle cx="389" cy="280" r="1.4"/><circle cx="85" cy="228" r="1.5"/><circle cx="341" cy="129" r="1.3"/><circle cx="346" cy="172" r="1.8"/><circle cx="72" cy="315" r="1.4"/><circle cx="415" cy="325" r="1.5"/><circle cx="376" cy="351" r="1.5"/></g>
+ <ellipse cx="211" cy="286" rx="228" ry="226" fill="url(#glow)" opacity=".77"/>
+ <circle cx="217" cy="293" r="116" fill="url(#planet)" stroke="#c0f5ff" stroke-width="1.7"/>
+ <path d="M105 278q79-78 220-27m-210 71q110-77 217-35m-194 77q115-68 192-36m-154 62q77-27 130-32" fill="none" stroke="#b5edff" stroke-width="5" opacity=".32"/>
+ <ellipse cx="217" cy="292" rx="189" ry="32" transform="rotate(-22 217 292)" fill="none" stroke="#c5f4ff" stroke-width="2" opacity=".8"/>
+ <path d="M42 357q112-11 346-129" fill="none" stroke="#f0fcff" stroke-width="4" opacity=".62"/>
+ <path d="M28 196v-39m-19 19h38m333 31v-38m-20 19h40m-55 182v-22m-11 11h22" fill="none" stroke="#c1ebff" opacity=".7"/>
+ <path d="M0 462h21v-39h15v-29h29v25h10v58h19v-63h28v18h18v19h22v-32h15v-28h13v-46h5v46h15v28h13v65h23v-50h45v-66h11v-22h23v-22h3v22h11v25h15v79h26v-46h22v-20h26v28h18v-38h10v-46h12v-37h4v37h12v46h12v117H0z" fill="#0a1640" id="buildings"/>
+ <clipPath id="silhouette"><use href="#buildings"/></clipPath><path d="M0 350h450v175H0z" fill="url(#city)" clip-path="url(#silhouette)"/>
+ <g fill="#47eaff"><circle cx="64" cy="397" r="3"/><circle cx="191" cy="392" r="3"/><circle cx="331" cy="389" r="3.5"/><circle cx="422" cy="352" r="3.5"/></g>
+ <path d="M0 482h450v318H0z" fill="url(#floor)"/>
+ <text x="31" y="70" fill="#b6efff" font-family="sans-serif" font-size="13" font-weight="700" letter-spacing="4">STYLE PREVIEW / 01</text>
+ <path d="M30 89V32h72m245 0h72v57m0 610v68h-72M102 767H30v-68" fill="none" stroke="#7fe6ff" stroke-opacity=".5" stroke-width="2"/>
+ <g fill="#f0faff" font-family="system-ui,sans-serif" font-weight="900" letter-spacing="-2" transform="translate(30 0)"><text y="569" font-size="47">LIGHT YEARS</text><text y="621" font-size="48">IN THE MAKING</text></g>
+ <path d="M31 655h56m5 0h230" stroke="#b7f1ff" stroke-width="3" opacity=".85"/>
+ <text x="31" y="685" fill="#b6efff" font-family="sans-serif" font-size="12" letter-spacing="2">AI FUTURISTIC</text>
+</svg>

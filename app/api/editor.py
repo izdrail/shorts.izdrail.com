@@ -297,12 +297,14 @@ def install(api: FastAPI,ctx,tpl):
             try:return {'id':store.read(edit)['id'],'warnings':[],'created':False}
             except KeyError:pass
             p=ctx.db.get_project(pid)
-            if not p or p.get('owner') or not ctx.pipeline.request(pid).script_text.strip():
-                raise HTTPException(404,'No submitted script for this project')
-            jobs=ctx.db.list_jobs(pid,1)
-            if p['status']!='done' or not jobs or jobs[0]['kind']!='chat_action' or jobs[0]['status']!='done' or ctx.db.actions(pid):
-                raise HTTPException(409,'The script Short has not finished generating')
-            if not (ctx.pipeline.pdir(pid)/'final.mp4').is_file():raise HTTPException(422,'The generated MP4 is missing')
+            if not p or p.get('owner'):
+                raise HTTPException(404,'No source project')
+            staged = p['status'] == 'ready' and api.state.chat.storyboard_ready(pid)
+            if not staged:
+                jobs=ctx.db.list_jobs(pid,1)
+                if p['status']!='done' or not jobs or jobs[0]['kind']!='chat_action' or jobs[0]['status']!='done' or ctx.db.actions(pid):
+                    raise HTTPException(409,'The script Short has not finished generating')
+                if not (ctx.pipeline.pdir(pid)/'final.mp4').is_file():raise HTTPException(422,'The generated MP4 is missing')
             d,warnings=storyboard(pid,p,generated=True)
             return {'id':store.new(d,source_id=edit,voice_profile=configured_voice(ctx.pipeline.request(pid)))['id'],
                     'warnings':warnings,'created':True}

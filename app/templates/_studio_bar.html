@@ -1,0 +1,16 @@
+{% macro icon(name, size=20) -%}
+<svg class="studio-icon" width="{{ size }}" height="{{ size }}" aria-hidden="true"><use href="/static/studio-icons.svg#{{ name }}"/></svg>
+{%- endmacro %}
+<header class="studio-bar">
+  <a class="studio-brand" href="/" aria-label="Shorts Studio home"><span class="studio-brand-mark">{{ icon('play', 20) }}</span><span><b>Shorts Studio</b><small>Create · Edit · Render</small></span></a>
+  <nav class="studio-nav" aria-label="Studio">
+    <a href="/" class="studio-current">{{ icon('spark', 16) }} Create</a>
+    <a href="/classic">{{ icon('film', 16) }} My Videos</a>
+    <a href="/styles">Styles</a><a href="/library">Media</a><a href="/voices">Voices</a><a href="/settings">Settings</a>
+  </nav>
+  <details class="studio-more">
+    <summary aria-label="More Studio pages">{{ icon('menu', 19) }}</summary>
+    <div><a href="/editor">Timeline Editor</a><a href="/queue">Generation queue</a><a href="/music">Music</a><a href="/appearance">Colours</a>{% if ltx_enabled %}<a href="/video-generation">AI Video</a>{% endif %}
+    <form method="post" action="/logout"><button type="submit">Sign out</button></form></div>
+  </details>
+</header>

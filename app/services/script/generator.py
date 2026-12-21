@@ -146,6 +146,10 @@ class ScriptService:
             prompt = PROMPT.format(dur=req.duration_s, words=words, topic=req.topic or "the article below",
                                source=("Source page (write the short from it: use only facts stated in this text, no outside claims; for a product, "
                                        f"say what it is, what stands out and who it suits):\n{source_text[:4000]}") if source_text else "")
+        if req.script_tone:
+            prompt += f"\nWrite in a {req.script_tone} tone."
+        if req.script_language:
+            prompt += f"\nUse language code {req.script_language} for the narration and title."
         try:
             data = parse_json_block(self.llm.complete(prompt, json_mode=True))
             sc = Script(title=data["title"], hook=data["hook"],

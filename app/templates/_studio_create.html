@@ -1,0 +1,61 @@
+<div id="hero" class="studio-heading">
+  <span class="heading-mark">{{ icon('spark', 29) }}</span>
+  <div><p class="studio-eyebrow">CREATION WORKSPACE</p><h1>Create Your Short</h1><p class="studio-subtitle">Go from script to storyboard to video, all in one studio.</p></div>
+  <a class="studio-outline studio-templates" href="/styles">{{ icon('grid', 17) }} View styles</a>
+</div>
+<div class="studio-modes" role="group" aria-label="Creation mode">
+  {% for id, glyph, title, note in [
+    ('chat','pen','AI Script to Video','Start with an idea or script'),
+    ('article','file','Blog to Short','Turn an article into a short'),
+    ('url','link','URL to Video','Use a readable web page'),
+    ('storyboard','layers','Storyboard to Video','Review scenes before render')] %}
+  <button type="button" class="studio-mode" data-create-mode="{{ id }}" aria-pressed="{{ 'true' if id == 'chat' else 'false' }}"><span>{{ icon(glyph, 22) }}</span><b>{{ title }}</b><small>{{ note }}</small></button>
+  {% endfor %}
+  <a class="studio-mode" href="/library#media-upload"><span>{{ icon('upload', 22) }}</span><b>Upload Media</b><small>Add your own images</small></a>
+</div>
+<form id="composer" class="studio-form" autocomplete="off">
+  <section class="studio-step idea-step" aria-labelledby="idea-title">
+    <div class="step-head"><h2 id="idea-title"><span>1</span><label id="idea-label" for="box">Your Idea or Script</label></h2>
+      <button type="button" id="hookbtn" class="studio-enhance" hidden>{{ icon('spark', 15) }} <span>Enhance hook</span></button></div>
+    <textarea id="box" rows="3" maxlength="20000" placeholder="Paste a script or describe the short you want to make…" aria-describedby="idea-help" required></textarea>
+    <div class="idea-foot"><span id="idea-help">{{ icon('bulb', 16) }} <span>Paste narration as written, or give the AI a topic and direction.</span></span><span id="idea-count">0 / 20,000</span></div>
+    <div id="kind" class="kind" hidden><span id="kindlbl" class="muted"></span> <button type="button" id="kindflip" class="link"></button> <span id="kindinfo" class="muted"></span></div>
+    <div id="hooks" class="kind" hidden></div>
+  </section>
+  <section class="studio-step studio-custom" aria-labelledby="custom-title">
+    <div class="step-head"><h2 id="custom-title"><span>2</span> Customize Your Video</h2></div>
+    <div class="studio-settings">
+      <div class="studio-settings-group">
+        <label for="studio-tone">Style &amp; Tone</label><select id="studio-tone"><option value="">From the brief</option><option value="friendly">Friendly</option><option value="punchy">Punchy</option><option value="funny">Funny</option><option value="informative">Informative</option><option value="dramatic">Dramatic</option></select>
+        <label for="studio-duration">Target duration</label><select id="studio-duration"><option value="">Auto</option><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="45">45 seconds</option><option value="60">60 seconds</option><option value="90">90 seconds</option></select>
+        <span class="studio-control-label">Aspect ratio</span><div class="studio-readonly">{{ icon('phone', 15) }} <span>9:16 vertical</span></div>
+        <small class="control-hint">Pasted scripts keep their wording and natural duration.</small>
+      </div>
+      <div class="studio-settings-group">
+        <label for="studio-voice">Voice &amp; Language</label>
+        <div class="voice-row"><select id="studio-voice"><option value="">Auto · Match script</option>
+        {% for key, (engine, voice, locale) in studio_voices %}<option value="{{ key }}" data-engine="{{ engine }}" data-voice="{{ voice }}" data-lang="{{ locale.split('_')[0] }}">{{ voice }} · {{ locale.replace('_','-') }}</option>{% endfor %}</select>
+        <button id="studio-hear" type="button" class="studio-outline studio-hear" aria-label="Hear selected voice" hidden>{{ icon('play', 15) }}</button></div>
+        <audio id="studio-audio" controls preload="none" hidden></audio>
+        <label class="studio-switch"><span>Automatic captions</span><select id="studio-captions" aria-label="Automatic captions"><option value="">Auto</option><option value="true">On</option><option value="false">Off</option></select></label>
+        <label for="studio-images">Scene image style</label><select id="studio-images"><option value="">From settings</option>{% for key, title in image_styles.items() %}<option value="{{ key }}">{{ title }}</option>{% endfor %}</select>
+      </div>
+      <fieldset class="studio-looks"><legend>Visual Style</legend>
+        <div class="studio-style-grid">
+          <label class="studio-style"><input type="radio" name="studio-style" value="auto" checked><span class="style-auto">{{ icon('spark', 21) }}</span><b>Auto</b></label>
+          {% for entry, jpg, mp4 in style_cards %}<label class="studio-style"><input type="radio" name="studio-style" value="{{ entry.id }}" data-title="{{ entry.name }}" {% if jpg %}data-poster="{{ '/static/studio-sample-poster.svg' if entry.id == 'ai-futuristic' else '/style-previews/' ~ entry.id ~ '.jpg' }}"{% endif %} {% if mp4 %}data-video="/style-previews/{{ entry.id }}.mp4"{% endif %}><span class="look-thumb look-{{ entry.id }}">{% if entry.id == 'ai-futuristic' %}<img alt="" src="/static/studio-sample-poster.svg" width="80" height="100">{% else %}<i></i>{% endif %}</span><b>{{ {'modern-corporate':'Modern','cinematic-documentary':'Cinematic','ai-futuristic':'Futuristic','minimal-cinematic':'Minimal'}.get(entry.id, entry.name) }}</b><span class="studio-sr">{{ entry.name }}</span></label>{% endfor %}
+        </div>
+      </fieldset>
+    </div>
+  </section>
+  <details class="studio-advanced">
+    <summary>{{ icon('settings', 18) }} Advanced options</summary>
+    <div class="advanced-content">
+      <div class="kind"><label><input id="auto-hook" type="checkbox" checked aria-describedby="auto-hook-hint"> Auto hook</label><span id="auto-hook-hint" class="muted">Adds a matching English intro before a pasted script.</span></div>
+      {% if ltx_enabled %}<div class="kind"><label for="scene-visual-mode">Scene visuals</label><select id="scene-visual-mode" aria-describedby="scene-visual-hint"><option value="images">Sliding images</option><option value="ltx_video">Sliding videos (local LTX)</option></select><span id="scene-visual-hint" class="muted">Video clips take longer.</span></div>{% endif %}
+      <div class="kind" id="tools"><label for="tpl">Instruction template</label><select id="tpl"><option value="">Choose…</option></select><button type="button" id="tplsave" class="link">Save this as a template</button></div>
+    </div>
+  </details>
+  <p id="err" class="err" role="alert" hidden></p>
+  <button id="send" class="primary studio-generate" type="submit">{{ icon('spark', 19) }} <span>Generate Short</span> {{ icon('chevron', 15) }}</button>
+</form>

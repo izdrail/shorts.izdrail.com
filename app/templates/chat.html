@@ -1,49 +1,60 @@
+{% from "_studio_bar.html" import icon %}
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shorts Studio</title>
-<link rel="stylesheet" href="/static/studio.css"><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/static/chat.css"><link rel="stylesheet" href="/static/polish.css"><link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><meta name="theme-color" content="#0f172a">
+<link rel="stylesheet" href="/static/studio.css"><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/static/chat.css"><link rel="stylesheet" href="/static/polish.css"><link rel="stylesheet" href="/static/create-studio.css"><link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><meta name="theme-color" content="#0f172a">
 </head>
-<body class="chatpage" data-pid="{{ pid }}">
-{% set cur = request.url.path %}{% include "_header.html" %}
-<div class="app">
+<body class="chatpage studio-page {{ 'studio-project' if pid else 'studio-create' }}" data-pid="{{ pid }}">
+{% include "_studio_bar.html" %}
+<div class="app studio-layout">
+  <button id="menu" class="studio-outline studio-mobile-projects" type="button" aria-expanded="false" aria-controls="side">{{ icon('layers', 17) }} Projects</button>
   <aside id="side" aria-label="Projects">
-    <div class="side-top"><b>Your Shorts</b>
-      <button id="new" class="ghost" type="button" title="New Short">+ New</button></div>
-    <nav id="plist" class="plist"></nav>
+    <div class="side-top"><button id="new" class="primary" type="button">{{ icon('plus', 17) }} New Project</button><h2>Your Projects</h2></div>
+    <nav id="plist" class="plist" aria-label="Recent projects"></nav>
+    <div class="studio-sidebar-foot"><a href="/queue">{{ icon('clock', 17) }} Generation queue {{ icon('chevron', 15) }}</a></div>
   </aside>
-  <section class="main">
+  <main id="studio-main" class="main studio-main">
+    {% if not pid %}
+    {% include "_studio_create.html" %}
+    {% else %}
     <header class="top">
-      <button id="menu" class="ghost only-mobile" type="button" aria-label="Projects">&#9776;</button>
-      <div class="ttl"><b id="title">New Short</b><span id="pill" class="pill" hidden></span></div>
-      <a id="mini" class="mini" href="#result" hidden><img alt="preview" id="minimg"></a>
+      <span class="heading-mark">{{ icon('film', 23) }}</span><div class="ttl"><div><p class="studio-eyebrow">PROJECT CHAT</p><h1 id="title">Short</h1></div><span id="pill" class="pill" hidden></span></div>
     </header>
-    {% if pid %}<p id="opening-hook" class="opening-hook muted" hidden></p>{% endif %}
-    <div id="scroll" class="scroll"><div id="stream" class="stream" aria-live="polite"></div>
-      <div id="hero" class="hero" hidden>
-        <h1>Let's create your next Short.</h1>
-        <p class="muted">Paste your script and I'll use your words exactly: scenes, visuals, timing and style are on me. Or describe the video (topic, tone, length) and I'll write the script.</p>
-        <div id="ideas" class="acts ideas">
-          <button type="button" id="tryex" data-fill="Make a 45-second YouTube Short about why UK councils are banning e-scooter rentals. Tone: punchy, neutral news. Open with a surprising statistic. 7 scenes, photo style, voice Kokoro male, no music. End with a question to drive comments.">Try an example instruction</button>
-          <button type="button" data-fill="Make a 30-second short about ">Make a short about &hellip;</button>
-          <button type="button" data-fill="The Moon slowly drifts away from Earth. Each year it moves about four centimetres further. One day its pull on our tides will weaken.">Try an example script</button>
-        </div>
-      </div></div>
+    <p id="opening-hook" class="opening-hook muted" hidden></p>
+    <div id="scroll" class="scroll"><div id="stream" class="stream" aria-live="polite"></div></div>
     <form id="composer" class="composer" autocomplete="off">
-      <div class="cbox"><textarea id="box" rows="1" placeholder="Paste your script (used word for word) or describe the video: &quot;Make a 45-second YouTube Short about ... Tone: punchy. Open with a surprising statistic. End with a question.&quot;" aria-label="Script or message"></textarea>
-      <button id="send" class="primary" type="submit">Generate Short</button></div>
-      <div id="kind" class="kind" hidden><span id="kindlbl" class="muted"></span> <button type="button" id="kindflip" class="link"></button> <span id="kindinfo" class="muted"></span></div>
-      {% if not pid %}<div class="kind"><label class="muted"><input id="auto-hook" type="checkbox" checked aria-describedby="auto-hook-hint"> Auto hook</label>
-        <span id="auto-hook-hint" class="muted">Adds a matching English intro before your pasted script.</span></div>{% endif %}
-      {% if ltx_enabled and not pid %}<div class="kind"><label class="muted">Scene visuals
-        <select id="scene-visual-mode" aria-label="Scene visuals" aria-describedby="scene-visual-hint"><option value="images">Sliding images</option><option value="ltx_video">Sliding videos (local LTX)</option></select>
-        </label><span id="scene-visual-hint" class="muted">Video clips take longer. Narration and music stay the same.</span></div>{% endif %}
-      <div id="tools" class="kind"><label class="muted">Template <select id="tpl" aria-label="Instruction template"><option value="">Choose&hellip;</option></select></label>
-        <button type="button" id="tplsave" class="link">Save this as a template</button>
-        <button type="button" id="hookbtn" class="link" hidden>Suggest 3 hooks</button></div>
-      <div id="hooks" class="kind" hidden></div>
+      <div class="cbox"><textarea id="box" rows="1" maxlength="20000" aria-label="Message" placeholder="Ask for a change…"></textarea>
+      <button id="send" class="primary" type="submit">Send</button></div>
       <p id="err" class="err" role="alert" hidden></p>
     </form>
-  </section>
+    {% endif %}
+  </main>
+  <aside class="studio-preview" aria-label="Video preview">
+    <div class="studio-preview-head"><b>{{ icon('film', 17) }} Preview</b><a href="/editor" id="preview-edit">{{ icon('pen', 16) }} Edit</a></div>
+    <figure class="studio-player" id="preview-player">
+      {% if not pid and studio_sample %}
+      <video id="preview-video" controls playsinline preload="none" poster="/static/studio-sample-poster.svg" src="/style-previews/{{ studio_sample.id }}.mp4" aria-label="Example style video"></video>
+      {% elif pid %}<video id="preview-video" controls playsinline preload="metadata" hidden aria-label="Short preview"></video>{% endif %}
+      <div id="preview-empty" class="preview-empty" {% if not pid and studio_sample %}hidden{% endif %}>{{ icon('film', 29) }}<b id="preview-empty-title">No render yet</b><small id="preview-empty-note">Your video will appear here when it is ready.</small></div>
+    </figure>
+    <div class="studio-preview-info">
+      {% if not pid and studio_sample %}<p id="preview-caption" class="studio-preview-caption"><span>STYLE SAMPLE</span>{{ studio_sample.name }} · Example, not your project</p>{% endif %}
+      <h2>Quick Actions</h2>
+      <div class="studio-actions">
+        {% if pid %}
+        <a id="preview-download" href="/" download hidden>{{ icon('download', 20) }} Download</a>
+        <button id="preview-copy" type="button">{{ icon('link', 20) }} Copy project link</button>
+        <a id="preview-assets" href="/projects/{{ pid }}">{{ icon('layers', 20) }} Project files</a>
+        {% else %}
+        <a href="/library#image-studio">{{ icon('spark', 20) }} Generate images</a>
+        <a href="/editor">{{ icon('layers', 20) }} Timeline editor</a>
+        <a href="/queue">{{ icon('clock', 20) }} Queue</a>
+        {% endif %}
+      </div>
+      {% if pid %}<p id="preview-feedback" class="studio-feedback" role="status"></p>{% endif %}
+      {% if not pid %}<ol class="studio-stages" aria-label="Creation stages"><li>Script</li><li>Images / Storyboard</li><li>Video</li></ol>{% endif %}
+    </div>
+  </aside>
 </div>
-<script src="/static/chat.js"></script>
+<script src="/static/chat.js" defer></script>
 </body></html>

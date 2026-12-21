@@ -32,6 +32,18 @@ curl --fail-with-body --cookie shorts.cookies --json \
 
 It returns a `project_id`. Open `/chat/{project_id}` for progress. The existing `/projects` form also accepts `scene_visual_mode`.
 
+### Create Studio
+
+`/` opens the Create workspace; `/classic` still has the original form. Paste an idea or an exact script, or select **Blog to Short** or **URL to Video** for a readable public HTTPS page. **Storyboard to Video** stops after preparing narration and scene media: review the scene strip, edit a separate copy in Timeline Editor, or render the prepared scenes with the selected HyperFrames style. Timeline edits stay in that copy; export from the Editor to use them. **Upload Media** and **Generate images** use the Media Library.
+
+The chat render remains vertical (9:16). Target duration and tone guide generated scripts; they don't rewrite pasted narration. The storyboard copy can be adjusted in Timeline Editor. The example in the empty Preview panel is a style sample, separate from project videos. Project links still require sign-in.
+
+The optional `options` object on `POST /api/chat` is additive. For example, with an existing local signed-in session stored in `shorts.cookies`:
+
+```sh
+curl -b shorts.cookies -H 'Content-Type: application/json'   --data '{"text":"Ideas start with one small question. This is what happens when we follow it.","mode":"script","auto_hook":false,"options":{"finish":"storyboard","video_style":"auto","image_style":"cinematic","captions":true}}'   http://127.0.0.1:8000/api/chat
+```
+
 ## Configuration (env, see .env.example)
 `OLLAMA_API_URL`, `OLLAMA_MODEL`, `OPENAI_BASE_URL`/`OPENAI_API_KEY`, `PEXELS_API_KEY`, `PIXABAY_API_KEY`, `PIPER_VOICE`, `HYPERFRAMES_CMD`, `DATA_DIR`, `VIDEOS_REPO_PATH`, `TEMP_RETENTION_DAYS`. Keys come from the environment only.
 

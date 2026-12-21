@@ -9,6 +9,9 @@ from urllib.parse import quote
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
+from app.services.chat.create_options import CreateOptions, studio_voices
+from app.services.media.imagegen import STYLE_CHOICES
+from app.services.styles import load_registry
 from app.services.chat.service import ChatError, ChatService
 
 
@@ -17,6 +20,7 @@ class Say(BaseModel):
     mode: str = Field("", max_length=12)  # the kind chip: script | instruction | command ("" = auto)
     scene_visual_mode: Literal["images", "ltx_video"] = "images"
     auto_hook: bool = True
+    options: CreateOptions | None = None
 
 
 def install(api: FastAPI, ctx, tpl) -> ChatService:
@@ -32,7 +36,19 @@ def install(api: FastAPI, ctx, tpl) -> ChatService:
     @api.get("/", response_class=HTMLResponse)
     @api.get("/chat", response_class=HTMLResponse)
     def chat_home(request: Request):
-        return tpl.TemplateResponse(request, "chat.html", {"pid": ""})
+        featured = ("modern-corporate", "cinematic-documentary", "ai-futuristic", "minimal-cinematic")
+        entries = load_registry(ctx.settings.root)
+        by_id = {entry.id: entry for entry in entries}
+        preview_dir = Path(__file__).resolve().parents[2] / "styles" / "previews"
+        cards = [(by_id[key], (preview_dir / f"{key}.jpg").is_file(), (preview_dir / f"{key}.mp4").is_file())
+                 for key in featured if key in by_id]
+        voices = studio_voices(ctx.pipeline.tts)
+        default_voice = f"piper:{ctx.settings.piper_voice}"
+        return tpl.TemplateResponse(request, "chat.html", {
+            "pid": "", "style_cards": cards, "image_styles": STYLE_CHOICES,
+            "studio_voices": sorted(voices.items(), key=lambda row: (row[0] != default_voice, row[1][2], row[1][1])),
+            "studio_sample": next((e for e, jpg, mp4 in cards if e.id == "ai-futuristic" and jpg and mp4), None),
+        })
 
     @api.get("/chat/latest")
     def chat_latest(q: str = ""):
@@ -87,10 +103,11 @@ def install(api: FastAPI, ctx, tpl) -> ChatService:
             raise HTTPException(403, "Use the signed-in Shorts page to start a video Short")
         try:
             pid = chat.start(body.text, body.mode if body.mode in ("script", "instruction") else "",
-                             scene_visual_mode=body.scene_visual_mode, auto_hook=body.auto_hook)
+                             scene_visual_mode=body.scene_visual_mode, auto_hook=body.auto_hook, options=body.options)
         except ChatError as exc:
             raise HTTPException(422, str(exc)) from exc
-        return {"project_id": pid, "open_editor": bool(ctx.pipeline.request(pid).script_text.strip())}
+        staged = bool(body.options and body.options.finish == "storyboard")
+        return {"project_id": pid, "open_editor": not staged and bool(ctx.pipeline.request(pid).script_text.strip())}
 
     @api.post("/api/chat/{pid}/messages")
     def chat_say(pid: str, body: Say):
