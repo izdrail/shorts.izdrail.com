@@ -2,7 +2,7 @@
 {% block title %}AI Video Generation | Shorts Studio{% endblock %}
 {% block body %}
 <section class="card" id="ltx-page" data-endpoint="/api/video-generation"{% if source %} data-project-id="{{ source.project_id }}" data-scene-id="{{ source.selected_id }}" data-prompt-scope="{{ source.prompt_scope }}"{% endif %}>
-  <h1>AI Video Generation</h1>
+  <h2>Text to video</h2>
   <p>Make a short clip from text on the local Intel GPU. The Studio does not send your prompt to a cloud service.</p>
   <p id="ltx-handoff-note" class="muted" hidden></p>
   <p id="ltx-health" role="status">Checking local video engine…</p>

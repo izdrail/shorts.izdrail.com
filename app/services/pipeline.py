@@ -38,6 +38,7 @@ from app.services.script.hooks import local_hook_model, select_hook
 from app.services.script.llm import build_llm
 from app.services.script.news_timing import NewsTiming
 from app.services.voice.tts import TTSService
+from app.services.voice.scene_voice import record_take, require_voice, saved_take, speech_args, voice_id
 
 GAP_S = 0.65
 LEAD_IN_S = 0.6  # silence before the first word: the voice starts after a short lead-in, so the opening is never clipped
@@ -212,8 +213,18 @@ class Pipeline:
             clips.append(tts.speak(hook.text, engine=req.tts_engine, voice=req.voice,
                                         language=req.language, speed=req.voice_speed))
         for i, sc in enumerate(plan.scenes):
-            clips.append(tts.speak(sc.narration, engine=req.tts_engine, voice=req.voice, language=req.language,
-                                        speed=req.voice_speed))
+            if sc.narration_voice:
+                if self._integration_project(pid):
+                    raise ValueError("Managed Shorts cannot use standalone scene voice overrides.")
+                selection = voice_id(sc)
+                clip = saved_take(tts, sc, req)
+                if clip is None:
+                    require_voice(tts, *selection, req.language)
+                    clip = tts.speak(sc.narration, **speech_args(req, selection))
+                    record_take(sc, req, selection, clip)
+                clips.append(clip)
+            else:
+                clips.append(tts.speak(sc.narration, **speech_args(req)))
             if ctx:
                 ctx.progress("voice", 0.3 + 0.15 * (i + 1) / len(plan.scenes))
         voice_wav = d / "tmp" / "voice.wav"

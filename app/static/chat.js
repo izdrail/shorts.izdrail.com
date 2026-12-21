@@ -1,7 +1,7 @@
 // Chat UI. It only posts messages and renders the state the server reports; all orchestration is server side.
 (function () {
   var $ = function (id) { return document.getElementById(id); };
-  var pid = document.body.dataset.pid || '', lastKey = '', timer = null, busy = false;
+  var pid = document.body.dataset.pid || '', lastKey = '', timer = null, busy = false, polling = false;
   var autoEditor = new URLSearchParams(location.search).get('open') === 'editor', openingEditor = false;
   var kindMode = '', kindAuto = '', kindT = null;
   var stream = $('stream'), box = $('box'), send = $('send'), err = $('err');
@@ -42,7 +42,7 @@
     }
   }
   if (pid) {
-    window.shortsStudioView = {showChat: function () { showView('chat', true); }};
+    window.shortsStudioView = {showChat: function () { showView('chat', true); }, refresh: function () { clearTimeout(timer); poll(); }};
     document.querySelectorAll('[data-project-view]').forEach(function (button) {
       button.onclick = function () { viewReady = true; showView(button.dataset.projectView, true); };
     });
@@ -251,7 +251,10 @@
         else { art.textContent = p.title.trim().slice(0, 1).toUpperCase() || '▶'; }
         var detail = el('span', 'studio-project-info');
         detail.appendChild(el('span', 't', p.title));
-        detail.appendChild(el('small', '', ({created:'Draft',ready:'Ready',done:'Rendered',running:'In progress',failed:'Needs attention'})[p.status] || 'Saved'));
+        var seconds = Number.isFinite(p.duration_s) ? Math.round(p.duration_s) : 0;
+        var dur = seconds > 0 ? Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0') + ' · ' : '';
+        detail.appendChild(el('small', '', dur + (({created:'Draft',ready:'Ready',done:'Rendered',running:'In progress',failed:'Needs attention'})[p.status] || 'Saved')));
+        a.title = p.title;
         if (p.id === pid) a.setAttribute('aria-current', 'page');
         a.appendChild(art); a.appendChild(detail); a.appendChild(el('span', 'dot ' + p.status)); nav.appendChild(a);
       });
@@ -260,6 +263,8 @@
   }
 
   function poll() {
+    if (polling) return;
+    polling = true;
     api('/api/chat/' + pid).then(function (d) {
       render(d);
       var running = d.job && (d.job.status === 'running' || d.job.status === 'queued') || d.queued.length;
@@ -267,7 +272,7 @@
     }).catch(function (x) {
       if (x && x.status === 404) { location.href = '/'; return; }  // the project was deleted elsewhere
       timer = setTimeout(poll, 5000);
-    });
+    }).finally(function () { polling = false; });
   }
 
   // message-kind chip (new Short only): shows what I think the paste is and lets the user flip it before sending

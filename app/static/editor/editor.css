@@ -6,3 +6,21 @@
 .ltx-preview{width:100%;max-height:43vh;background:#0c1323}.compact-toolbar .timeline-tools button{padding:2px 5px;font-size:10px}.compact-toolbar .timeline-tools input{width:63px}.clip:focus-visible{outline:2px solid #e2cbff;outline-offset:-2px}
 
 .picture video::-webkit-media-controls-overlay-enclosure{display:none!important}.panelbody{scrollbar-width:thin;scrollbar-color:#435372 #10182b}.prop [data-field="clip.name"],.prop [data-field="project.title"]{width:59%!important}.transport [data-act=monitor]{min-width:55px}
+
+/* Primary timeline commands share the full Editor's selection, history and render queue. */
+.timeline-quick{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 9px;background:linear-gradient(115deg,#241d3d,#171c32);border-bottom:1px solid #3e365f;flex:none}
+.timeline-quick-actions{display:flex;align-items:center;gap:5px}
+.timeline-quick button{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:32px;padding:5px 9px;background:#272343;color:#f0ebfb;border-color:#4a3d68;font-weight:650;font-size:12px}
+.timeline-quick button>svg{stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.timeline-quick button:disabled{opacity:.45}
+.timeline-quick #tl-export{background:linear-gradient(100deg,#5935cb,#773bdf);border-color:#a077fb;color:white}
+.timeline-quick #tl-edit-note{flex:1;min-width:0;padding:0 4px;color:#c4b8dd;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.timeline-add-choices{flex-wrap:wrap;gap:7px;margin-top:10px}
+.clip.audio .art{color:#9edfff;opacity:.91}
+.clip.audio .art svg{min-height:10px}
+.clip.video .art{opacity:.95}
+@media(max-width:850px){.timeline-quick{gap:5px;padding-inline:5px}.timeline-quick-actions{gap:3px}.timeline-quick button{padding-inline:6px}.timeline-quick #tl-edit-note{visibility:hidden;padding:0}}
+
+/* Keep the specialist Editor layout, with the same Studio accent and brand treatment. */
+.topbar .brand-mark { color:#fff; background:linear-gradient(120deg,#5d37d6,#7836dc); box-shadow:0 3px 13px #4f30a860; }
+.topbar .tools > .primary { color:#fff; background:linear-gradient(100deg,#5935cb,#773bdf); border-color:#a077fb; }

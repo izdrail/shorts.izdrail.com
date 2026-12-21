@@ -77,8 +77,10 @@ class OpenAICompatProvider(LLMProvider):
     def available(self) -> bool:
         return bool(self.base_url and self.model)
 
-    def complete(self, prompt: str, *, json_mode: bool = False) -> str:
+    def complete(self, prompt: str, *, json_mode: bool = False, num_predict: int | None = None) -> str:
         body = {"model": self.model, "messages": [{"role": "user", "content": prompt}], "temperature": 0.4}
+        if num_predict is not None:
+            body["max_tokens"] = num_predict
         if json_mode:
             body["response_format"] = {"type": "json_object"}
         r = requests.post(f"{self.base_url}/chat/completions", json=body, timeout=120,

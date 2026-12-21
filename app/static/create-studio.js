@@ -20,11 +20,32 @@
   $('menu').onclick = function () { this.setAttribute('aria-expanded', String(document.body.classList.toggle('menu'))); };
   $('menu').addEventListener('keydown', function (e) { if (e.key === 'Escape' && document.body.classList.contains('menu')) this.click(); });
   $('side').addEventListener('keydown', function (e) { if (e.key === 'Escape' && document.body.classList.contains('menu')) { $('menu').click(); $('menu').focus(); } });
-  $('new').onclick = function () { location.href = '/'; };
+  function startDraft(mode) {
+    if (!$('project-search')) { location.href = '/'; return; }
+    if (mode === 'new') {
+      if (box.value.trim() && !window.confirm('Start a new project and discard the text in this draft?')) return;
+      if (box.value || createMode !== 'chat') { location.assign('/?new=1'); return; }
+    }
+    selectCreateMode(mode === 'template' || mode === 'new' ? 'chat' : mode);
+    if (mode === 'template') {
+      $('tools').closest('details').open = true;
+      $('tpl').focus();
+    } else {
+      box.focus();
+    }
+  }
+  $('new').onclick = function () { startDraft('new'); };
+  document.querySelectorAll('[data-dash-start]').forEach(function (button) {
+    button.addEventListener('click', function () { startDraft(button.dataset.dashStart); });
+  });
   $('composer').addEventListener('submit', function (e) {
     e.preventDefault();
     var text = box.value.trim(); if (!text || busy) return;
-    if (!transcriptMode && speech.command(text)) return;
+    if (!transcriptMode && isTranscribeCommand(text)) {
+      $('studio-transcribe').open = true;
+      speech.command(text);
+      return;
+    }
     busy = true; send.disabled = true; showErr('');
     var p = api('/api/chat', {
       text: text, mode: transcriptMode ? 'transcript' : (kindMode || ''), scene_visual_mode: $('scene-visual-mode')?.value || 'images',
@@ -95,26 +116,40 @@
     fillBox(e);
   });
 
+  var projects = [], search = $('project-search');
+  function renderList() {
+    var nav = $('plist'), fragment = document.createDocumentFragment();
+    var focused = nav.contains(document.activeElement) ? document.activeElement.getAttribute('href') : '';
+    var nextFocus = null, query = search ? search.value.trim().toLocaleLowerCase() : '';
+    var statuses = {created:'New', ready:'Storyboard ready', done:'Rendered', running:'Generating', failed:'Failed', stopped:'Stopped'};
+    projects.filter(function (p) { return p.title.toLocaleLowerCase().includes(query); }).forEach(function (p) {
+      var a = el('a'); a.href = '/chat/' + encodeURIComponent(p.id); a.title = p.title;
+      var thumb = el('span', 'project-thumb', '▶'); thumb.setAttribute('aria-hidden', 'true');
+      if (p.thumb) { var im = el('img'); im.src = '/files/' + encodeURIComponent(p.id) + '/thumbnail.jpg'; im.alt = ''; im.loading = 'lazy'; thumb.replaceChildren(im); }
+      var label = el('span', 'project-row-label');
+      var details = [], duration = p.duration_s;
+      if (Number.isFinite(duration) && duration > 0) {
+        var seconds = Math.round(duration);
+        details.push(String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0'));
+      }
+      details.push(statuses[p.status] || p.status);
+      label.append(el('span', 't', p.title), el('small', '', details.join(' · ')));
+      var dot = el('span', 'dot ' + p.status); dot.setAttribute('aria-hidden', 'true');
+      a.append(thumb, label, dot); fragment.appendChild(a);
+      if (a.getAttribute('href') === focused) nextFocus = a;
+    });
+    if (!fragment.childNodes.length) fragment.appendChild(el('p', 'muted', !lastListKey ? 'Loading projects…' : query ? 'No matching projects.' : 'Projects you create will appear here.'));
+    nav.replaceChildren(fragment);
+    if (nextFocus) nextFocus.focus({preventScroll:true});
+  }
+  if (search) search.addEventListener('input', function () {
+    if (matchMedia('(max-width: 960px)').matches && !document.body.classList.contains('menu')) $('menu').click();
+    renderList();
+  });
   function loadList() {
     api('/api/chat/projects').then(function (d) {
-      var key = JSON.stringify(d.projects); if (lastListKey === key) return; lastListKey = key;
-      var nav = $('plist'), fragment = document.createDocumentFragment();
-      var focused = nav.contains(document.activeElement) ? document.activeElement.getAttribute('href') : '';
-      var nextFocus = null;
-      var statuses = {created:'New', ready:'Storyboard ready', done:'Rendered', running:'Generating', failed:'Failed'};
-      d.projects.forEach(function (p) {
-        var a = el('a'); a.href = '/chat/' + encodeURIComponent(p.id);
-        var thumb = el('span', 'project-thumb', '▶'); thumb.setAttribute('aria-hidden', 'true');
-        if (p.thumb) { var im = el('img'); im.src = '/files/' + encodeURIComponent(p.id) + '/thumbnail.jpg'; im.alt = ''; im.loading = 'lazy'; thumb.replaceChildren(im); }
-        var label = el('span', 'project-row-label');
-        label.append(el('span', 't', p.title), el('small', '', statuses[p.status] || p.status));
-        var dot = el('span', 'dot ' + p.status); dot.setAttribute('aria-hidden', 'true');
-        a.append(thumb, label, dot); fragment.appendChild(a);
-        if (a.getAttribute('href') === focused) nextFocus = a;
-      });
-      if (!d.projects.length) fragment.appendChild(el('p', 'muted', 'Projects you create will appear here.'));
-      nav.replaceChildren(fragment);
-      if (nextFocus) nextFocus.focus({preventScroll:true});
+      var key = JSON.stringify(d.projects); if (lastListKey === key) return;
+      lastListKey = key; projects = d.projects; renderList();
     }).catch(function () { if (!lastListKey) $('plist').replaceChildren(el('p', 'muted', 'Could not load projects. Retrying…')); });
   }
 
@@ -222,7 +257,8 @@
 
   // ?q=... prefills the box (a link like "Use in chat"); it is never sent on its own
   try {
-    var q0 = new URLSearchParams(location.search).get('q');
+    var query = new URLSearchParams(location.search), q0 = query.get('q');
+    if (query.has('new')) { box.focus(); history.replaceState(null, '', location.pathname); }
     if (q0) { box.value = q0.slice(0, 500); box.dispatchEvent(new Event('input')); box.focus(); history.replaceState(null, '', location.pathname); }
   } catch (e) {}
   loadList(); setInterval(loadList, 8000);

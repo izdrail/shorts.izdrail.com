@@ -101,3 +101,12 @@ document.addEventListener('submit', function (e) {
 document.addEventListener('error',function(e){
   var t=e.target; if(t && t.tagName==='IMG') t.style.display='none';
 },true);
+
+// Keep the full Classic form reachable without hiding the project library on arrival.
+(function(){
+  var link=document.getElementById('advanced-create-link'), form=document.getElementById('advanced-create');
+  if(!link||!form)return;
+  function reveal(){ form.open=true; }
+  link.addEventListener('click',reveal);
+  if(location.hash==='#advanced-create')reveal();
+})();

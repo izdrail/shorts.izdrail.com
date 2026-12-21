@@ -2,7 +2,7 @@
 from __future__ import annotations
 from enum import Enum
 from typing import Any, Literal
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator, model_serializer, model_validator
 
 
 class LayoutType(str, Enum):
@@ -125,6 +125,15 @@ class Animation(BaseModel):
     stagger_s: float = 0.18
 
 
+class SceneNarrationVoice(BaseModel):
+    engine: Literal["piper", "kokoro", "coqui", "xtts"]
+    voice: str = Field(min_length=1, max_length=100)
+    language: str
+    speed: float = Field(ge=0.5, le=2.0)
+    clip_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+    text_digest: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
 class Scene(BaseModel):
     id: str
     index: int
@@ -132,6 +141,7 @@ class Scene(BaseModel):
     end: float = Field(gt=0)
     layout: LayoutType = LayoutType.photo_headline
     narration: str
+    narration_voice: SceneNarrationVoice | None = None
     headline: str = ""
     kicker: str = ""
     keywords: list[str] = []
@@ -148,6 +158,14 @@ class Scene(BaseModel):
     words: list[WordTiming] = []
     stat_value: str = ""
     stat_label: str = ""
+
+    @model_serializer(mode="wrap")
+    def _serialize_voice_override(self, handler):
+        data = handler(self)
+        # Legacy and managed plans without a scene override keep their stable serialized shape and review hashes.
+        if self.narration_voice is None:
+            data.pop("narration_voice", None)
+        return data
 
     @model_validator(mode="after")
     def order(self) -> "Scene":

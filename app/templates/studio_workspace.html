@@ -1,17 +1,65 @@
 <div id="studio-workspace" class="workspace workspace-second" aria-label="Project workspace" hidden>
-  <nav id="workspace-steps" class="workspace-steps" aria-label="Creation stages"></nav>
+  <nav id="workspace-steps" class="workspace-steps workspace-panel" aria-label="Workspace tabs">
+    {% for step, glyph, label in [(0,'file','Script'),(2,'layers','Storyboard'),(3,'image','Media'),(1,'mic','Voice'),(4,'settings','Settings')] %}
+    <button class="workspace-step" type="button" data-ws-step="{{ step }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ icon(glyph, 17) }}<span>{{ label }}</span></button>
+    {% endfor %}
+  </nav>
   <section class="workspace-panel workspace-main" aria-label="Current stage">
     <div class="workspace-panel-head"><span class="workspace-stage-num" id="ws-step-number">4</span><div><h1 id="ws-stage-title">Visuals</h1><p id="ws-stage-sub">Inspect the selected scene, media and generation settings.</p></div><span id="ws-scene-status" class="ws-tag"></span><button id="ws-prev-scene" class="ws-button" type="button" aria-label="Previous scene">←</button><button id="ws-next-scene" class="ws-button" type="button" aria-label="Next scene">→</button><button id="ws-bulk" class="workspace-primary" type="button" hidden>✦ Bulk generate</button></div>
     <div id="ws-stage-content"></div>
+    <section id="ws-script-stage" class="ws-script-stage" aria-label="Project script and style" hidden>
+      <div class="ws-script-card">
+        <div class="ws-script-heading"><label for="ws-script-input">{{ icon('spark', 16) }} Your script</label><span id="ws-script-count" class="ws-muted"></span></div>
+        <textarea id="ws-script-input" rows="5" maxlength="20000" aria-describedby="ws-script-help" placeholder="Write or paste the narration here…"></textarea>
+        <p class="ws-muted" id="ws-script-help">Edits stay in this draft until you choose Generate Short. For a single scene's audio, use Voice.</p>
+        {% if studio_writer %}
+        <div class="ws-script-actions" aria-label="AI script actions">
+          <button class="ws-button" type="button" data-script-action="improve">{{ icon('spark', 14) }} Improve</button>
+          <button class="ws-button" type="button" data-script-action="expand">{{ icon('plus', 14) }} Expand</button>
+          <button class="ws-button" type="button" data-script-action="shorten">{{ icon('trim', 14) }} Shorten</button>
+          <button class="ws-button" type="button" id="ws-translate-open" aria-expanded="false" aria-controls="ws-translate-form">{{ icon('globe', 14) }} Translate</button>
+        </div>
+        <form id="ws-translate-form" class="ws-script-actions" hidden>
+          <label for="ws-target-language">Translate into</label>
+          <select id="ws-target-language" required>
+            <option value="">Choose language</option>{% for key, label in studio_languages %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+          </select>
+          <button class="ws-button" type="submit" id="ws-translate-run">Translate draft</button>
+        </form>
+        <div id="ws-script-suggestion" class="ws-suggestion" hidden>
+          <label for="ws-script-proposal" id="ws-script-suggestion-label">Suggested draft</label><textarea id="ws-script-proposal" rows="4" readonly></textarea>
+          <div class="ws-script-actions"><button class="ws-button" type="button" id="ws-script-use">Use in draft</button><button class="ws-button" type="button" id="ws-script-close">Close suggestion</button></div>
+        </div>
+        {% endif %}
+        <p id="ws-script-status" class="ws-muted" role="status"></p><button id="ws-script-reload" class="ws-button" type="button" hidden>Load latest saved script</button>
+      </div>
+      <div class="ws-script-card ws-project-style">
+        <div class="ws-script-heading"><h2>Style &amp; settings</h2><button type="button" class="ws-button" data-ws-jump="4">{{ icon('settings', 14) }} Settings</button></div>
+        <dl class="ws-look-facts"><dt>Format</dt><dd id="ws-script-format"></dd><dt>Narration</dt><dd id="ws-script-voice"></dd></dl>
+        {% if workspace_styles %}<fieldset class="ws-look-picker"><legend>Video style <span id="ws-current-look" class="ws-muted"></span></legend>
+          <label class="studio-style"><input type="radio" name="ws-video-style" value=""><span class="style-auto">{{ icon('spark', 21) }}</span><b>Keep current</b></label>
+          {% for style, cue, label in workspace_styles %}
+          <label class="studio-style"><input type="radio" name="ws-video-style" value="{{ style.id }}"><span class="look-thumb look-{{ cue }}">{% if cue == 'ai-futuristic' %}<img alt="" src="/static/studio-sample-poster.svg" width="80" height="100">{% else %}<i></i>{% endif %}</span><b>{{ label }}</b></label>
+          {% endfor %}
+        </fieldset>{% endif %}
+        <div class="ws-script-footer"><button type="button" class="workspace-primary" id="ws-script-generate">{{ icon('spark', 18) }} Generate Short</button><p class="ws-muted" id="ws-generate-hint"></p></div>
+      </div>
+    </section>
     <section id="ws-narration" class="ws-narration" aria-labelledby="ws-narration-title" hidden>
       <h2 id="ws-narration-title">Narration editor</h2>
       <p class="ws-muted">Edit one scene's spoken words. Shorts keeps its visuals and only makes new audio for that line. Render separately to update the MP4.</p>
       <form id="ws-narration-form">
         <label for="ws-narration-scene">Scene</label>
         <select id="ws-narration-scene"></select>
+        <div class="ws-narration-voices" aria-label="Selected scene voice">
+          <div><label for="ws-narration-model">Voice model</label><select id="ws-narration-model"><option value="">Project default</option></select></div>
+          <div><label for="ws-narration-choice">Voice</label><select id="ws-narration-choice" aria-describedby="ws-narration-voice-note" disabled></select></div>
+        </div>
+        <p class="ws-muted" id="ws-narration-voice-note">Model and voice only change for the selected scene.</p>
+        <button id="ws-narration-retry-voices" class="ws-button" type="button" hidden>Reload voices</button>
         <label for="ws-narration-text">Words to narrate</label>
         <textarea id="ws-narration-text" rows="4" maxlength="1000" required></textarea>
-        <div class="ws-narration-actions"><button id="ws-narration-save" class="workspace-primary" type="submit" disabled>Save &amp; regenerate voice</button><button id="ws-narration-reset" class="ws-button" type="button" hidden>Load saved words</button></div>
+        <div class="ws-narration-actions"><button id="ws-narration-save" class="workspace-primary" type="submit" disabled>Save &amp; regenerate voice</button><button id="ws-narration-reset" class="ws-button" type="button" hidden>Load saved settings</button></div>
         <p id="ws-narration-status" class="ws-muted" role="status" aria-live="polite"></p>
       </form>
       <div class="ws-narration-preview">
@@ -43,17 +91,18 @@
       </article>
     </div>
   </section>
+  <aside class="workspace-right ws-v2-monitors workspace-panel ws-project-preview" aria-label="Preview and actions">
+        <div class="workspace-tabs" aria-label="Choose monitor"><button data-wsmonitor="project" type="button" aria-pressed="true">{{ icon('film', 16) }} Preview</button><button data-wsmonitor="clip" type="button" aria-pressed="false">{{ icon('image', 16) }} Source</button><button type="button" data-open-timeline>{{ icon('pen', 16) }} Edit</button></div>
+        <div id="ws-final-media" class="ws-final-media"></div><div id="ws-preview-label" class="ws-muted"></div>
+        <div class="ws-action-grid"><a id="ws-final-download" class="ws-button" download hidden>{{ icon('download', 15) }} Download MP4</a><button id="ws-preview-all" class="ws-button" type="button">▷ Preview all</button><button id="ws-next" class="workspace-primary" type="button">Next step →</button><button id="ws-save" data-media-only class="ws-button" type="button">Save scene draft</button><button id="ws-reset" data-media-only class="ws-button" type="button">Reset panel</button></div>
+        <p id="ws-notice" class="ws-muted" role="status"></p>
+      </aside>
   <section class="workspace-panel ws-timeline" aria-label="Project timeline">
-    <div class="ws-timeline-toolbar"><h2>Project timeline</h2><p class="ws-muted">Select a scene or sound track to preview. Open Editor to trim and arrange.</p><button id="ws-open-editor" type="button" class="workspace-primary">Open editing timeline ↗</button></div>
+    <div class="ws-timeline-toolbar"><h2>Project timeline</h2><p class="ws-muted">Select a scene or sound track to preview. Open Editor to trim and arrange.</p><button id="ws-open-editor" type="button" class="workspace-primary">Edit Timeline</button></div>
     <div class="ws-timeline-body">
       <aside class="ws-bin" aria-label="Project bin"><h3>Project bin</h3><div id="ws-bin-items"></div></aside>
       <div class="ws-tracks-scroll"><div id="ws-tracks" class="ws-tracks" aria-label="Timeline tracks"></div></div>
-      <aside class="workspace-right ws-v2-monitors" aria-label="Preview and actions">
-        <div class="workspace-tabs" aria-label="Choose monitor"><button data-wsmonitor="project" type="button" aria-pressed="true">Project Monitor</button><button data-wsmonitor="clip" type="button" aria-pressed="false">Clip Monitor</button></div>
-        <div id="ws-final-media" class="ws-final-media"></div><div id="ws-preview-label" class="ws-muted"></div>
-        <div class="ws-action-grid"><button id="ws-preview-all" class="ws-button" type="button">▷ Preview all</button><button id="ws-next" class="workspace-primary" type="button">Next step →</button><button id="ws-save" class="ws-button" type="button">Save scene draft</button><button id="ws-reset" class="ws-button" type="button">Reset panel</button></div>
-        <p id="ws-notice" class="ws-muted" role="status"></p>
-      </aside>
+
     </div>
   </section>
 </div>

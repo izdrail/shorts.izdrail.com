@@ -7,6 +7,7 @@ import re
 import threading
 import time
 from pathlib import Path
+from hashlib import sha256
 
 from app.context import App
 from app.jobs.manager import JobContext, VIDEO_ADMISSION_PAUSED, VIDEO_SCENE_TIMEOUT
@@ -53,6 +54,10 @@ SHORT_HELP = ("Try one of these: \"make it shorter\", \"change the voice to a wo
 
 class ChatError(Exception):
     """A user-facing refusal (nothing was changed)."""
+
+
+def workspace_script_revision(text: str, style_id: str) -> str:
+    return sha256(json.dumps([text, style_id]).encode()).hexdigest()
 
 
 class ChatService:
@@ -1220,6 +1225,45 @@ class ChatService:
                             "text", {"links": [{"label": "Settings", "url": "/settings"}]})
 
     # ------------------------------------------------------------------ queue
+    def _current_workspace_script(self, pid: str):
+        row = self.db.get_project(pid)
+        if not row or row.get("owner"):
+            raise ChatError("Open a standalone project to edit its script here.")
+        script = self.pl.load_script(pid)
+        req = self.pl.request(pid)
+        text = " ".join(script.narration) if script else ""
+        return script, req, text, workspace_script_revision(text, req.style_profile)
+
+    def generate_workspace_short(self, pid: str, text: str, style_id: str, revision: str) -> None:
+        """Queue the existing generation paths without classifying narration as a Chat command."""
+        from app.services.styles import get_entry
+        with self._lock:
+            script, req, original, current_revision = self._current_workspace_script(pid)
+            if revision != current_revision:
+                raise ChatError("The saved script or style changed. Reload the draft before generating.")
+            if self.jobs.active_jobs(pid) or self.db.actions(pid):
+                raise ChatError("Wait for the current project job to finish before generating.")
+            if style_id:
+                try:
+                    get_entry(self.pl.s.root, style_id)
+                except ValueError as exc:
+                    raise ChatError("That video style is no longer available.") from exc
+            text = text.strip()
+            if not text:
+                raise ChatError("Write or paste the narration first.")
+            if text != original:
+                try:
+                    script_from_text(text, title=script.title if script else "")
+                except ValueError as exc:
+                    raise ChatError(str(exc)) from exc
+                kind, args = "edit_script", {"text": text, "workspace_style": style_id}
+            elif style_id and style_id != req.style_profile:
+                kind, args = "video_style", {"id": style_id}
+            else:
+                kind, args = "render_storyboard", {}
+            self._queue(pid, kind, {**args, "workspace_revision": revision}, "Generate from Workspace",
+                        "Rendering the Short with the reviewed script and style.")
+
     def queue_structured_draft(self, pid: str, kind: str, args: dict, revision: str) -> None:
         if not (self.db.get_project(pid) or {}).get("owner") or kind not in ("script", "scene", "visual", "audio"):
             raise ChatError("Structured controls are for managed Shorts drafts")
@@ -1235,6 +1279,8 @@ class ChatService:
                     self.db.add_message(pid, "assistant", "That is already " + ("running." if q["state"] == "running" else "queued."), "note")
                     return
             busy = self.jobs.active_jobs(pid)
+            if busy and args.get("workspace_revision"):
+                raise ChatError("Wait for the current project job to finish before generating.")
             aid = self.db.add_action(pid, kind, args, summary)
             if ack:
                 self.db.add_message(pid, "assistant", ack)
@@ -1365,6 +1411,9 @@ class ChatService:
                 "colours", "scene_move", "library_asset", "replace_image", "regenerate_all", "video_style", "look"}
 
     def execute(self, pid: str, kind: str, args: dict, ctx: JobContext) -> None:
+        if args.get("workspace_revision") and self._current_workspace_script(pid)[3] != args["workspace_revision"]:
+            from app.jobs.manager import JobNeedsReview
+            raise JobNeedsReview("The saved script or style changed before generation started. Reopen the draft.")
         if (self.db.get_project(pid) or {}).get("owner"):
             if args.get("_draft_only") is not True:
                 raise ChatError("A legacy edit cannot change an integration-owned project.")
@@ -1523,6 +1572,8 @@ class ChatService:
         elif kind == "edit_script":
             old = pl.load_script(pid)
             new = script_from_text(args["text"], title=old.title if old else "")
+            if (style_id := args.get("workspace_style")) and style_id != pl.request(pid).style_profile:
+                self._save_req(pid, pl.request(pid).model_copy(update={"style_profile": style_id, "theme_preset": ""}))
             self._rebuild_script(pid, ctx, new)
         elif kind == "duration":
             plan = self._ensure_prepared(pid, ctx)

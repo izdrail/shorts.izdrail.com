@@ -3,6 +3,7 @@ from __future__ import annotations
 from hashlib import sha256
 from pathlib import Path
 import json
+import math
 import time
 import wave
 from typing import Literal
@@ -18,7 +19,8 @@ from app.schemas.models import LayoutType
 from app.services.chat.create_options import CreateOptions, studio_voices
 from app.services.media.imagegen import STYLE_CHOICES
 from app.services.styles import load_registry
-from app.services.chat.service import ChatError, ChatService
+from app.services.chat.service import ChatError, ChatService, workspace_script_revision
+from app.services.chat.workspace_script import LANGUAGES, ScriptSuggestionError, WorkspaceWriter
 from app.services.media.ltx_scenes import scene_prompt
 from app.api import workspace_narration
 from app.services.voice.workspace_narration import narration_revision
@@ -31,6 +33,20 @@ class Say(BaseModel):
     scene_visual_mode: Literal["images", "ltx_video"] = "images"
     auto_hook: bool = True
     options: CreateOptions | None = None
+
+
+class ScriptSuggestion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: Literal["improve", "expand", "shorten", "translate"]
+    text: str = Field(min_length=1, max_length=20_000)
+    language: str | None = Field(default=None, pattern=r"^[a-z]{2}$")
+
+
+class WorkspaceGeneration(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    revision: str = Field(pattern=r"^[0-9a-f]{64}$")
+    text: str = Field(min_length=1, max_length=20_000)
+    style: str = Field(default="", max_length=80)
 
 
 class SceneChange(BaseModel):
@@ -92,6 +108,7 @@ def _asset_view(row):
 
 def install(api: FastAPI, ctx, tpl) -> ChatService:
     chat = ChatService(ctx)
+    writer = WorkspaceWriter()
     api.state.chat = chat
     from app.api.transcription import install as install_transcription
     install_transcription(api, ctx.settings.cache_dir)
@@ -143,15 +160,48 @@ def install(api: FastAPI, ctx, tpl) -> ChatService:
         p = known(pid)
         if p.get("owner"):
             return tpl.TemplateResponse(request, "integration_readonly.html", {"p": p})
-        return tpl.TemplateResponse(request, project_template, {"pid": pid})
+        featured = {"modern-corporate": "Modern", "cinematic-documentary": "Cinematic", "ai-futuristic": "Futuristic", "minimal-cinematic": "Minimal"}
+        entries = {item.id: item for item in load_registry(ctx.settings.root)}
+        return tpl.TemplateResponse(request, project_template, {"pid": pid, "studio_writer": chat.llm is not None,
+            "studio_languages": LANGUAGES.items(), "workspace_styles": [(entries[key], key, label) for key, label in featured.items() if key in entries]})
+
+    def workspace_script_access(pid: str, request: Request):
+        if known(pid).get("owner"):
+            raise HTTPException(409, "This project is read-only here. Make changes in Trending Shorts Studio.")
+        if request.headers.get("x-shorts-workspace") != "1" or request.headers.get("sec-fetch-site") in {"cross-site", "same-site"}:
+            raise HTTPException(403, "Use the signed-in workspace to edit this draft.")
+
+    @api.post("/api/chat/{pid}/workspace/script/suggest")
+    def suggest_workspace_script(pid: str, request: Request, body: ScriptSuggestion):
+        workspace_script_access(pid, request)
+        try:
+            return {"text": writer.suggest(chat.llm, body.action, body.text, body.language)}
+        except ScriptSuggestionError as exc:
+            raise HTTPException(409, str(exc)) from exc
+
+    @api.post("/api/chat/{pid}/workspace/script/generate", status_code=202)
+    def generate_workspace_script(pid: str, request: Request, body: WorkspaceGeneration):
+        workspace_script_access(pid, request)
+        try:
+            chat.generate_workspace_short(pid, body.text, body.style, body.revision)
+        except ChatError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        return {"status": "queued"}
 
     @api.get("/api/chat/projects")
     def chat_projects():
         active = {j["project_id"] for j in ctx.jobs.active_jobs()}
         out = []
         for p in ctx.db.list_projects(60):
+            # Use the saved plan duration, never the requested target length.
+            try:
+                duration = json.loads(p.get("plan") or "null").get("duration")
+            except (ValueError, AttributeError, TypeError):
+                duration = None
+            if type(duration) not in (int, float) or not 0 < duration < math.inf:
+                duration = None
             out.append({"id": p["id"], "title": p["title"] or "Untitled", "status": "running" if p["id"] in active else p["status"],
-                        "updated_at": p["updated_at"], "thumb": (Path(p["dir"]) / "thumbnail.jpg").exists()})
+                        "updated_at": p["updated_at"], "thumb": (Path(p["dir"]) / "thumbnail.jpg").is_file(), "duration_s": duration})
         return {"projects": out}
 
     @api.post("/api/chat/classify")
@@ -227,7 +277,9 @@ def install(api: FastAPI, ctx, tpl) -> ChatService:
             visuals.append({"id": scene.id, "index": scene.index + 1, "title": scene.headline,
                             "start": scene.start, "end": scene.end, "duration": scene.duration,
                             "layout": scene.layout.value, "narration": scene.narration,
-                            "narration_revision": narration_revision(scene, req), "prompt": scene.ai_prompt or scene.search_query,
+                            "narration_revision": narration_revision(scene, req),
+                            "narration_voice": ({"engine": scene.narration_voice.engine, "voice": scene.narration_voice.voice}
+                                                if scene.narration_voice else None), "prompt": scene.ai_prompt or scene.search_query,
                             "video_prompt": scene_prompt(scene) if req.scene_visual_mode == "ltx_video" and _visual_scene(scene) else "",
                             "prompt_scope": _draft_scope(scene),
                             "kind": media.kind if media else "", "poster": poster,
@@ -254,11 +306,13 @@ def install(api: FastAPI, ctx, tpl) -> ChatService:
         prior = folder / "final.mp4"
         previous_export = (f"{files}/final.mp4?v={prior.stat().st_mtime_ns}" if narration_job
                            and narration_job["status"] == "done" and not state.get("result") and prior.is_file() else "")
-        state["workspace"] = {"narration_job": narration_job, "previous_export_url": previous_export, "duration": plan.duration if plan else None,
+        state["workspace"] = {"script_revision": workspace_script_revision(state["script"], req.style_profile),
+                              "video_style": req.style_profile, "language": req.language,
+                              "narration_job": narration_job, "previous_export_url": previous_export, "duration": plan.duration if plan else None,
                               "aspect": [plan.width, plan.height] if plan else None, "scenes": visuals,
                               "visual_mode": req.scene_visual_mode, "offline_requested": req.offline,
                               "video_configured": bool(tpl.env.globals.get("ltx_enabled")),
-                              "voice_name": req.voice, "voice_engine": req.tts_engine,
+                              "voice_name": req.voice, "voice_engine": req.tts_engine, "voice_language": req.language,
                               "voice_url": f"{files}/tmp/voice.wav?v={voice_file.stat().st_mtime_ns}" if voice else "",
                               "voice_duration": audio_duration(voice_file) if voice else None,
                               "music_url": f"{files}/hf/assets/audio/music.wav" if music else "",

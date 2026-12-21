@@ -1,9 +1,34 @@
+{% from "_studio_bar.html" import icon %}
+{% set path = request.url.path %}
+{% set sections = {
+  '/classic': ('folder', 'My Projects', 'Browse your shorts or open the advanced creation form.'),
+  '/styles': ('grid', 'Templates', 'Browse styles and watch examples before choosing a look.'),
+  '/library': ('image', 'Media Library', 'Search, upload and generate reusable project media.'),
+  '/voices': ('mic', 'Voices', 'Listen to available voices and manage saved voice samples.'),
+  '/settings': ('settings', 'Settings', 'Set up writing, narration, images and rendering for your studio.'),
+  '/queue': ('clock', 'Generation Queue', 'Follow generation and export jobs and manage the jobs that need attention.'),
+  '/music': ('music', 'Music', 'Find audio, check licence details and manage your tracks.'),
+  '/appearance': ('spark', 'Colours', 'Choose the colours for Studio and new videos.'),
+  '/video-generation': ('film', 'AI Video', 'Create or open a clip from the local video engine.')
+} %}
+{% set current_section = '/classic' if path.startswith('/projects/') or path == '/clear-projects' else '/library' if path.startswith('/library/') else path %}
+{% set section = sections.get(path) %}
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}Shorts Studio{% endblock %}</title>
-<link rel="stylesheet" href="/static/studio.css"><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/static/polish.css"><link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><meta name="theme-color" content="#0f172a"></head>
-<body>
-{% include "_header.html" %}
-<main>{% block body %}{% endblock %}</main>
+<title>{% block title %}{{ section[1] ~ ' · ' if section else '' }}Shorts Studio{% endblock %}</title>
+<link rel="stylesheet" href="/static/studio.css"><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/static/polish.css"><link rel="stylesheet" href="/static/create-studio.css"><link rel="stylesheet" href="/static/studio-dashboard.css"><link rel="stylesheet" href="/static/studio-sections.css"><link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><meta name="theme-color" content="#0f172a"></head>
+<body class="studio-page studio-dashboard studio-section" data-section="{{ current_section }}">
+<a class="studio-skip" href="#section-main">Skip to content</a>
+{% include "_studio_sidebar.html" %}
+<main class="dash-content" id="section-main" tabindex="-1"{% if section %} aria-labelledby="section-title"{% endif %}>
+  {% if section %}
+  <div class="studio-section-head">
+    <span class="studio-section-mark">{{ icon(section[0], 24) }}</span>
+    <div><p class="studio-eyebrow">SHORTS STUDIO</p><h1 id="section-title">{{ section[1] }}</h1><p class="studio-section-intro">{{ section[2] }}</p></div>
+    {% if path == '/classic' %}<a href="/" class="studio-section-primary">{{ icon('plus', 17) }} New Project</a>{% endif %}
+  </div>
+  {% endif %}
+  {% block body %}{% endblock %}
+</main>
 <script src="/static/studio.js"></script>
 </body></html>

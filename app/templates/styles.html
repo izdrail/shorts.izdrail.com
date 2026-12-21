@@ -1,7 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Video styles{% endblock %}
 {% block body %}
-<h1>Video styles</h1>
 <p class="muted">Pick how your short looks. Switching a style keeps the script, narration and images; only the look changes at the next render.{% if pid %} Choosing a style here applies it to this short.{% endif %}</p>
 {% if not groups %}<p>No styles registered.</p>{% endif %}
 {% if groups %}<nav class="sv-jump" aria-label="Style groups">{% for cat, items in groups %}<a href="#cat-{{ cat }}">{{ cat | capitalize }} <i>{{ items | length }}</i></a>{% endfor %}</nav>{% endif %}

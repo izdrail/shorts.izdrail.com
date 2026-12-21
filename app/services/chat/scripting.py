@@ -51,6 +51,8 @@ def carry_assets(old: ScenePlan | None, new: ScenePlan) -> tuple[int, int]:
         if not hit:
             continue
         o = hit.pop(0)
+        if s.narration == o.narration and o.narration_voice:
+            s.narration_voice = o.narration_voice.model_copy(deep=True)
         if o.media is not None:
             s.media = o.media
             reused += 1

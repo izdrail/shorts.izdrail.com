@@ -4,9 +4,10 @@
   const $ = id => document.getElementById(id), root = $('studio-workspace');
   if (!root) return;
   const pid = document.body.dataset.pid, project = '/projects/' + encodeURIComponent(pid);
-  const stages = ['Script', 'Voice', 'Scenes', 'Visuals', 'Captions', 'Render'];
-  const descriptions = ['Review the words saved in this project.', 'Edit one scene’s narration or listen to the saved voice track.', 'See the storyboard and the time occupied by each beat.', 'Generate or choose images and clips for your scenes.', 'Review the ready subtitle track for this project.', 'Finish your short from its saved narration and visuals.'];
-  let step=3,tab='prompt',listTab='scenes',monitor='project',sceneId='',sound=null,data=null,stateKey='',finalKey='',sceneMediaKey='',previewTimer=null,sequence=0,editorBusy=false;
+  const stages = ['Script', 'Voice', 'Storyboard', 'Media', 'Settings', 'Export'];
+  const stageOrder = [0,2,3,1,4,5];
+  const descriptions = ['Edit the narration, choose the look and generate your Short.', 'Edit one scene’s narration or listen to the saved voice track.', 'See the storyboard and the time occupied by each beat.', 'Generate or choose images and clips for your scenes.', 'Review project format, captions and render settings.', 'Finish your short from its saved narration and visuals.'];
+  let step=0,tab='prompt',listTab='scenes',monitor='project',sceneId='',sound=null,data=null,stateKey='',finalKey='',sceneMediaKey='',previewTimer=null,sequence=0,editorBusy=false;
   const edits = new Map(), clipSettings = new Map(), noteUpdates = new Map(), noteBusy = new Set();
   let library=null,libraryLoading=false,libraryError='',clipAsset=null,inputScene='';
   const ws = () => data?.workspace || {};
@@ -23,6 +24,8 @@
   const input = $('ws-prompt');
   const editNarration = () => { selectStep(1); $('ws-narration-text').focus(); };
   const narrator = window.shortsWorkspaceNarration(pid, selectScene);
+  const canRender = () => stageStatus().slice(0,5).every(Boolean) && !active();
+  const scriptEditor = window.shortsWorkspaceScript(pid,{canRender,poll:() => window.shortsStudioView?.refresh()});
   const defaultPrompt = s => ws().visual_mode==='ltx_video' ? (s.video_prompt ?? '') : (s.prompt ?? '');
   const savedPrompt = s => s.draft ?? defaultPrompt(s);
   const promptFor = s => edits.get(s.id)?.text ?? savedPrompt(s);
@@ -93,13 +96,11 @@
   function status(s) { return s.approved_at ? ['Approved','approved'] : s.media_url ? ['Ready','ready'] : s.needs_visual ? ['Pending','pending'] : ['Text scene','text']; }
   function stageStatus() { return [!!data?.script,!!ws().voice_url,!!scenes().length,!!scenes().length && scenes().every(x => !x.needs_visual || x.media_url),!!ws().captions_url || ws().captions_enabled === false,!!data?.result?.video_url]; }
   function steps() {
-    const done = stageStatus();
-    $('workspace-steps').replaceChildren(...stages.map((name,i) => {
-      const b = button('',() => selectStep(i)); b.className = 'workspace-step' + (i === step?' is-current':'') + (done[i]?' is-done':'');
-      b.append(create('span','step-dot',done[i] && i !== step?'✓':String(i+1)),create('span','step-name',name));
-      if(i === step)b.setAttribute('aria-current','step');
-      return b;
-    }));
+    root.querySelectorAll('[data-ws-step]').forEach(b=>{
+      const isCurrent=Number(b.dataset.wsStep)===(step===5?4:step);
+      b.classList.toggle('is-current',isCurrent);
+      b.setAttribute('aria-pressed',String(isCurrent));
+    });
   }
   function selectStep(i) { step = i; draw(); }
   function setTab(value, focus) {
@@ -151,19 +152,18 @@
   }
   function renderOther() {
     const out=$('ws-stage-content'); out.replaceChildren();
-    if(step===3||step===1)return;
+    if(step===0||step===3||step===1)return;
     const box=create('div','ws-stage-body'); out.append(box);
-    if(step===0) { box.append(create('p','ws-script',data?.script || 'No script has been saved.'),button('Edit narration by scene',editNarration,true),href('Edit script in Storyboard',project)); }
     if(step===2) box.append(...scenes().map(s=>sceneRow(s,false)),href('Manage scenes in Storyboard',project));
     if(step===4) {
       box.append(create('p','ws-muted',ws().captions_url?'The current plan has a saved subtitle track.':ws().captions_enabled===false?'Captions are off for this project.':'No linked captions are ready for this plan.'));
       if(ws().captions_url)box.append(href('Download captions',ws().captions_url,true));
-      box.append(href('Open editable timeline','/editor'));
+      box.append(create('p','ws-muted','Format: '+aspect()+' · Narration language: '+(ws().language||'Not set')),href('Project settings in Storyboard',project),button('Render options',()=>selectStep(5),true));
     }
     if(step===5) {
-      const d=stageStatus(), canRender=d[0]&&d[1]&&d[2]&&d[3]&&d[4]&&!active();
-      box.append(create('p','ws-muted',canRender?'Render from the existing saved narration and visuals.':'Rendering needs the saved script, linked narration, scene visuals and enabled captions, with no active project job.'));
-      const run=button('Run checks and render MP4',()=>{if(window.confirm('Render this project from the saved materials?'))renderPost(project+'/render',{quality:'standard'});},true); run.disabled=!canRender;box.append(run,href('Open render settings',project));
+      const ready=canRender();
+      box.append(create('p','ws-muted',ready?'Render from the existing saved narration and visuals.':'Rendering needs the saved script, linked narration, scene visuals and enabled captions, with no active project job.'));
+      const run=button('Run checks and render MP4',()=>{if(window.confirm('Render this project from the saved materials?'))renderPost(project+'/render',{quality:'standard'});},true); run.disabled=!ready;box.append(run,href('Open render settings',project));
     }
   }
   function clipFromLibrary(asset) { clipAsset=asset;sound=null;setMonitor('clip'); }
@@ -254,15 +254,18 @@
   async function openNle() {
     if(editorBusy || !scenes().length)return;
     if(!window.confirm('Open the matching editing timeline? If none exists, Studio will create an editable copy from this storyboard. The original project is not replaced.'))return;
-    editorBusy=true;$('ws-open-editor').disabled=true;
+    editorBusy=true;syncTimelineButtons();
     try {
       const response=await fetch('/api/editor/from-storyboard/'+encodeURIComponent(pid),{method:'POST',headers:{'X-Shorts-Editor':'1',Accept:'application/json'}});
       const p=await response.json();
       const canon='src_'+pid.replaceAll('-','_');
       if(!response.ok || p.id!==canon)throw new Error(typeof p.detail==='string'?p.detail:'The matching editing timeline could not be opened.');
       try{sessionStorage.setItem('shorts-editor-import-note',JSON.stringify(p));}catch(_){}
-      location.assign('/editor/'+encodeURIComponent(canon));
-    }catch(e){tell(e.message);editorBusy=false;$('ws-open-editor').disabled=false;}
+      location.assign('/editor/'+encodeURIComponent(canon)+'?workspace=Timeline');
+    }catch(e){tell(e.message);editorBusy=false;syncTimelineButtons();}
+  }
+  function syncTimelineButtons(){
+    [$('ws-open-editor'),...root.querySelectorAll('[data-open-timeline]')].forEach(b=>{ b.disabled=editorBusy||!scenes().length; });
   }
   function improve(){
     const s=scene(); if(!s)return;
@@ -278,6 +281,7 @@
     if(previewTimer!==null && !force)return;
     const panel=$('ws-final-media');
     if(monitor==='clip'){
+      $('ws-final-download').hidden=true;
       const s=scene(),key=sound?.link||clipAsset?.media_url||s?.media_url||s?.id||'';
       if(force||finalKey!=='clip:'+key){
         finalKey='clip:'+key;
@@ -287,6 +291,7 @@
       $('ws-preview-all').textContent='▷ Preview project';$('ws-preview-all').disabled=!data?.result?.video_url&&!ws().previous_export_url&&!scenes().some(s=>s.media_url);return;
     }
     const r=data?.result || {}, target=r.video_url||ws().previous_export_url||'', poster=r.thumb_url||'';
+    const dl=$('ws-final-download'); dl.hidden=!r.video_url; if(r.video_url)dl.href=r.video_url;else dl.removeAttribute('href');
     const key=target+'|'+poster;
     if (force||key!==finalKey) {
       finalKey=key;
@@ -322,9 +327,12 @@
     steps(); const s=scene(), visual=step===3, w=ws();
     $('ws-step-number').textContent=step+1; $('ws-stage-title').textContent=stages[step];$('ws-stage-sub').textContent=descriptions[step];
     $('studio-local-mode').textContent=w.offline_requested?'Offline sources requested':'Worker readiness not checked';
-    const duration=$('ws-project-duration'); duration.hidden=!w.duration;duration.textContent=w.duration?'Storyboard · '+clock(w.duration):'';
+    const duration=$('ws-project-duration'); duration.hidden=!w.duration;duration.textContent=w.duration?'Storyboard · '+clock(Math.round(w.duration)):'';
     $('ws-bulk').hidden=!visual||w.visual_mode!=='images'||!scenes().some(x=>x.needs_visual); $('ws-bulk').disabled=active();
     $('ws-visuals').hidden=!visual;
+    $('ws-script-stage').hidden=step!==0;
+    $('ws-stage-content').hidden=step===0||step===1||visual;
+    root.querySelectorAll('[data-media-only]').forEach(b=>{b.hidden=!visual;});
     if(!visual)$('ws-scene-media').querySelector('video')?.pause();
     renderList();
     $('ws-prev-scene').hidden=!visual;$('ws-next-scene').hidden=!visual;
@@ -358,11 +366,19 @@
     $('ws-settings').replaceChildren(...facts.flatMap(([k,v])=>[create('dt','',k),create('dd','',v)]));
     const footer=$('ws-media-facts'); footer.replaceChildren(...facts.slice(0,3).map(([k,v])=>create('span','ws-tag',k+': '+v)));
     setTab(tab,false);renderOther();narrator.update(w,s,active(),step===1);timeline();setFinal(false);
-    $('ws-open-editor').disabled=editorBusy||!scenes().length;
-    $('ws-next').disabled=step===stages.length-1; noteButtons(s);
+    const look=$('ws-current-look'); if(look)look.textContent=w.video_style ? '· Current: '+w.video_style.replaceAll('-',' ') : '';
+    scriptEditor.update({revision:w.script_revision,text:data.script||'',style:w.video_style||'',format:aspect(),voice:w.voice_name,busy:active(),jobId:data.job?.id});
+    syncTimelineButtons();
+    const next=stageOrder[stageOrder.indexOf(step)+1];
+    $('ws-next').hidden=next===undefined;
+    if(next!==undefined)$('ws-next').textContent=stages[next]+' →';
+    noteButtons(s);
   }
   root.addEventListener('click',e=>{
     const tabButton=e.target.closest('[data-wstab]'),listButton=e.target.closest('[data-wslist]'),monitorButton=e.target.closest('[data-wsmonitor]');
+    const stageButton=e.target.closest('[data-ws-step], [data-ws-jump]');
+    if(stageButton)selectStep(Number(stageButton.dataset.wsStep ?? stageButton.dataset.wsJump));
+    if(e.target.closest('[data-open-timeline]'))openNle();
     if(tabButton)setTab(tabButton.dataset.wstab,false);
     if(listButton){listTab=listButton.dataset.wslist;if(listTab==='library')loadLibrary();else renderList();}
     if(monitorButton)setMonitor(monitorButton.dataset.wsmonitor);
@@ -375,7 +391,7 @@
   });
   input.addEventListener('input',()=>{const s=scene();if(s)setEdit(s,input.value);});
   $('ws-play-scene').onclick=()=>{const v=$('ws-scene-media').querySelector('video');if(v) { if(v.paused)playMedia(v);else v.pause(); }};
-  $('ws-preview-all').onclick=previewAll; $('ws-next').onclick=()=>selectStep(Math.min(stages.length-1,step+1));
+  $('ws-preview-all').onclick=previewAll; $('ws-next').onclick=()=>{const next=stageOrder[stageOrder.indexOf(step)+1];if(next!==undefined)selectStep(next);};
   $('ws-edit-narration').onclick=editNarration;
   $('ws-regen').onclick=prepareImage; $('ws-bulk').onclick=bulk;
   $('ws-save').onclick=()=>saveNote('save_draft');
@@ -384,12 +400,12 @@
     if(s){edits.delete(s.id);clipSettings.delete(s.id);} tab='prompt'; draw();tell('Panel reset. Saved draft and media were not changed.');};
   window.shortsWorkspace = {pause:pausePlayers, update(d){
     if(d?.project?.id!==pid || !d.workspace)return;
-    const key=JSON.stringify([d.workspace,d.result?.video_url,d.result?.thumb_url,d.job?.status,d.queued?.length,d.script]);
+    const key=JSON.stringify([d.workspace,d.result?.video_url,d.result?.thumb_url,d.job?.id,d.job?.status,d.queued?.length,d.script]);
     const opening=!data, previous=data?.job;
     for(const s of d.workspace.scenes || [])if(noteUpdates.get(s.id)?.revision<=s.revision)noteUpdates.delete(s.id);
     data=d;
     if(opening && !scenes().length) step=0;
-    if(opening) { const wanted=new URLSearchParams(location.search).get('scene'); if(scenes().some(s=>s.id===wanted))sceneId=wanted; }
+    if(opening) { const wanted=new URLSearchParams(location.search).get('scene'); if(scenes().some(s=>s.id===wanted)){sceneId=wanted;step=3;} }
     if((opening && !scenes().length) || (d.job?.status==='failed' && (previous?.id!==d.job.id || previous?.status!=='failed'))){
       if(!opening)window.shortsStudioView?.showChat();
     }

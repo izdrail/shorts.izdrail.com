@@ -51,7 +51,12 @@ function mutate(fn){
 }
 function undo(redo=false){
  const from=redo?future:past,to=redo?past:future;if(!from.length)return;
- to.push(s.doc);s.doc=from.pop();afterChange();
+ to.push(s.doc);s.doc=from.pop();
+ s.sel=new Set([...s.sel].filter(id=>lookup(s.doc,id)));
+ if(!s.sel.has(s.clip))s.clip=[...s.sel].at(-1)||null;
+ if(s.clip)s.track=lookup(s.doc,s.clip).t.id;
+ else if(!s.doc.tracks.some(t=>t.id===s.track))s.track=null;
+ afterChange();
 }
 function pick(id,multi=false,repaint=true){
  const h=s.doc?lookup(s.doc,id):null;
@@ -73,6 +78,20 @@ function disp(){
  const x=s.play*(d?s.zoom/d.fps:1);
  for(const el of LANES.querySelectorAll('.playhead'))el.style.left=x+'px';
  const node=$('tl-play');if(node)node.textContent=play;
+ quickState();
+}
+function quickState(){
+ const d=s.doc, hit=active();
+ const deletable=d?.tracks.some(t=>!t.locked&&t.clips.some(c=>s.sel.has(c.id)));
+ const canSplit=!!(hit&&!hit.t.locked&&s.play>hit.c.start&&s.play<hit.c.start+hit.c.length);
+ $('tl-add').disabled=!d;
+ $('tl-split').disabled=!canSplit;
+ $('tl-delete').disabled=!deletable;
+ $('tl-undo').disabled=!past.length;
+ $('tl-redo').disabled=!future.length;
+ $('tl-export').disabled=!d||!duration(d);
+ const message=d?(canSplit?'Playhead is inside the selected clip':hit?.t.locked?'Unlock the track to edit this clip':hit?'Move the playhead inside the clip to split':'Select a clip to split or delete'):'Open a project to edit its timeline';
+ const note=$('tl-edit-note'); if(note.textContent!==message)note.textContent=message;
 }
 function status(){
  const d=s.doc;const has=!!d;const name=$('project-name');name.textContent=d?.title||'Projects';name.classList.toggle('dirty',!!dirty());
@@ -107,7 +126,7 @@ function draw(){
 }
 function waveSvg(peaks){
  if(!peaks||!peaks.length)return '';
- return `<svg viewBox="0 0 ${peaks.length} 52" preserveAspectRatio="none" aria-hidden="true"><path fill="none" stroke="#91decb" stroke-width=".75" d="${peaks.map((v,i)=>`M${i} ${26-Math.sqrt(v)*25}v${Math.sqrt(v)*50}`).join(' ')}"/></svg>`;
+ return `<svg viewBox="0 0 ${peaks.length} 52" preserveAspectRatio="none" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width=".85" d="${peaks.map((v,i)=>`M${i} ${26-Math.sqrt(v)*25}v${Math.sqrt(v)*50}`).join(' ')}"/></svg>`;
 }
 function waves(c){
  const a=s.assets[c.asset];if(!a?.audio)return '';
@@ -124,12 +143,12 @@ function drawTL(){
  const d=s.doc;
  const ps=s.tool;
  const tools=EDIT_TOOLS.map(([k,t,shortcut])=>B(t,'tool',{tool:k},k===ps?'selected':'',`${t} [${shortcut}]`));
- $('timeline-top').innerHTML=`<header class="panelhead"><b>▤ Timeline · Assembly 01</b><div class="tools"><span id="tl-play" class="mono">${timecode(s.play,d?.fps||30)}</span>${d?`<span class="mono">In ${timecode(d.range_in,d.fps)} · Out ${timecode(d.range_out||duration(d),d.fps)}</span>`:''}${B('＋ Track','add-track')}</div></header><div class="timeline-tools"><div class="tools">${tools.join('')}${B('↶','undo',{},'','Undo')}${B('↷','redo',{},'','Redo')}${B('Magnet','snap',{},s.snap?'selected':'','Toggle snapping')}${B('＋ Marker','marker')}</div><div class="tools">${B('−','zoom',{dy:-1},'','Zoom out')}<input type="range" data-field="zoom" min="4" max="300" step="1" value="${s.zoom}" aria-label="Timeline zoom">${B('＋','zoom',{dy:1},'','Zoom in')}${B('Fit','fit-timeline')}</div></div>`;
+ $('timeline-top').innerHTML=`<header class="panelhead"><b>▤ Timeline · Assembly 01</b><div class="tools"><span id="tl-play" class="mono">${timecode(s.play,d?.fps||30)}</span>${d?`<span class="mono">In ${timecode(d.range_in,d.fps)} · Out ${timecode(d.range_out||duration(d),d.fps)}</span>`:''}${B('＋ Track','add-track')}</div></header><div class="timeline-tools"><div class="tools">${tools.join('')}${B('Magnet','snap',{},s.snap?'selected':'','Toggle snapping')}${B('＋ Marker','marker')}</div><div class="tools">${B('−','zoom',{dy:-1},'','Zoom out')}<input type="range" data-field="zoom" min="4" max="300" step="1" value="${s.zoom}" aria-label="Timeline zoom">${B('＋','zoom',{dy:1},'','Zoom in')}${B('Fit','fit-timeline')}</div></div>`;
  LANES.classList.toggle('large',s.view==='Timeline');drawTLRows();
  $('timeline-footer').innerHTML=`<span>${d?`${timecode(duration(d),d.fps)} · ${d.tracks.length} tracks`:'Create a project to begin'}</span><span>${s.snap?'Snapping on':'Snapping off'} · ${s.zoom} px/s</span>`;
 }
 function drawTLRows(){
- const d=s.doc;if(!d){LANES.innerHTML='<p class="pad">Open a project to use the timeline.</p>';return;}
+ const d=s.doc;if(!d){LANES.innerHTML='<p class="pad">Open a project to use the timeline.</p>';quickState();return;}
  const px=s.zoom/d.fps, label=218, lw=Math.max(720,LANES.clientWidth-label-15,Math.ceil((duration(d)+4*d.fps)*px),s.play*px+45);
  LANES.style.setProperty('--lane-width',Math.min(8640000,lw)+'px');
  const step=[.25,.5,1,2,4,5,10,15,30,60,120,300,600,1800].find(x=>x*s.zoom>=75)||1800;
@@ -172,9 +191,9 @@ async function openProject(id,provided,options={}){
  }
  const p=provided||await fetchJSON(root(id));
  PLAYER.pause();PLAYER.removeAttribute('src');PLAYER.load();$('still').hidden=true;clearTimeout(previewTimer);clearTimeout(pollTimer);
- const source=$('source-chat');
- source.href=/^src_[a-z0-9_]{4,35}$/.test(p.id)?'/chat/'+p.id.slice(4).replaceAll('_','-'):'/';
- source.textContent=source.href.endsWith('/')?'Chat':'Source Chat';
+ const source=$('source-chat'), imported=/^src_[a-z0-9_]{4,35}$/.test(p.id);
+ source.href=imported?'/chat/'+p.id.slice(4).replaceAll('_','-')+'?view=workspace':'/';
+ source.textContent=imported?'Project Workspace':'Studio Home';
  s.pid=p.id;s.rev=p.revision;s.doc=p.document;s.saved=JSON.stringify(s.doc);s.serial=0;s.track=s.doc.tracks.find(t=>t.kind==='video')?.id||s.doc.tracks[0]?.id;s.clip=null;s.sel.clear();s.play=0;s.preview=null;s.previewPending=null;s.meters=null;s.queue=[];s.mode='program';s.view=options.view||'Edit';s.asset='';past=[];future=[];
  history.replaceState(null,'',`/editor/${encodeURIComponent(s.pid)}`);
  draw();
@@ -563,6 +582,9 @@ async function act(k,data={}){
    if(p.warnings?.length)dialog('Storyboard imported',`<p>The original Shorts project was not changed.</p><ul>${p.warnings.map(x=>`<li>${E(x)}</li>`).join('')}</ul>`);return;}
   case 'snapshot':return snapshot(data.which,data.id,false);
   case 'restore':return snapshot(data.which,data.id,true);
+  case 'quick-add':{
+   requireDoc();const a=s.assets[s.asset];const insert=a&&trackFor(a)?B('Insert selected asset at playhead','place-asset',{aid:a.id},'primary'):'';
+   return dialog('Add to timeline','<p>Choose a library asset or upload a file. Titles go at the playhead; a new track starts empty.</p><div class="tools timeline-add-choices">'+insert+B('Browse media','workspace',{view:'Media'})+B('Upload media','upload')+B('Add title','new-title')+B('Add track','add-track')+'</div>');}
   case 'upload':requireDoc();return $('asset-file').click();
   case 'load-srt':requireDoc();return $('srt-file').click();
   case 'export-srt':await saveProject();location.assign(root()+'/captions.srt');return;
@@ -658,7 +680,12 @@ function onPointerDown(e){
  if(!s.doc||e.button!==0||e.target.closest('button'))return;
  const lane=e.target.closest('[data-track],[data-ruler]');if(!lane)return;
  const tile=e.target.closest('[data-clip]'),id=tile?.dataset.clip;
- if(!id){PLAYER.pause();jump(gFrame(e,lane));if(e.shiftKey)return;clearSelection();if(e.target.closest('[data-ruler]')){gesture={ruler:true};}return;}
+ if(!id){
+  PLAYER.pause();jump(gFrame(e,lane));
+  if(lane.hasAttribute('data-ruler')){gesture={ruler:true};return;}
+  if(!e.shiftKey)clearSelection();
+  return;
+ }
  e.preventDefault();LANES.focus({preventScroll:true});
  const {c,t}=lookup(s.doc,id);
  if(e.shiftKey||e.metaKey||e.ctrlKey){pick(id,true);return;}

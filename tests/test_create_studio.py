@@ -12,7 +12,7 @@ def test_studio_home_shows_real_controls_and_keeps_classic(env):
     _ctx, c, *_ = env
     page = c.get("/")
     assert page.status_code == 200
-    for text in ("Create Your Short", "Storyboard to Video", "AI Script to Video", "9:16 vertical",
+    for text in ("Create Stunning", "Create Your Short", "Storyboard to Video", "Use Template", "From URL", "Upload Media", "AI Script to Video", "9:16 vertical",
                  '/library#image-studio', '/library#media-upload', '/static/studio-sample-poster.svg', 'voice', 'Auto'):
         assert text in page.text
     for omitted in ("Export in 4K", "Upgrade", "Video Credits", "Analytics"):
@@ -29,6 +29,24 @@ def test_studio_home_shows_real_controls_and_keeps_classic(env):
     assert 'action="/voices"' in c.get('/voices').text
     assert 'action="/music/upload"' in c.get('/music').text
     assert 'id="image-studio"' in c.get('/library').text
+
+
+def test_dashboard_project_rows_show_real_thumbnail_and_saved_duration(env):
+    ctx, c, *_ = env
+    for pid, plan in [('saved', {'duration': 20.75}), ('unplanned', None), ('corrupt', '{'),
+                      ('nonnumeric', {'duration': '31'}), ('invalid', {'duration': 0})]:
+        folder = ctx.settings.projects_dir / pid
+        folder.mkdir()
+        ctx.db.create_project(pid, {'duration_s': 45}, str(folder), pid)
+        ctx.db.update_project(pid, plan=plan)
+        if pid == 'saved':
+            (folder / 'thumbnail.jpg').write_bytes(b'test thumbnail')
+    projects = {row['id']: row for row in c.get('/api/chat/projects').json()['projects']}
+    assert projects['saved']['duration_s'] == 20.75
+    assert projects['saved']['thumb'] is True
+    for pid in ('unplanned', 'corrupt', 'nonnumeric', 'invalid'):
+        assert projects[pid]['duration_s'] is None
+        assert projects[pid]['thumb'] is False
 
 
 def test_typed_generation_options_keep_pasted_narration_untouched(env, monkeypatch):
@@ -79,7 +97,8 @@ def test_storyboard_stops_before_render_then_can_open_or_render(env):
     pid = res.json()['project_id']
     assert not res.json()['open_editor']
     project_page = c.get(f'/chat/{pid}').text
-    assert '/static/project-chat.js' in project_page and '/static/create-studio.js' not in project_page
+    assert '/static/studio-workspace.js' in project_page or '/static/project-chat.js' in project_page
+    assert '/static/create-studio.js' not in project_page
     idle(ctx, pid)
     state = c.get(f'/api/chat/{pid}').json()
     assert state['project']['status'] == 'ready' and state['storyboard_ready'] and not state['result']

@@ -66,3 +66,10 @@
 #ws-narration-status:empty { display:none; }
 #ws-edit-narration { white-space:normal; }
 @media(max-width:640px) { .ws-narration { padding:10px; } #ws-narration-save { width:100%; } }
+
+/* Voice model and speaker apply only to the selected scene. */
+.ws-narration-voices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+.ws-narration-voices label { margin-bottom:5px; }
+.ws-narration-voices select:disabled { opacity:.75; }
+#ws-narration-retry-voices { justify-self:start; }
+@media(max-width:500px) { .ws-narration-voices { grid-template-columns:minmax(0,1fr); } }

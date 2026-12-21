@@ -1,20 +1,17 @@
+{% from "_studio_bar.html" import icon %}
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shorts Studio</title>
-<link rel="stylesheet" href="/static/studio.css"><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/static/chat.css"><link rel="stylesheet" href="/static/polish.css"><link rel="stylesheet" href="/static/studio-workspace.css"><link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><meta name="theme-color" content="#0f172a">
+<link rel="stylesheet" href="/static/studio.css"><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/static/chat.css"><link rel="stylesheet" href="/static/polish.css"><link rel="stylesheet" href="/static/create-studio.css"><link rel="stylesheet" href="/static/studio-dashboard.css"><link rel="stylesheet" href="/static/studio-workspace.css"><link rel="stylesheet" href="/static/studio-workbench.css"><link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><meta name="theme-color" content="#0f172a">
 </head>
-<body class="chatpage studio-v2" data-pid="{{ pid }}">
-<header class="studio-nav">
-  <a class="studio-brand" href="/" aria-label="Shorts Studio home"><span class="studio-mark" aria-hidden="true">▶</span><span><b>Shorts Studio</b><small>Make and edit your short videos</small></span></a>
-  <nav aria-label="Studio navigation">
-    <a class="studio-nav-create" href="/">✦ Create</a><a href="/classic">My Videos</a><a href="/styles">Templates</a><a href="/library">Media</a><a href="/voices">Voices</a><a href="/settings">Settings</a>
-  </nav>
-  <details class="studio-more"><summary aria-label="More tools">Tools <span aria-hidden="true">▾</span></summary><div><a href="/editor">Editor</a><a href="/queue">Queue</a>{% if ltx_enabled %}<a href="/video-generation">AI Video</a>{% endif %}<a href="/music">Music</a><a href="/appearance">Colours</a><form method="post" action="/logout"><button type="submit">Sign out</button></form></div></details>
-</header>
+<body class="chatpage studio-page studio-dashboard studio-v2 studio-project-workbench" data-pid="{{ pid }}">
+{% set current_section = '/classic' %}
+{% include "_studio_sidebar.html" %}
 <div class="app">
   <aside id="side" aria-label="Your projects">
-    <div class="side-top"><b>Your projects</b><button id="new" class="workspace-primary" type="button">+ New project</button></div>
+    <div class="side-top"><h2>Your Projects</h2><a href="/classic">View all {{ icon('chevron', 13) }}</a></div>
     <nav id="plist" class="plist" aria-label="Project list"></nav>
+    <button id="new" class="workspace-primary" type="button">{{ icon('plus', 16) }} New Project</button>
     <div class="studio-local"><span aria-hidden="true">✦</span><div><strong>Local Studio</strong><small id="studio-local-mode">Generation readiness not checked</small></div></div>
   </aside>
   <section class="main">
@@ -25,8 +22,8 @@
     </header>
     {% if pid %}
     <nav class="studio-project-views" aria-label="Project views">
-      <button type="button" data-project-view="workspace" aria-controls="studio-workspace" aria-pressed="false">▦ Workspace</button>
-      <button type="button" data-project-view="chat" aria-controls="studio-chat-view" aria-pressed="true">✦ Project Chat</button>
+      <button type="button" data-project-view="workspace" aria-controls="studio-workspace" aria-pressed="false">{{ icon('grid', 15) }} Workspace</button>
+      <button type="button" data-project-view="chat" aria-controls="studio-chat-view" aria-pressed="true">{{ icon('spark', 15) }} Project Chat</button>
     </nav>
     <p id="opening-hook" class="opening-hook muted" hidden></p>
     {% include "studio_workspace.html" %}
@@ -80,6 +77,7 @@
   </section>
 </div>
 <script src="/static/workspace-narration.js"></script>
+<script src="/static/workspace-script.js"></script>
 <script src="/static/studio-workspace.js"></script>
 <script src="/static/chat.js"></script>
 </body></html>

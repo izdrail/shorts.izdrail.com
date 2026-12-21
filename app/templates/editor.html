@@ -1,3 +1,4 @@
+{% from "_studio_bar.html" import icon %}
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Editor · Shorts Studio</title><link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
@@ -21,7 +22,19 @@
   <section id="wide" class="panel" hidden></section>
  </div>
  <div id="resize-timeline" role="separator" tabindex="0" aria-label="Resize timeline" aria-orientation="horizontal"></div>
- <section id="timeline" class="panel" aria-label="Timeline"><div id="timeline-top"></div><div id="lanes" tabindex="0" aria-label="Timeline tracks"></div><div id="timeline-footer"></div></section>
+ <section id="timeline" class="panel" aria-label="Timeline">
+  <div class="timeline-quick" role="group" aria-label="Timeline edit tools">
+    <div class="timeline-quick-actions">
+      <button id="tl-add" data-act="quick-add" type="button" disabled>{{ icon('plus', 15) }} Add</button>
+      <button id="tl-split" data-act="split" type="button" disabled title="Split selected clip at the playhead">{{ icon('trim', 15) }} Split</button>
+      <button id="tl-delete" data-act="delete" type="button" disabled title="Delete selected unlocked clips">{{ icon('trash', 15) }} Delete</button>
+      <button id="tl-undo" data-act="undo" type="button" disabled>{{ icon('undo', 15) }} Undo</button>
+      <button id="tl-redo" data-act="redo" type="button" disabled>{{ icon('redo', 15) }} Redo</button>
+    </div>
+    <span id="tl-edit-note">Open a project to edit its timeline</span>
+    <button id="tl-export" class="primary" data-act="workspace" data-view="Export" type="button" disabled>{{ icon('download', 16) }} Export Video</button>
+  </div>
+  <div id="timeline-top"></div><div id="lanes" tabindex="0" aria-label="Timeline tracks"></div><div id="timeline-footer"></div></section>
 </main>
 <footer id="status" aria-live="polite"><span id="status-left">Loading…</span><span id="status-right"></span></footer>
 <dialog id="dialog" aria-label="Editor controls"><div id="dialog-body"></div></dialog>
