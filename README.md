@@ -115,3 +115,16 @@ curl --fail-with-body -X POST https://shorts.izdrail.com/api/chat/transcribe \
 A video attached to a scene plays in the Workspace with native controls. If the scene still shows an image, open **Attach existing video**, paste the saved result's AI Video link or 32-character job ID, play the result, and explicitly confirm the project and scene when saving. This does not launch a generation job or change the project until you attach it. The source clip plays with its own sound; exports still use the project's narration and music.
 
 On the project detail page, **Render final MP4** queues the existing project render using the saved storyboard. On an eligible visual scene, **Generate scene video** opens the existing AI Video screen with the correct script beat. There you can review settings, start the clip, preview it and decide whether to attach it.
+
+### Edit narration by scene
+
+Before making a project, review the narration in the Create script box. To edit a prepared project, open **Workspace**, select a scene, then choose **Voice** or **Edit narration**. Change that scene's spoken words and choose **Save & regenerate voice**. The background job synthesizes only the edited words, reuses unchanged speech, and retimes the narration and captions. Visuals and the previous exported MP4 stay intact. Play the updated narration in Workspace, then render again when you want to update the MP4. If an unchanged clip is unavailable in the project's voice cache, the edit stops without changing project files.
+
+The authenticated Workspace API accepts the scene's `narration_revision` from the project's workspace state. A queued result (202) returns the job ID. Monitor `workspace.narration_job` in the signed-in project state and wait for `done` before assuming the edit was applied.
+
+```sh
+curl --fail-with-body -X POST "https://shorts.izdrail.com/api/chat/$PROJECT_ID/workspace/scenes/$SCENE_ID/narration" \
+  --cookie "shorts_session=$SHORTS_SESSION" \
+  -H 'X-Shorts-Workspace: 1' -H 'Content-Type: application/json' \
+  --data "{\"revision\":\"$NARRATION_REVISION\",\"text\":\"They crossed the river at dawn.\"}"
+```

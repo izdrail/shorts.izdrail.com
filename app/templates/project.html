@@ -30,7 +30,8 @@
 {% if job.status in ('failed','cancelled') %}<form method="post" action="/jobs/{{ job.id }}/retry"><button class="primary">Retry</button></form>{% endif %}
 <details><summary>Log</summary><pre>{{ job.log }}</pre></details>{% endif %}</section>
 
-{% if final %}<section class="card"><h2>Preview final MP4</h2>
+{% if final %}<section class="card"><h2>{{ 'Preview final MP4' if p.status == 'done' else 'Previous exported MP4' }}</h2>
+{% if p.status != 'done' %}<p class="muted">This file is from a previous render. Render again to include current project edits.</p>{% endif %}
 <video aria-label="Final project video" controls playsinline preload="metadata" poster="/files/{{ p.id }}/thumbnail.jpg" height="560" src="/files/{{ p.id }}/final.mp4"></video>
 <p><a class="btn" href="/projects/{{ p.id }}/export.zip">Download everything (.zip)</a> <a href="/files/{{ p.id }}/final.mp4">final.mp4</a> · <a href="/files/{{ p.id }}/captions.srt">captions.srt</a> ·
 <a href="/files/{{ p.id }}/metadata.json">metadata.json</a> · <a href="/files/{{ p.id }}/report.md">report</a></p>

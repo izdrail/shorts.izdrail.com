@@ -20,6 +20,8 @@ from app.services.media.imagegen import STYLE_CHOICES
 from app.services.styles import load_registry
 from app.services.chat.service import ChatError, ChatService
 from app.services.media.ltx_scenes import scene_prompt
+from app.api import workspace_narration
+from app.services.voice.workspace_narration import narration_revision
 
 
 class Say(BaseModel):
@@ -93,6 +95,7 @@ def install(api: FastAPI, ctx, tpl) -> ChatService:
     api.state.chat = chat
     from app.api.transcription import install as install_transcription
     install_transcription(api, ctx.settings.cache_dir)
+    workspace_narration.install(api, ctx)
     # The production Workspace has its own template and JS. Keep that project surface intact
     # when deploying Create beside it, and use the standalone chat in plain repo installs.
     template_dir = Path(__file__).resolve().parents[1] / "templates"
@@ -208,6 +211,7 @@ def install(api: FastAPI, ctx, tpl) -> ChatService:
         asset_ids = sorted({scene.media.asset_id for scene in (plan.scenes if plan else []) if scene.media and scene.media.asset_id})
         asset_paths = {}
         with ctx.db.conn() as c:
+            narration_job = workspace_narration.latest_job(c, pid)
             notes = {row["scene_id"]: row for row in c.execute(
                 "SELECT * FROM studio_scene_notes WHERE project_id=?", (pid,))}
             for i in range(0, len(asset_ids), 100):
@@ -222,7 +226,8 @@ def install(api: FastAPI, ctx, tpl) -> ChatService:
             poster = media_url + "/poster" if media and media.kind == "video" else media_url
             visuals.append({"id": scene.id, "index": scene.index + 1, "title": scene.headline,
                             "start": scene.start, "end": scene.end, "duration": scene.duration,
-                            "layout": scene.layout.value, "prompt": scene.ai_prompt or scene.search_query,
+                            "layout": scene.layout.value, "narration": scene.narration,
+                            "narration_revision": narration_revision(scene, req), "prompt": scene.ai_prompt or scene.search_query,
                             "video_prompt": scene_prompt(scene) if req.scene_visual_mode == "ltx_video" and _visual_scene(scene) else "",
                             "prompt_scope": _draft_scope(scene),
                             "kind": media.kind if media else "", "poster": poster,
@@ -246,12 +251,15 @@ def install(api: FastAPI, ctx, tpl) -> ChatService:
                     "asset": _asset_view(r) if r["id"] else None} for r in changes]
         captions = bool(plan and voice and req.captions and any(scene.words for scene in plan.scenes)
                         and (folder / "captions.srt").is_file())
-        state["workspace"] = {"duration": plan.duration if plan else None,
+        prior = folder / "final.mp4"
+        previous_export = (f"{files}/final.mp4?v={prior.stat().st_mtime_ns}" if narration_job
+                           and narration_job["status"] == "done" and not state.get("result") and prior.is_file() else "")
+        state["workspace"] = {"narration_job": narration_job, "previous_export_url": previous_export, "duration": plan.duration if plan else None,
                               "aspect": [plan.width, plan.height] if plan else None, "scenes": visuals,
                               "visual_mode": req.scene_visual_mode, "offline_requested": req.offline,
                               "video_configured": bool(tpl.env.globals.get("ltx_enabled")),
                               "voice_name": req.voice, "voice_engine": req.tts_engine,
-                              "voice_url": f"{files}/tmp/voice.wav" if voice else "",
+                              "voice_url": f"{files}/tmp/voice.wav?v={voice_file.stat().st_mtime_ns}" if voice else "",
                               "voice_duration": audio_duration(voice_file) if voice else None,
                               "music_url": f"{files}/hf/assets/audio/music.wav" if music else "",
                               "music_duration": audio_duration(music_file) if music else None,

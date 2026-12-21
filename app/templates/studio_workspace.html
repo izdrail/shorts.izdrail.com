@@ -3,6 +3,24 @@
   <section class="workspace-panel workspace-main" aria-label="Current stage">
     <div class="workspace-panel-head"><span class="workspace-stage-num" id="ws-step-number">4</span><div><h1 id="ws-stage-title">Visuals</h1><p id="ws-stage-sub">Inspect the selected scene, media and generation settings.</p></div><span id="ws-scene-status" class="ws-tag"></span><button id="ws-prev-scene" class="ws-button" type="button" aria-label="Previous scene">←</button><button id="ws-next-scene" class="ws-button" type="button" aria-label="Next scene">→</button><button id="ws-bulk" class="workspace-primary" type="button" hidden>✦ Bulk generate</button></div>
     <div id="ws-stage-content"></div>
+    <section id="ws-narration" class="ws-narration" aria-labelledby="ws-narration-title" hidden>
+      <h2 id="ws-narration-title">Narration editor</h2>
+      <p class="ws-muted">Edit one scene's spoken words. Shorts keeps its visuals and only makes new audio for that line. Render separately to update the MP4.</p>
+      <form id="ws-narration-form">
+        <label for="ws-narration-scene">Scene</label>
+        <select id="ws-narration-scene"></select>
+        <label for="ws-narration-text">Words to narrate</label>
+        <textarea id="ws-narration-text" rows="4" maxlength="1000" required></textarea>
+        <div class="ws-narration-actions"><button id="ws-narration-save" class="workspace-primary" type="submit" disabled>Save &amp; regenerate voice</button><button id="ws-narration-reset" class="ws-button" type="button" hidden>Load saved words</button></div>
+        <p id="ws-narration-status" class="ws-muted" role="status" aria-live="polite"></p>
+      </form>
+      <div class="ws-narration-preview">
+        <p id="ws-narration-voice" class="ws-muted"></p>
+        <audio id="ws-narration-audio" controls preload="metadata" aria-label="Saved project narration" hidden></audio>
+        <div class="ws-narration-actions"><button id="ws-narration-play" class="ws-button" type="button" hidden>Play selected scene</button><a id="ws-narration-download" class="ws-button" download hidden>Download narration</a><a class="ws-button" href="/voices">Open Voices</a></div>
+      </div>
+    </section>
+
     <div id="ws-visuals" class="workspace-visuals ws-v2-visuals">
       <div class="workspace-scenes ws-v2-scenes">
         <div class="workspace-tabs ws-v2-tabs" aria-label="Browse visuals"><button type="button" data-wslist="scenes" aria-pressed="true">Scenes</button><button type="button" data-wslist="library" aria-pressed="false">Media Library</button><button type="button" data-wslist="history" aria-pressed="false">Generations History</button></div>
@@ -21,7 +39,7 @@
         <div id="ws-advanced-panel" class="ws-edit-form" hidden><p>Worker readiness is checked only on the existing AI Video page. A clip can be reviewed there and then attached explicitly; it is not added automatically.</p><p>720×1280 and custom resolutions are unavailable on the current worker. Approval records your review of the saved scene and visual only; it does not render or publish.</p></div>
         <div id="ws-ltx-controls" class="ws-edit-form ws-ltx-controls" hidden><dl><dt>Model</dt><dd>LTX-2.3</dd><dt>Resolution</dt><dd>288×512</dd></dl><label for="ws-profile">Duration profile</label><select id="ws-profile"><option value="vertical-preview">2-second preview</option><option value="vertical-10s">10-second clip</option></select><label for="ws-seed">Seed (optional)</label><input id="ws-seed" type="number" min="0" max="4294967295" step="1" placeholder="Random"><a class="ws-button" href="/video-generation#ltx-style-reference" target="_blank" rel="noopener">Cinematic prompt examples ↗</a></div>
         <p id="ws-inspector-notice" class="ws-muted" role="status"></p>
-        <div class="ws-inspector-actions"><button id="ws-regen" class="workspace-primary" type="button">↻ Regenerate image</button><button id="ws-approve" class="ws-button" type="button" disabled>Approve saved scene</button></div>
+        <div class="ws-inspector-actions"><button id="ws-edit-narration" type="button" class="ws-button">Edit narration</button><button id="ws-regen" class="workspace-primary" type="button">↻ Regenerate image</button><button id="ws-approve" class="ws-button" type="button" disabled>Approve saved scene</button></div>
       </article>
     </div>
   </section>

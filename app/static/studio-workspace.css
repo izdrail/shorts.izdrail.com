@@ -53,3 +53,16 @@
 @media(max-width:640px) {
   .ws-v2-player .ws-media-footer > a,.ws-v2-player .ws-media-footer #ws-play-scene { flex:1 1 calc(50% - 5px); }
 }
+
+/* Voice editing stays inside the saved project's Voice stage. */
+.ws-narration { padding:14px; display:grid; gap:9px; max-width:780px; }
+.ws-narration p,.ws-narration h2 { margin:0; }
+.ws-narration form,.ws-narration-preview { display:grid; gap:8px; min-width:0; }
+.ws-narration form { padding:12px; border:1px solid var(--ws-line); border-radius:10px; }
+.ws-narration label { margin:0; font-weight:650; }
+.ws-narration textarea,.ws-narration select { width:100%; margin:0; background:#14142a; color:var(--ws-ink,#eee9ff); border-color:var(--ws-line); }
+.ws-narration-actions { display:flex; gap:7px; flex-wrap:wrap; align-items:center; }
+.ws-narration-preview audio { width:100%; max-width:360px; }
+#ws-narration-status:empty { display:none; }
+#ws-edit-narration { white-space:normal; }
+@media(max-width:640px) { .ws-narration { padding:10px; } #ws-narration-save { width:100%; } }

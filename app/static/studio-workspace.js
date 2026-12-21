@@ -5,7 +5,7 @@
   if (!root) return;
   const pid = document.body.dataset.pid, project = '/projects/' + encodeURIComponent(pid);
   const stages = ['Script', 'Voice', 'Scenes', 'Visuals', 'Captions', 'Render'];
-  const descriptions = ['Review the words saved in this project.', 'Listen to the narration already saved in this project.', 'See the storyboard and the time occupied by each beat.', 'Generate or choose images and clips for your scenes.', 'Review the ready subtitle track for this project.', 'Finish your short from its saved narration and visuals.'];
+  const descriptions = ['Review the words saved in this project.', 'Edit one scene’s narration or listen to the saved voice track.', 'See the storyboard and the time occupied by each beat.', 'Generate or choose images and clips for your scenes.', 'Review the ready subtitle track for this project.', 'Finish your short from its saved narration and visuals.'];
   let step=3,tab='prompt',listTab='scenes',monitor='project',sceneId='',sound=null,data=null,stateKey='',finalKey='',sceneMediaKey='',previewTimer=null,sequence=0,editorBusy=false;
   const edits = new Map(), clipSettings = new Map(), noteUpdates = new Map(), noteBusy = new Set();
   let library=null,libraryLoading=false,libraryError='',clipAsset=null,inputScene='';
@@ -21,6 +21,8 @@
   const range = s => clock(s.start) + ' – ' + clock(s.end);
   const url = s => project + '#' + encodeURIComponent(s.id);
   const input = $('ws-prompt');
+  const editNarration = () => { selectStep(1); $('ws-narration-text').focus(); };
+  const narrator = window.shortsWorkspaceNarration(pid, selectScene);
   const defaultPrompt = s => ws().visual_mode==='ltx_video' ? (s.video_prompt ?? '') : (s.prompt ?? '');
   const savedPrompt = s => s.draft ?? defaultPrompt(s);
   const promptFor = s => edits.get(s.id)?.text ?? savedPrompt(s);
@@ -149,15 +151,9 @@
   }
   function renderOther() {
     const out=$('ws-stage-content'); out.replaceChildren();
-    if(step===3)return;
+    if(step===3||step===1)return;
     const box=create('div','ws-stage-body'); out.append(box);
-    if(step===0) { box.append(create('p','ws-script',data?.script || 'No script has been saved.'),href('Edit script in Storyboard',project)); }
-    if(step===1) {
-      box.append(create('p','',ws().voice_name ? ws().voice_name+' · '+ws().voice_engine : 'Voice not set'));
-      if(ws().voice_url) { const a=create('audio'); a.src=ws().voice_url;a.controls=true;a.preload='none';box.append(a,href('Download narration',ws().voice_url,true)); }
-      else box.append(create('p','ws-muted','No linked narration file is saved for this plan.'));
-      box.append(href('Open Voices','/voices'));
-    }
+    if(step===0) { box.append(create('p','ws-script',data?.script || 'No script has been saved.'),button('Edit narration by scene',editNarration,true),href('Edit script in Storyboard',project)); }
     if(step===2) box.append(...scenes().map(s=>sceneRow(s,false)),href('Manage scenes in Storyboard',project));
     if(step===4) {
       box.append(create('p','ws-muted',ws().captions_url?'The current plan has a saved subtitle track.':ws().captions_enabled===false?'Captions are off for this project.':'No linked captions are ready for this plan.'));
@@ -288,14 +284,14 @@
         if(sound){const a=create('audio');a.setAttribute('aria-label',sound.label);a.controls=true;a.preload='none';a.src=sound.link;panel.replaceChildren(a);}else panel.replaceChildren(media(clipAsset || s));
         $('ws-preview-label').textContent=sound?.label||(clipAsset ? clipAsset.title+' · source media, not the composed video' : '')||(s?'Source scene '+s.index+' · not the composed video':'No scene selected');
       }
-      $('ws-preview-all').textContent='▷ Preview project';$('ws-preview-all').disabled=!data?.result?.video_url&&!scenes().some(s=>s.media_url);return;
+      $('ws-preview-all').textContent='▷ Preview project';$('ws-preview-all').disabled=!data?.result?.video_url&&!ws().previous_export_url&&!scenes().some(s=>s.media_url);return;
     }
-    const r=data?.result || {}, target=r.video_url||'', poster=r.thumb_url||'';
+    const r=data?.result || {}, target=r.video_url||ws().previous_export_url||'', poster=r.thumb_url||'';
     const key=target+'|'+poster;
     if (force||key!==finalKey) {
       finalKey=key;
       $('ws-final-media').replaceChildren(target||poster ? media({kind:target?'video':'image',media_url:target,poster:poster}) : create('div','ws-placeholder','Final video appears here after rendering'));
-      $('ws-preview-label').textContent=target?'Saved final video':poster?'Saved poster · no current final video':'No final render yet';
+      $('ws-preview-label').textContent=target?(r.video_url?'Saved final video':'Previous MP4 · render again for the edited narration'):poster?'Saved poster · no current final video':'No final render yet';
     }
     $('ws-preview-all').textContent=target?'▷ Preview all':'▷ Preview scenes';
     $('ws-preview-all').disabled=!target&&!scenes().some(s=>s.media_url);
@@ -306,7 +302,7 @@
     if(monitor!=='project')setMonitor('project');
     $('ws-scene-media').querySelector('video')?.pause();
     const v=$('ws-final-media').querySelector('video');
-    if(data?.result?.video_url && v){ playMedia(v);return; }
+    if((data?.result?.video_url||ws().previous_export_url) && v){ playMedia(v);return; }
     const list=scenes().filter(s=>s.media_url), run=++sequence;
     if(!list.length)return;
     function show(index){
@@ -357,11 +353,11 @@
     $('ws-seed').value=currentSettings?.seed||'';
     $('ws-regen').disabled=!s?.needs_visual||active()||(video&&!w.video_configured);
     $('ws-regen').textContent=video?'Generate scene video ↗':'↻ Regenerate image';
-    $('ws-improve').disabled=!s;
+    $('ws-improve').disabled=!s; $('ws-edit-narration').disabled=!s;
     const facts=[['Media',s?.kind==='video'?'Source video':s?.kind?'Image':'Not yet selected'],['Scene duration',s?Number(s.duration).toFixed(1)+' s':'Not set'],['Aspect',aspect()],['Transition',s?.transition||'Default'],['Scene range',s?Number(s.start).toFixed(2)+' to '+Number(s.end).toFixed(2)+' s':'Not set']];
     $('ws-settings').replaceChildren(...facts.flatMap(([k,v])=>[create('dt','',k),create('dd','',v)]));
     const footer=$('ws-media-facts'); footer.replaceChildren(...facts.slice(0,3).map(([k,v])=>create('span','ws-tag',k+': '+v)));
-    setTab(tab,false);renderOther();timeline();setFinal(false);
+    setTab(tab,false);renderOther();narrator.update(w,s,active(),step===1);timeline();setFinal(false);
     $('ws-open-editor').disabled=editorBusy||!scenes().length;
     $('ws-next').disabled=step===stages.length-1; noteButtons(s);
   }
@@ -380,6 +376,7 @@
   input.addEventListener('input',()=>{const s=scene();if(s)setEdit(s,input.value);});
   $('ws-play-scene').onclick=()=>{const v=$('ws-scene-media').querySelector('video');if(v) { if(v.paused)playMedia(v);else v.pause(); }};
   $('ws-preview-all').onclick=previewAll; $('ws-next').onclick=()=>selectStep(Math.min(stages.length-1,step+1));
+  $('ws-edit-narration').onclick=editNarration;
   $('ws-regen').onclick=prepareImage; $('ws-bulk').onclick=bulk;
   $('ws-save').onclick=()=>saveNote('save_draft');
   $('ws-approve').onclick=()=>saveNote(scene()?.approved_at?'revoke':'approve');

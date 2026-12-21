@@ -215,7 +215,7 @@
     if (!transcriptMode) oldHook = $('auto-hook').checked;
     transcriptMode = true; transcriptLanguage = language; kindMode = 'script';
     $('auto-hook').checked = false; $('auto-hook').disabled = true;
-    $('auto-hook-hint').textContent = 'A transcript is narrated as written, without an added intro.';
+    $('auto-hook-hint').textContent = 'A transcript is narrated as written. Edit individual scenes later in Workspace → Voice.';
     box.value = text; box.dispatchEvent(new Event('input')); showKind(); box.focus();
     return true;
   });

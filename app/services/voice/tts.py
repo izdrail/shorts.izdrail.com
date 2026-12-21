@@ -233,6 +233,13 @@ class TTSService:
                 gone += 1
         return gone
 
+    def cached(self, text: str, *, engine: str, voice: str, language: str = "en", speed: float = 1.0) -> Path | None:
+        """Find an already synthesized line without ever contacting the voice engine."""
+        engine, voice = self.resolve(engine, voice)
+        normalized = " ".join(text.split())
+        out = self.cache / f"{self.key(normalized, engine, voice, language, speed)}.wav"
+        return out if normalized and out.is_file() and out.stat().st_size > 1000 else None
+
     def speak(self, text: str, *, engine: str, voice: str, language: str = "en", speed: float = 1.0) -> Path:
         engine, voice = self.resolve(engine, voice)
         self.last_engine = (engine, voice)
