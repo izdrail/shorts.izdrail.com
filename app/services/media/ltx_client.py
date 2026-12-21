@@ -15,6 +15,12 @@ class VideoBackendError(RuntimeError):
         self.code = code
 
 
+class VideoAdmissionClosed(VideoBackendError):
+    """Explicit job-admission response from the private worker."""
+    def __init__(self):
+        super().__init__(503, "Local video generation is paused.")
+
+
 MAX_CLIP_BYTES = 50 * 1024**2
 JOB_ID = re.compile(r"[0-9a-f]{32}").fullmatch
 RANGE = re.compile(r"bytes=(?:[0-9]{1,10}-[0-9]{0,10}|-[0-9]{1,10})").fullmatch
@@ -53,7 +59,14 @@ class LocalVideoClient:
         return f"jobs/{jid}"
 
     @staticmethod
-    def _check(response):
+    def _check(response, *, admission_response: bool = False):
+        if admission_response and response.status_code == 503:
+            try:
+                data = response.json()
+            except (ValueError, UnicodeError):
+                data = None
+            if isinstance(data, dict) and data.get("detail") == "LTX job admission is closed":
+                raise VideoAdmissionClosed()
         if response.status_code not in {200, 202, 206}:
             msg = {404: "Unknown generation job", 409: "The video is not ready yet", 410: "The generated file is no longer available",
                    422: "Those settings are not available in the enabled profile", 429: "The video queue is full",
@@ -65,7 +78,7 @@ class LocalVideoClient:
         try:
             with self._client() as c:
                 req = c.request(method, path, **kw)
-                self._check(req)
+                self._check(req, admission_response=method == "POST" and path == "jobs")
                 result = req.json()
                 if not isinstance(result, dict):
                     raise ValueError("Invalid engine response")

@@ -17,6 +17,8 @@ CREATE TABLE IF NOT EXISTS jobs(
   id TEXT PRIMARY KEY, project_id TEXT, kind TEXT, status TEXT, stage TEXT, progress REAL DEFAULT 0,
   attempts INTEGER DEFAULT 0, max_attempts INTEGER DEFAULT 2, params TEXT, error TEXT, log TEXT DEFAULT '',
   cancel INTEGER DEFAULT 0, created_at REAL, updated_at REAL);
+CREATE TABLE IF NOT EXISTS integration_creates(
+  operation_id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, project_id TEXT NOT NULL, job_id TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS assets(
   id TEXT PRIMARY KEY, path TEXT, kind TEXT, source TEXT, source_url TEXT, title TEXT, creator TEXT,
   license TEXT, attribution TEXT, tags TEXT, width INTEGER, height INTEGER, dhash TEXT, sha256 TEXT,
@@ -36,6 +38,10 @@ CREATE INDEX IF NOT EXISTS chat_actions_project ON chat_actions(project_id, stat
 """
 
 
+class IntegrationQueueFull(Exception):
+    pass
+
+
 class Database:
     def __init__(self, path: Path):
         self.path = Path(path)
@@ -47,6 +53,9 @@ class Database:
                 c.execute("ALTER TABLE jobs ADD COLUMN started_at REAL")
             if "title_locked" not in {r[1] for r in c.execute("PRAGMA table_info(projects)")}:
                 c.execute("ALTER TABLE projects ADD COLUMN title_locked INTEGER DEFAULT 0")
+            if "owner" not in {r[1] for r in c.execute("PRAGMA table_info(projects)")}:
+                # integration-created projects carry owner='integration'; browser/chat projects keep ''
+                c.execute("ALTER TABLE projects ADD COLUMN owner TEXT DEFAULT ''")
 
     @contextmanager
     def conn(self) -> Iterator[sqlite3.Connection]:
@@ -69,14 +78,46 @@ class Database:
             return c.execute("PRAGMA journal_mode").fetchone()[0]
 
     # projects
-    def create_project(self, title: str, request: dict, project_dir: str, pid: str | None = None) -> str:
+    def create_project(self, title: str, request: dict, project_dir: str, pid: str | None = None,
+                       owner: str = "") -> str:
         pid = pid or uuid.uuid4().hex[:12]
         now = time.time()
         with self.conn() as c:
-            c.execute("INSERT INTO projects(id, title, status, request, script, plan, dir, output, created_at, updated_at)"
-                      " VALUES(?,?,?,?,?,?,?,?,?,?)",
-                      (pid, title, "created", json.dumps(request), None, None, project_dir, None, now, now))
+            c.execute("INSERT INTO projects(id, title, status, request, script, plan, dir, output, created_at, updated_at, owner)"
+                      " VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                      (pid, title, "created", json.dumps(request), None, None, project_dir, None, now, now, owner))
         return pid
+
+    def has_integration_receipt_for_project(self, pid: str) -> bool:
+        with self.conn() as c:
+            return c.execute("SELECT 1 FROM integration_creates WHERE project_id=? LIMIT 1", (pid,)).fetchone() is not None
+
+    def integration_create_receipt(self, operation_id: str) -> dict | None:
+        with self.conn() as c:
+            row = c.execute("SELECT * FROM integration_creates WHERE operation_id=?", (operation_id,)).fetchone()
+            return dict(row) if row else None
+
+    def reserve_integration_create(self, operation_id: str, fingerprint: str, title: str, request: dict,
+                                   project_dir: str, project_id: str, kind: str, owner: str) -> tuple[str, str, bool]:
+        """Commit the operation receipt, project, and initial job in a single transaction."""
+        with self.conn() as c:
+            c.execute("BEGIN IMMEDIATE")
+            existing = c.execute("SELECT * FROM integration_creates WHERE operation_id=?", (operation_id,)).fetchone()
+            if existing:
+                if existing["fingerprint"] != fingerprint:
+                    raise ValueError("Creation ID already used for a different request")
+                return existing["project_id"], existing["job_id"], False
+            count = c.execute("SELECT COUNT(*) FROM jobs JOIN projects ON jobs.project_id=projects.id "
+                              "WHERE projects.owner=? AND jobs.status IN ('queued','running')", (owner,)).fetchone()[0]
+            if count >= 50:
+                raise IntegrationQueueFull()
+            jid, now = uuid.uuid4().hex[:12], time.time()
+            c.execute("INSERT INTO projects(id,title,status,request,dir,created_at,updated_at,owner) VALUES(?,?,?,?,?,?,?,?)",
+                      (project_id, title, "created", json.dumps(request), project_dir, now, now, owner))
+            c.execute("INSERT INTO jobs(id,project_id,kind,status,stage,params,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",
+                      (jid, project_id, kind, "queued", "queued", json.dumps({"project_id": project_id}), now, now))
+            c.execute("INSERT INTO integration_creates VALUES(?,?,?,?)", (operation_id, fingerprint, project_id, jid))
+            return project_id, jid, True
 
     def update_project(self, pid: str, **fields: Any) -> None:
         if not fields:
@@ -108,11 +149,47 @@ class Database:
                       (jid, project_id, kind, "queued", "queued", 0, 0, max_attempts, json.dumps(params), now, now))
         return jid
 
+    def claim_job(self, jid: str) -> dict | None:
+        """Claim only a live queued job; a competing queued cancellation can win first."""
+        now = time.time()
+        with self.conn() as c:
+            claimed = c.execute("UPDATE jobs SET status='running',attempts=attempts+1,error=NULL,started_at=?,updated_at=? "
+                                "WHERE id=? AND status='queued' AND COALESCE(cancel,0)=0", (now, now, jid)).rowcount
+            return dict(c.execute("SELECT * FROM jobs WHERE id=?", (jid,)).fetchone()) if claimed else None
+
+    def request_job_cancel(self, jid: str, *, stopped_process: bool = False) -> str | None:
+        """Reconcile a cancelled queued job and its paired action in the same write."""
+        now = time.time()
+        with self.conn() as c:
+            matched = c.execute("UPDATE jobs SET cancel=1,updated_at=?, "
+                                "status=CASE WHEN status='queued' OR ? THEN 'cancelled' ELSE status END, "
+                                "stage=CASE WHEN status='queued' OR ? THEN 'cancelled' ELSE stage END "
+                                "WHERE id=? AND status IN ('queued','running')",
+                                (now, stopped_process, stopped_process, jid)).rowcount
+            if matched:
+                c.execute("UPDATE chat_actions SET state='cancelled',updated_at=? WHERE job_id=? AND state='running' "
+                          "AND EXISTS(SELECT 1 FROM jobs WHERE id=? AND status='cancelled')", (now, jid, jid))
+            return c.execute("SELECT status FROM jobs WHERE id=?", (jid,)).fetchone()[0] if matched else None
+
     def update_job(self, jid: str, **f: Any) -> None:
         f["updated_at"] = time.time()
         sets = ",".join(f"{k}=?" for k in f)
         with self.conn() as c:
             c.execute(f"UPDATE jobs SET {sets} WHERE id=?", (*f.values(), jid))
+
+    def hold_job_for_image_capacity(self, jid: str, message: str) -> bool:
+        """End this attempt without retrying; a concurrent cancellation still wins."""
+        with self.conn() as c:
+            return bool(c.execute("UPDATE jobs SET status='failed',stage='media',error=?,updated_at=? "
+                                  "WHERE id=? AND status='running' AND COALESCE(cancel,0)=0",
+                                  (message, time.time(), jid)).rowcount)
+
+    def retry_job_after_error(self, jid: str, error: str) -> bool:
+        """Requeue a failed attempt only if a concurrent stop hasn't won."""
+        with self.conn() as c:
+            return bool(c.execute("UPDATE jobs SET status='queued',stage='retrying',error=?,updated_at=? "
+                                  "WHERE id=? AND status='running' AND COALESCE(cancel,0)=0",
+                                  (error, time.time(), jid)).rowcount)
 
     def append_log(self, jid: str, line: str) -> None:
         with self.conn() as c:
@@ -133,6 +210,10 @@ class Database:
         a.append(limit)
         with self.conn() as c:
             return [dict(r) for r in c.execute(q, a)]
+
+    def unfinished_jobs(self) -> list[dict]:
+        with self.conn() as c:
+            return [dict(r) for r in c.execute("SELECT * FROM jobs WHERE status IN ('queued','running') ORDER BY created_at")]
 
     def delete_job(self, jid: str) -> None:
         with self.conn() as c:
@@ -185,6 +266,34 @@ class Database:
             cur = c.execute("INSERT INTO chat_actions(project_id,kind,args,state,summary,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",
                             (project_id, kind, json.dumps(args, sort_keys=True), "queued", summary, now, now))
             return int(cur.lastrowid)
+
+    def reserve_chat_action_job(self, pid: str, aid: int) -> str | None:
+        """Publish a managed action/job together before any worker can finish it."""
+        jid, now = uuid.uuid4().hex[:12], time.time()
+        with self.conn() as c:
+            claimed = c.execute("UPDATE chat_actions SET state='running',job_id=?,updated_at=? "
+                                "WHERE id=? AND project_id=? AND state='queued'", (jid, now, aid, pid)).rowcount
+            if not claimed:
+                return None
+            c.execute("INSERT INTO jobs(id,project_id,kind,status,stage,max_attempts,params,created_at,updated_at) "
+                      "VALUES(?,?,'chat_action','queued','queued',2,?,?,?)",
+                      (jid, pid, json.dumps({"project_id": pid, "action_id": aid}), now, now))
+        return jid
+
+    def recoverable_managed_actions(self, pid: str | None = None) -> list[str]:
+        """Repair terminal action mirrors, then list managed projects with durable undispatched actions."""
+        targets = "SELECT id FROM projects WHERE COALESCE(owner,'') != ''"
+        params: tuple = ()
+        if pid is not None:
+            targets += " AND id=?"
+            params = (pid,)
+        with self.conn() as c:
+            c.execute(f"UPDATE chat_actions SET state=COALESCE((SELECT status FROM jobs WHERE id=job_id), 'failed'), "
+                      f"updated_at=? WHERE state='running' AND project_id IN ({targets}) "
+                      "AND NOT EXISTS(SELECT 1 FROM jobs WHERE id=job_id AND status IN ('queued','running'))",
+                      (time.time(), *params))
+            return [r[0] for r in c.execute(f"SELECT DISTINCT project_id FROM chat_actions WHERE state='queued' "
+                                           f"AND project_id IN ({targets}) ORDER BY project_id", params)]
 
     def update_action(self, aid: int, **f: Any) -> None:
         f["updated_at"] = time.time()
