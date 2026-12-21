@@ -19,6 +19,7 @@
     {% else %}
     <header class="top">
       <span class="heading-mark">{{ icon('film', 23) }}</span><div class="ttl"><div><p class="studio-eyebrow">PROJECT CHAT</p><h1 id="title">Short</h1></div><span id="pill" class="pill" hidden></span></div>
+      <a id="mini" class="studio-outline studio-preview-jump" href="#studio-preview" hidden>{{ icon('film', 16) }} Preview</a>
     </header>
     <p id="opening-hook" class="opening-hook muted" hidden></p>
     <div id="scroll" class="scroll"><div id="stream" class="stream" aria-live="polite"></div></div>
@@ -29,7 +30,7 @@
     </form>
     {% endif %}
   </main>
-  <aside class="studio-preview" aria-label="Video preview">
+  <aside class="studio-preview" id="studio-preview" aria-label="Video preview">
     <div class="studio-preview-head"><b>{{ icon('film', 17) }} Preview</b><a href="/editor" id="preview-edit">{{ icon('pen', 16) }} Edit</a></div>
     <figure class="studio-player" id="preview-player">
       {% if not pid and studio_sample %}

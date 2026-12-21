@@ -79,6 +79,12 @@ body.studio-page .studio-layout { flex:1 0 auto; display:grid; grid-template-col
 .idea-foot { justify-content:space-between; font-size:10px; color:var(--mut); margin-top:7px; }
 .idea-foot > span:last-child { white-space:nowrap; font-variant-numeric:tabular-nums; }
 .idea-foot svg { color:#efc777; }
+.studio-examples { margin-top:6px; color:var(--mut); font-size:11px; }
+.studio-examples summary { cursor:pointer; }
+.studio-examples .acts { margin-top:5px; gap:5px; }
+.studio-examples .acts button { font-size:11px; min-height:30px; }
+.studio-preview-jump { display:none; flex:none; }
+@media (max-width:960px) { .studio-preview-jump { display:inline-flex; } }
 .studio-settings { display:grid; grid-template-columns:minmax(0,.9fr) minmax(0,1.02fr) minmax(0,1.43fr); gap:12px; align-items:start; }
 .studio-settings-group { display:grid; align-content:start; min-width:0; gap:5px; }
 .studio-settings-group label,.studio-control-label,.studio-looks legend { font-size:11px; font-weight:690; }

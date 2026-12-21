@@ -19,6 +19,14 @@
       <button type="button" id="hookbtn" class="studio-enhance" hidden>{{ icon('spark', 15) }} <span>Enhance hook</span></button></div>
     <textarea id="box" rows="3" maxlength="20000" placeholder="Paste a script or describe the short you want to make…" aria-describedby="idea-help" required></textarea>
     <div class="idea-foot"><span id="idea-help">{{ icon('bulb', 16) }} <span>Paste narration as written, or give the AI a topic and direction.</span></span><span id="idea-count">0 / 20,000</span></div>
+    <details class="studio-examples" id="examples">
+      <summary>Try an example</summary>
+      <div id="ideas" class="acts" aria-label="Example prompts">
+        <button type="button" data-fill="Make a 45-second YouTube Short about why cities are changing their street lights. Tone: friendly. Open with a surprising fact. End with a question.">Example instruction</button>
+        <button type="button" data-fill="Make a 30-second short about ">Start with a topic</button>
+        <button type="button" data-fill="The Moon slowly drifts away from Earth. Each year it moves about four centimetres further. One day its pull on our tides will weaken.">Example script</button>
+      </div>
+    </details>
     <div id="kind" class="kind" hidden><span id="kindlbl" class="muted"></span> <button type="button" id="kindflip" class="link"></button> <span id="kindinfo" class="muted"></span></div>
     <div id="hooks" class="kind" hidden></div>
   </section>

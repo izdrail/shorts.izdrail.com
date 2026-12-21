@@ -20,6 +20,13 @@ def test_studio_home_shows_real_controls_and_keeps_classic(env):
     assert c.get("/static/studio-sample-poster.svg").status_code == 200
     assert c.get("/style-previews/ai-futuristic.mp4").status_code == 200
     assert c.get("/classic").status_code == 200
+    assert all(f'href="{path}"' in page.text for path in (
+        '/classic', '/queue', '/voices', '/music', '/settings', '/appearance', '/editor', '/styles', '/library'))
+    assert 'Try an example' in page.text and 'Instruction template' in page.text
+    assert 'action="/settings/prompts"' in c.get('/settings').text
+    assert 'action="/voices"' in c.get('/voices').text
+    assert 'action="/music/upload"' in c.get('/music').text
+    assert 'id="image-studio"' in c.get('/library').text
 
 
 def test_typed_generation_options_keep_pasted_narration_untouched(env, monkeypatch):

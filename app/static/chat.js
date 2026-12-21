@@ -70,6 +70,7 @@
     document.querySelectorAll('[data-create-mode]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.createMode === mode)); });
     var copy = CREATE_COPY[mode]; $('idea-label').textContent = copy[0]; box.placeholder = copy[1];
     $('idea-help').querySelector('span').textContent = copy[2];
+    $('examples').hidden = mode === 'article' || mode === 'url';
     kindAuto = ''; kindMode = ''; showKind(); classify(); announceCreateMode();
   }
 
@@ -94,7 +95,7 @@
     var url = !running && result ? result.video_url : '';
     if (url && url !== previewResultKey) { v.src = url; v.poster = result.thumb_url || ''; }
     if (!url && previewResultKey) v.pause();
-    previewResultKey = url; v.hidden = !url;
+    previewResultKey = url; v.hidden = !url; $('mini').hidden = !(url || d.storyboard_ready);
     $('preview-empty').hidden = !!url;
     $('preview-empty-title').textContent = d.storyboard_ready ? 'Storyboard ready' : running ? 'Generating your Short' : 'No render yet';
     $('preview-empty-note').textContent = d.storyboard_ready ? 'Review the scenes in Chat or open an editable copy.' : 'Your video will appear here when it is ready.';
@@ -244,7 +245,10 @@
     box.value = b.getAttribute('data-fill'); box.dispatchEvent(new Event('input')); box.focus();
   }
   var ideas = $('ideas');
-  if (ideas) ideas.addEventListener('click', fillBox);
+  if (ideas) ideas.addEventListener('click', function (e) {
+    if (createMode === 'article' || createMode === 'url') selectCreateMode('chat');
+    fillBox(e);
+  });
   if (stream) stream.addEventListener('click', fillBox);
 
   function loadList() {
