@@ -9,10 +9,11 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from app.jobs.manager import JobCancelled
+from app.jobs.manager import JobCancelled, JobVideoSceneBlocked, VIDEO_ADMISSION_PAUSED, VIDEO_SCENE_TIMEOUT
 from app.schemas.models import LayoutType, Scene, ScenePlan
 from app.services.jsonio import read_json_tolerant, write_text_atomic
-from app.services.media.ltx_client import JOB_ID, LocalVideoClient, VideoBackendError
+from app.services.media.ltx_client import JOB_ID, LocalVideoClient, VideoAdmissionClosed, VideoBackendError
+from app.services.media.ltx_prompt import cinematic_scene_visual, cinematic_script_scene
 
 
 MEDIA_LAYOUTS = {LayoutType.photo_headline, LayoutType.stat}
@@ -28,13 +29,39 @@ def needs_video(scene: Scene) -> bool:
     return scene.layout in MEDIA_LAYOUTS and not (scene.media and scene.media.path and Path(scene.media.path).is_file())
 
 
-def scene_prompt(scene: Scene) -> str:
-    # Start with explicit beat visual direction. Narration is a last-resort subject, never modified.
+def _legacy_scene_prompt(scene: Scene) -> str:
+    # Retain the old prompt bytes only to recognize or resume pre-upgrade requests.
     visual = next((' '.join(s.split()) for s in (scene.visual_description, scene.ai_prompt, scene.search_query,
                                                  scene.headline, scene.narration) if s and s.strip()), '')
     visual = visual.removeprefix('photo that shows: ').removesuffix(', single image').replace('\0', '')
     return ('Vertical single-shot silent B-roll. No letters, captions, logos or narration. '
             'Coherent movement with a slow camera glide. Show: ' + visual)[:2000]
+
+
+def scene_prompt(scene: Scene) -> str:
+    # Stored visual prompts/keywords are not the source for a new automatic request.
+    # Human-authored Workspace drafts are selected separately by the caller.
+    return cinematic_script_scene(scene.narration)
+
+
+def _v2_scene_prompt(scene: Scene) -> str:
+    # Compatibility only: recognize requests made by the previous cinematic format.
+    for value, query in ((scene.visual_description, False), (scene.ai_prompt, False), (scene.search_query, True),
+                         (scene.headline, True)):
+        visual = ' '.join((value or '').replace('\0', ' ').split())
+        if not visual:
+            continue
+        marker = 'photo that shows:'
+        if visual.casefold().startswith(marker):
+            visual, query = visual[len(marker):].lstrip(), True
+        visual = visual.removesuffix(', single image').strip()
+        if visual:
+            return cinematic_scene_visual(visual, script_words=scene.narration, search_description=query)
+    return cinematic_scene_visual('', script_words=scene.narration)
+
+
+def _request_signature(payload: dict) -> str:
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
 
 class LtxSceneGenerator:
@@ -53,15 +80,26 @@ class LtxSceneGenerator:
         for index, scene in targets:
             profile = 'vertical-preview' if scene.duration <= 49 / 24 else 'vertical-10s'
             payload = {'prompt': scene_prompt(scene), 'profile': profile, 'audio': False}
-            signature = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+            signature = _request_signature(payload)
             prior = records.get(scene.id, {})
             job = prior.get('id')
             current = isinstance(job, str) and JOB_ID(job) and not prior.get('terminal_failure')
             if current and prior.get('request') != signature:
-                # A changed beat must not leave an old, still-running request behind.
-                self._cancel(job)
+                for old_prompt in (_legacy_scene_prompt, _v2_scene_prompt):
+                    previous = {**payload, 'prompt': old_prompt(scene)}
+                    previous_signature = _request_signature(previous)
+                    if prior.get('request') == previous_signature:
+                        # Preserve the accepted job and exact body, including ambiguous submissions.
+                        payload, signature = previous, previous_signature
+                        break
+                else:
+                    if not scene.narration.strip():
+                        raise ValueError(f'Scene {scene.id} has no saved script for a video prompt.')
+                    self._cancel(job)
             resume = current and prior.get('request') == signature
             if not resume:
+                if not scene.narration.strip():
+                    raise ValueError(f'Scene {scene.id} has no saved script for a video prompt.')
                 job = secrets.token_hex(16)
                 records[scene.id] = {'id': job, 'request': signature}
                 write_text_atomic(path, json.dumps(records))
@@ -94,6 +132,8 @@ class LtxSceneGenerator:
                     raise ValueError('The scene is still queued or running. Retry to check this same job again.')
                 if status in TERMINAL:
                     self._retire(path, records, scene.id)
+                    if status == 'failed' and state.get('error') == 'generation timed out':
+                        raise JobVideoSceneBlocked(f'{VIDEO_SCENE_TIMEOUT} Scene {scene.id} did not finish.')
                     raise ValueError(f'The local LTX job {status}.')
                 if status != 'succeeded':
                     raise ValueError('Local renderer returned an unexpected scene job status')
@@ -117,6 +157,10 @@ class LtxSceneGenerator:
             except JobCancelled:
                 if self._cancel(job):
                     self._retire(path, records, scene.id)
+                raise
+            except VideoAdmissionClosed as exc:
+                raise JobVideoSceneBlocked(f'{VIDEO_ADMISSION_PAUSED} Scene {scene.id} was not queued.') from exc
+            except JobVideoSceneBlocked:
                 raise
             except (ValueError, VideoBackendError) as exc:
                 if ctx:

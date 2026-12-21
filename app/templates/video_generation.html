@@ -1,15 +1,29 @@
 {% extends "base.html" %}
 {% block title %}AI Video Generation | Shorts Studio{% endblock %}
 {% block body %}
-<section class="card" id="ltx-page" data-endpoint="/api/video-generation">
+<section class="card" id="ltx-page" data-endpoint="/api/video-generation"{% if source %} data-project-id="{{ source.project_id }}" data-scene-id="{{ source.selected_id }}" data-prompt-scope="{{ source.prompt_scope }}"{% endif %}>
   <h1>AI Video Generation</h1>
   <p>Make a short clip from text on the local Intel GPU. The Studio does not send your prompt to a cloud service.</p>
+  <p id="ltx-handoff-note" class="muted" hidden></p>
   <p id="ltx-health" role="status">Checking local video engine…</p>
+  {% if source %}
+  <form action="/video-generation" method="get" class="ltx-source" aria-label="Choose the script scene for this prompt">
+    <input type="hidden" name="project_id" value="{{ source.project_id }}">
+    <p><strong>Prompt source:</strong> {{ source.title }}</p>
+    {% if source.scenes %}
+    <label>Script scene<select name="scene_id">{% for scene in source.scenes %}<option value="{{ scene.id }}"{% if scene.id == source.selected_id %} selected{% endif %}>Scene {{ scene.index + 1 }}{% if scene.headline %}: {{ scene.headline }}{% endif %}</option>{% endfor %}</select></label>
+    <button type="submit">Load scene prompt</button>
+    {% if source.has_draft %}<p><small>Loaded your saved prompt draft for this scene.</small></p>
+    {% elif prefill %}<p><small>Filled automatically from the saved script beat. Edit the prompt before generating if you want.</small></p>
+    {% else %}<p><small>This scene has no saved script words yet. Write a prompt or select another scene.</small></p>{% endif %}
+    {% else %}<p><small>There are no prepared visual scenes in this project yet. You can still write a prompt manually.</small></p>{% endif %}
+  </form>
+  {% endif %}
   <form id="ltx-generate" class="grid">
-    <label class="ltx-prompt">Prompt<textarea name="prompt" required maxlength="2000" rows="4" placeholder="Describe the scene, motion, and any sound you want."></textarea></label>
+    <label class="ltx-prompt">Prompt<textarea name="prompt" required maxlength="2000" rows="4" placeholder="Describe one shot: subject and action, camera movement, setting, light, and sound or quoted dialogue if wanted.">{{ prefill|default('') }}</textarea></label>
     <label>Profile<select name="profile" aria-describedby="ltx-profile-note"><option value="vertical-preview">Vertical preview (2 seconds)</option><option value="vertical-10s">Vertical clip (10 seconds)</option></select><small id="ltx-profile-note">9:16 · 288×512 · 24 fps · 8 steps</small></label>
     <label>Seed (optional)<input name="seed" type="number" min="0" max="4294967295" step="1" placeholder="Random"></label>
-    <label class="ltx-audio"><input name="audio" type="checkbox" checked> Include generated audio in the MP4</label>
+    <label class="ltx-audio"><input name="audio" type="checkbox"{% if not source %} checked{% endif %}> Include generated audio in the MP4</label>
     <p><small>Both profiles support text-to-video. Image inputs, negative prompts, and larger resolutions are not enabled.</small></p>
     <button class="primary" type="submit" disabled>Generate video</button>
   </form>
@@ -34,7 +48,17 @@
     <a href="/library" id="ltx-library" hidden>Open media library</a>
     <a id="ltx-project" hidden>Open project and render</a>
   </section>
+  {% include "ltx_prompt_examples.html" %}
 </section>
-<style>#ltx-page .ltx-prompt { grid-column: 1 / -1 } #ltx-page .ltx-audio { display:flex; align-items:center; gap:.5rem; align-self:center } #ltx-page .ltx-audio input { width:auto; margin:0 } #ltx-job, #ltx-output { margin-top:1.5rem } #ltx-profile-note { display:block; margin-top:.4rem } #ltx-library, #ltx-project { margin-right:1rem }</style>
+<style>#ltx-page .ltx-prompt { grid-column: 1 / -1 } #ltx-page .ltx-audio { display:flex; align-items:center; gap:.5rem; align-self:center } #ltx-page .ltx-audio input { width:auto; margin:0 } #ltx-job, #ltx-output { margin-top:1.5rem } #ltx-profile-note { display:block; margin-top:.4rem } #ltx-library, #ltx-project { margin-right:1rem }
+#ltx-style-reference { margin-top:1.5rem; padding-top:1.25rem; border-top:1px solid var(--line, #35445e); scroll-margin-top:1rem }
+#ltx-style-reference h2 { margin:0 0 .8rem }
+#ltx-style-reference ul { padding-inline-start:1.5em; list-style:disc; line-height:1.6; max-width:78ch }
+#ltx-style-reference li + li { margin-top:.75rem }
+#ltx-style-reference li strong { font-weight:700 }
+#ltx-page .ltx-source { margin:1rem 0; padding:1rem; border:1px solid var(--line, #35445e); border-radius:.6rem }
+#ltx-page .ltx-source label { display:grid; gap:.4rem; max-width:35rem; margin-bottom:.5rem }
+#ltx-page .ltx-source p:last-child { margin-bottom:0 }
+</style>
 <script defer src="/static/video-generation.js"></script>
 {% endblock %}

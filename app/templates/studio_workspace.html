@@ -1,0 +1,41 @@
+<div id="studio-workspace" class="workspace workspace-second" aria-label="Project workspace" hidden>
+  <nav id="workspace-steps" class="workspace-steps" aria-label="Creation stages"></nav>
+  <section class="workspace-panel workspace-main" aria-label="Current stage">
+    <div class="workspace-panel-head"><span class="workspace-stage-num" id="ws-step-number">4</span><div><h1 id="ws-stage-title">Visuals</h1><p id="ws-stage-sub">Inspect the selected scene, media and generation settings.</p></div><span id="ws-scene-status" class="ws-tag"></span><button id="ws-prev-scene" class="ws-button" type="button" aria-label="Previous scene">←</button><button id="ws-next-scene" class="ws-button" type="button" aria-label="Next scene">→</button><button id="ws-bulk" class="workspace-primary" type="button" hidden>✦ Bulk generate</button></div>
+    <div id="ws-stage-content"></div>
+    <div id="ws-visuals" class="workspace-visuals ws-v2-visuals">
+      <div class="workspace-scenes ws-v2-scenes">
+        <div class="workspace-tabs ws-v2-tabs" aria-label="Browse visuals"><button type="button" data-wslist="scenes" aria-pressed="true">Scenes</button><button type="button" data-wslist="library" aria-pressed="false">Media Library</button><button type="button" data-wslist="history" aria-pressed="false">Generations History</button></div>
+        <nav id="ws-scenes" aria-label="Select a scene"></nav>
+        <a id="ws-storyboard" class="ws-button" href="/projects/{{ pid }}">Open storyboard ↗</a>
+      </div>
+      <article class="workspace-editor ws-v2-player" aria-label="Selected scene monitor">
+        <div class="workspace-scene-head"><h2 id="ws-scene-heading">No scene selected</h2><span id="ws-scene-range" class="ws-tag"></span></div>
+        <div class="ws-scene-media" id="ws-scene-media"></div>
+        <footer class="ws-media-footer"><div id="ws-media-facts" class="ws-media-facts"></div><a id="ws-download" class="ws-button" download hidden>Download</a><a id="ws-replace" class="ws-button">Replace ↗</a></footer>
+      </article>
+      <article class="workspace-editor ws-v2-inspector" aria-label="Generation inspector">
+        <div class="workspace-tabs" aria-label="Generation settings"><button type="button" data-wstab="prompt" aria-pressed="true">Prompt</button><button type="button" data-wstab="settings" aria-pressed="false">Settings</button><button type="button" data-wstab="advanced" aria-pressed="false">Advanced</button></div>
+        <div id="ws-prompt-panel" class="ws-edit-form"><div class="ws-field-head"><label for="ws-prompt">✦ Generation prompt</label><button id="ws-improve" type="button" class="ws-button">Improve draft</button></div><textarea id="ws-prompt" rows="4" maxlength="1500"></textarea><p id="ws-prompt-caption" class="ws-muted">Save the prompt draft to this project.</p><p class="ws-muted"><b>Negative prompt:</b> Not supported by the current LTX interface.</p></div>
+        <div id="ws-settings-panel" class="ws-edit-form" hidden><dl id="ws-settings"></dl><p>Scene duration follows saved narration. Project aspect follows its style.</p><a id="ws-settings-link" class="ws-button">Open storyboard ↗</a></div>
+        <div id="ws-advanced-panel" class="ws-edit-form" hidden><p>Worker readiness is checked only on the existing AI Video page. A clip can be reviewed there and then attached explicitly; it is not added automatically.</p><p>720×1280 and custom resolutions are unavailable on the current worker. Approval records your review of the saved scene and visual only; it does not render or publish.</p></div>
+        <div id="ws-ltx-controls" class="ws-edit-form ws-ltx-controls" hidden><dl><dt>Model</dt><dd>LTX-2.3</dd><dt>Resolution</dt><dd>288×512</dd></dl><label for="ws-profile">Duration profile</label><select id="ws-profile"><option value="vertical-preview">2-second preview</option><option value="vertical-10s">10-second clip</option></select><label for="ws-seed">Seed (optional)</label><input id="ws-seed" type="number" min="0" max="4294967295" step="1" placeholder="Random"><a class="ws-button" href="/video-generation#ltx-style-reference" target="_blank" rel="noopener">Cinematic prompt examples ↗</a></div>
+        <p id="ws-inspector-notice" class="ws-muted" role="status"></p>
+        <div class="ws-inspector-actions"><button id="ws-regen" class="workspace-primary" type="button">↻ Regenerate image</button><button id="ws-approve" class="ws-button" type="button" disabled>Approve saved scene</button></div>
+      </article>
+    </div>
+  </section>
+  <section class="workspace-panel ws-timeline" aria-label="Project timeline">
+    <div class="ws-timeline-toolbar"><h2>Project timeline</h2><p class="ws-muted">Select a scene or sound track to preview. Open Editor to trim and arrange.</p><button id="ws-open-editor" type="button" class="workspace-primary">Open editing timeline ↗</button></div>
+    <div class="ws-timeline-body">
+      <aside class="ws-bin" aria-label="Project bin"><h3>Project bin</h3><div id="ws-bin-items"></div></aside>
+      <div class="ws-tracks-scroll"><div id="ws-tracks" class="ws-tracks" aria-label="Timeline tracks"></div></div>
+      <aside class="workspace-right ws-v2-monitors" aria-label="Preview and actions">
+        <div class="workspace-tabs" aria-label="Choose monitor"><button data-wsmonitor="project" type="button" aria-pressed="true">Project Monitor</button><button data-wsmonitor="clip" type="button" aria-pressed="false">Clip Monitor</button></div>
+        <div id="ws-final-media" class="ws-final-media"></div><div id="ws-preview-label" class="ws-muted"></div>
+        <div class="ws-action-grid"><button id="ws-preview-all" class="ws-button" type="button">▷ Preview all</button><button id="ws-next" class="workspace-primary" type="button">Next step →</button><button id="ws-save" class="ws-button" type="button">Save scene draft</button><button id="ws-reset" class="ws-button" type="button">Reset panel</button></div>
+        <p id="ws-notice" class="ws-muted" role="status"></p>
+      </aside>
+    </div>
+  </section>
+</div>

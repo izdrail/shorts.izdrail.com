@@ -109,6 +109,27 @@
   });
   request(`${api}/health`).then(() => { ready = true; $('health').textContent = 'Local Intel video engine ready.'; actionState(); })
     .catch(e => { $('health').textContent = e.message; });
-  const selected = new URL(location.href).searchParams.get('job');
+  const params = new URL(location.href).searchParams;
+  if (params.get('from') === 'scene' && !params.has('job')) {
+    try {
+      const draft = JSON.parse(sessionStorage.getItem('shorts-ltx-scene-draft'));
+      sessionStorage.removeItem('shorts-ltx-scene-draft');
+      const scoped = draft && page.dataset.promptScope && draft.project_id === page.dataset.projectId
+        && draft.scene_id === page.dataset.sceneId && draft.prompt_scope === page.dataset.promptScope;
+      const note = $('handoff-note');
+      if (scoped) {
+        if (typeof draft.prompt === 'string' && draft.prompt.length <= 1500) form.elements.prompt.value = draft.prompt;
+        if (['vertical-preview','vertical-10s'].includes(draft.profile)) form.elements.profile.value = draft.profile;
+        if (draft.seed === '' || (typeof draft.seed === 'string' && /^\d{1,10}$/.test(draft.seed) && Number(draft.seed) <= 4294967295))
+          form.elements.seed.value = draft.seed;
+        note.hidden = false;
+        note.textContent = 'Scene ready. Nothing has been generated or attached. Review your prompt and settings before generating.';
+      } else if (typeof draft?.prompt === 'string') {
+        note.hidden = false;
+        note.textContent = 'The carried edit did not match this script scene and was not applied. Review the current prompt before generating.';
+      }
+    } catch (_) { /* Native AI Video is usable without a saved draft. */ }
+  }
+  const selected = params.get('job');
   if (validId(selected)) { job = selected; running = true; actionState(); poll(); }
 })();

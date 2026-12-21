@@ -2,16 +2,18 @@
 from __future__ import annotations
 
 import logging
+import os
 import tempfile
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.context import App
 from app.services.media.ltx_client import JOB_ID, LocalVideoClient, VideoBackendError
+from app.services.media.ltx_scenes import scene_prompt
 
 LOG = logging.getLogger(__name__)
 PREFIX = "/api/video-generation"
@@ -61,9 +63,44 @@ def install(api: FastAPI, ctx: App, tpl, client: LocalVideoClient | None = None)
         return [s for s in plan.scenes if s.layout.value in {"photo_headline", "stat"}] if plan else []
 
     @api.get("/video-generation", response_class=HTMLResponse)
-    def page(request: Request):
+    def page(request: Request,
+             project_id: str = Query(default="", max_length=160),
+             scene_id: str = Query(default="", max_length=120)):
         projects = [p for p in ctx.db.list_projects(30) if not p.get("owner")]
-        return tpl.TemplateResponse(request, "video_generation.html", {"projects": projects})
+        context = {"projects": projects, "source": None, "prefill": ""}
+        if scene_id and not project_id:
+            raise HTTPException(422, "Choose the scene's project too")
+        if project_id:
+            project = ctx.db.get_project(project_id)
+            if project is None:
+                raise HTTPException(404, "Unknown project")
+            if project.get("owner"):
+                raise HTTPException(409, "This project is read-only in Shorts")
+            plan = ctx.pipeline.load_plan(project_id)
+            scenes = [s for s in plan.scenes if s.layout.value in {"photo_headline", "stat"}] if plan else []
+            if scene_id:
+                selected = next((s for s in scenes if s.id == scene_id), None)
+                if selected is None:
+                    raise HTTPException(404, "Choose a prepared visual scene from this project")
+            else:
+                selected = next((s for s in scenes if s.narration.strip()), scenes[0] if scenes else None)
+            draft = None
+            scope = ""
+            if selected is not None:
+                from app.api.chat import _draft_scope
+                scope = _draft_scope(selected)
+                with ctx.db.conn() as c:
+                    # Some standalone app harnesses don't install the Workspace notes table.
+                    available = c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='studio_scene_notes'").fetchone()
+                    row = c.execute("SELECT draft,draft_scope FROM studio_scene_notes WHERE project_id=? AND scene_id=?",
+                                    (project_id, selected.id)).fetchone() if available else None
+                draft = row["draft"] if row and row["draft_scope"] == scope else None
+                context["prefill"] = draft if draft is not None else scene_prompt(selected)
+            context["source"] = {"project_id": project_id, "title": project.get("title") or "Untitled",
+                                 "scenes": scenes, "selected_id": selected.id if selected else "",
+                                 "has_draft": draft is not None, "prompt_scope": scope}
+        return tpl.TemplateResponse(request, "video_generation.html", context,
+                                    headers={"Cache-Control": "private, no-store"})
 
     @api.get(PREFIX + "/health")
     def health(): return client.health()

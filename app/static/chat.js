@@ -18,7 +18,70 @@
   }
   function showErr(m) { err.textContent = m || ''; err.hidden = !m; }
 
-  $('menu').onclick = function () { document.body.classList.toggle('menu'); };
+  var requestedView = new URLSearchParams(location.search), viewReady = false, projectView = 'chat', chatVisited = false, chatScroll = 0;
+  function showView(mode, remember) {
+    if (!pid) return;
+    if (projectView === 'chat' && chatVisited) chatScroll = $('scroll').scrollTop;
+    projectView = mode === 'workspace' ? 'workspace' : 'chat';
+    $('studio-workspace').hidden = projectView !== 'workspace';
+    $('studio-chat-view').hidden = projectView !== 'chat';
+    document.querySelectorAll('[data-project-view]').forEach(function (button) {
+      button.setAttribute('aria-pressed', String(button.dataset.projectView === projectView));
+    });
+    if (projectView === 'chat') requestAnimationFrame(function () {
+      if (projectView !== 'chat') return;
+      $('scroll').scrollTop = chatVisited ? chatScroll : $('scroll').scrollHeight;
+      chatVisited = true;
+    });
+    if (remember) {
+      var here = new URL(location.href);
+      here.searchParams.set('view', projectView);
+      history.replaceState(null, '', here);
+      document.querySelector('.main').scrollTop = 0;
+    }
+  }
+  if (pid) {
+    window.shortsStudioView = {showChat: function () { showView('chat', true); }};
+    document.querySelectorAll('[data-project-view]').forEach(function (button) {
+      button.onclick = function () { viewReady = true; showView(button.dataset.projectView, true); };
+    });
+    $('studio-chat-workspace').onclick = function () {
+      viewReady = true; showView('workspace', true); document.querySelector('[data-project-view="workspace"]').focus();
+    };
+  }
+  function chatContext(d, running) {
+    if (!pid) return;
+    var w = d.workspace || {}, j = d.job, scenes = w.scenes || [], visual = scenes.filter(function (scene) { return scene.needs_visual; });
+    if (!viewReady) {
+      var choice = requestedView.get('view');
+      showView(requestedView.has('q') || choice === 'chat' || j?.status === 'failed' || (!scenes.length && choice !== 'workspace') ? 'chat' : 'workspace');
+      viewReady = true;
+    }
+    var state = $('studio-chat-state'); state.hidden = !running && j?.status !== 'failed';
+    state.textContent = running ? (j.status === 'queued' ? 'Queued' : 'In progress') : j?.status === 'failed' ? 'Needs attention' : '';
+    var poster = d.result?.thumb_url, preview = $('studio-chat-poster');
+    $('studio-chat-snapshot').hidden = !poster;
+    if (poster && preview.getAttribute('src') !== poster) preview.src = poster;
+    $('studio-chat-preview-label').textContent = d.result?.video_url ? 'Saved final' : 'Saved poster';
+    var facts = [
+      ['Storyboard', scenes.length ? scenes.length + (scenes.length === 1 ? ' scene' : ' scenes') : 'Not prepared'],
+      ['Visuals', visual.length ? visual.filter(function (s) { return !!s.media_url; }).length + ' of ' + visual.length + ' attached' : 'No visual scenes'],
+      ['Narration', w.voice_url ? (w.voice_name || 'Saved audio') : 'Not saved'],
+      ['Captions', w.captions_enabled === false ? 'Off' : w.captions_url ? 'Saved' : 'Not saved'],
+      ['Final video', d.result?.video_url ? 'Saved' : 'Not rendered']
+    ];
+    $('studio-chat-facts').replaceChildren(...facts.flatMap(function (pair) { return [el('dt','',pair[0]),el('dd','',pair[1])]; }));
+    var pending = d.queued.filter(function (q) { return q.state === 'queued'; }).length;
+    $('studio-chat-activity').hidden = !j && !pending;
+    var messages = [];
+    if(j) messages.push(running ? (j.status === 'queued' ? 'Job queued' : 'Working at ' + j.stage + ' · ' + Math.round(j.progress * 100) + '%') : j.status === 'failed' ? 'Last job failed at ' + j.stage : j.status === 'done' ? 'Last job finished' : 'Last job: ' + j.status);
+    if (pending) messages.push(pending + (pending === 1 ? ' chat change queued' : ' chat changes queued'));
+    $('studio-chat-job').textContent = messages.join(' · ');
+    $('studio-chat-empty').hidden = !!d.messages.length || !!running || j?.status === 'failed';
+  }
+
+
+  $('menu').onclick = function () { this.setAttribute('aria-expanded', String(document.body.classList.toggle('menu'))); };
   $('new').onclick = function () { location.href = '/'; };
   box.addEventListener('input', function () { box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight, window.innerHeight * 0.4) + 'px'; });
   box.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && pid) { e.preventDefault(); $('composer').requestSubmit(); } });
@@ -34,7 +97,7 @@
       if (!pid) { location.href = '/chat/' + encodeURIComponent(d.project_id) + (d.open_editor ? '?open=editor' : ''); return; }
       render(d);
     }).catch(function (x) { showErr(x.message); }).then(function () {
-      busy = false; send.disabled = false; send.textContent = pid ? 'Send' : 'Generate Short';
+      busy = false; send.disabled = false; send.textContent = pid ? 'Send ↗' : 'Generate Short';
     });
   });
 
@@ -120,6 +183,7 @@
   function render(d) {
     if (d && d.deleted) { location.href = '/'; return; }  // the project was deleted in another tab
     if (d.navigate && location.pathname !== d.navigate) { location.href = d.navigate; return; }  // one-off "open <name>" ack, never stored in history
+    window.shortsWorkspace?.update(d);
     window.__script = d.script || '';
     var hook = $('opening-hook');
     if (hook) {
@@ -128,8 +192,9 @@
     }
     var p = d.project; $('title').textContent = p.title || 'Short';
     var running = d.job && (d.job.status === 'running' || d.job.status === 'queued');
+    chatContext(d, running);
     var st = running ? 'running' : (d.job && d.job.status === 'failed') ? 'failed' : p.status;
-    var pill = $('pill'); pill.hidden = false; pill.className = 'pill ' + st; pill.textContent = running ? 'generating' : st;
+    var pill = $('pill'); pill.hidden = false; pill.className = 'pill ' + st; pill.textContent = running ? 'In progress' : ({created:'Draft',ready:'Ready',done:'Rendered',failed:'Needs attention'})[st] || st;
     var m = $('mini'); if (d.result && d.result.thumb_url) { m.hidden = false; $('minimg').src = d.result.thumb_url; } else m.hidden = true;
     var lastRes = -1; d.messages.forEach(function (x, i) { if (x.kind === 'result') lastRes = i; });
     var key = JSON.stringify([d.messages.map(function (x) { return x.id; }), d.job, d.scenes.map(function (s) { return s.image_url; }), d.queued, running, d.editor_ready]);
@@ -140,7 +205,14 @@
     stream.textContent = '';
     d.messages.forEach(function (x, i) {
       if (x.kind === 'result') { stream.appendChild(resultCard(x.data, i === lastRes && !running, d.editor_ready)); return; }
-      var md = el('div', 'msg ' + (x.kind === 'error' ? 'assistant error' : x.kind === 'note' ? 'note' : x.role), x.text);
+      var role = x.kind === 'error' ? 'assistant error' : x.kind === 'note' ? 'note' : x.role;
+      var md = el('div', 'msg ' + role);
+      if(pid && role !== 'note') {
+        var by = el('div', 'studio-msg-by');
+        by.append(el('span','studio-msg-avatar', role === 'user' ? 'Y' : '✦'), el('b','',role === 'user' ? 'You' : 'Studio assistant'));
+        md.appendChild(by);
+      }
+      md.appendChild(el('div','studio-msg-copy',x.text));
       var dt = x.data || {};
       if (dt.audio) { var au = el('audio'); au.controls = true; au.preload = 'none'; au.src = dt.audio; md.appendChild(au); }
       if (dt.links) {
@@ -156,7 +228,7 @@
     if (d.job && (running || d.job.status === 'failed')) stream.appendChild(progressCard(d.job, d.scenes));
     d.queued.filter(function (q) { return q.state === 'queued'; }).forEach(function (q) { stream.appendChild(el('div', 'msg note', 'Queued: ' + q.summary)); });
     var nv = stream.querySelector('video'); if (nv && keepVideo && t) { nv.currentTime = t; if (playing) nv.play().catch(function () {}); }
-    if (atEnd) $('scroll').scrollTop = $('scroll').scrollHeight;
+    if (atEnd && projectView === 'chat') $('scroll').scrollTop = $('scroll').scrollHeight;
   }
 
   function fillBox(ev) {
@@ -166,13 +238,21 @@
   var ideas = $('ideas');
   if (ideas) ideas.addEventListener('click', fillBox);
   stream.addEventListener('click', fillBox);
+  document.querySelector('.studio-chat-starters')?.addEventListener('click',fillBox);
 
   function loadList() {
     api('/api/chat/projects').then(function (d) {
       var nav = $('plist'); nav.textContent = '';
       d.projects.forEach(function (p) {
         var a = el('a', p.id === pid ? 'on' : ''); a.href = '/chat/' + p.id;
-        a.appendChild(el('span', 'dot ' + p.status)); a.appendChild(el('span', 't', p.title)); nav.appendChild(a);
+        var art = el('span', 'studio-project-art');
+        if (p.thumb) { var image = el('img'); image.alt = ''; image.loading = 'lazy'; image.src = '/files/' + encodeURIComponent(p.id) + '/thumbnail.jpg'; art.appendChild(image); }
+        else { art.textContent = p.title.trim().slice(0, 1).toUpperCase() || '▶'; }
+        var detail = el('span', 'studio-project-info');
+        detail.appendChild(el('span', 't', p.title));
+        detail.appendChild(el('small', '', ({created:'Draft',ready:'Ready',done:'Rendered',running:'In progress',failed:'Needs attention'})[p.status] || 'Saved'));
+        if (p.id === pid) a.setAttribute('aria-current', 'page');
+        a.appendChild(art); a.appendChild(detail); a.appendChild(el('span', 'dot ' + p.status)); nav.appendChild(a);
       });
       if (!d.projects.length) nav.appendChild(el('p', 'muted', 'Your Shorts will appear here.'));
     }).catch(function () {});
@@ -256,11 +336,11 @@
     $('kindflip').onclick = function () { kindMode = (kindMode || kindAuto) === 'script' ? 'instruction' : 'script'; showKind(); };
   }
   if (!pid) { document.body.classList.add('empty'); $('hero').hidden = false; $('title').textContent = 'New Short'; }
-  else { send.textContent = 'Send'; box.placeholder = 'Ask for a change: "make it shorter", "change the voice", "replace the third image"...'; poll(); }
+  else { send.textContent = 'Send ↗'; box.placeholder = 'Message Studio…'; poll(); }
   // ?q=... prefills the box (a link like "Use in chat"); it is never sent on its own
   try {
     var q0 = new URLSearchParams(location.search).get('q');
-    if (q0) { box.value = q0.slice(0, 500); box.dispatchEvent(new Event('input')); box.focus(); history.replaceState(null, '', location.pathname); }
+    if (q0) { if(pid)showView('chat'); box.value = q0.slice(0, 500); box.dispatchEvent(new Event('input')); box.focus(); var prefillUrl=new URL(location.href); prefillUrl.searchParams.delete('q'); history.replaceState(null, '', prefillUrl); }
   } catch (e) {}
   loadList(); setInterval(loadList, 8000);
 })();
