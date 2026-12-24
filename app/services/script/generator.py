@@ -5,6 +5,7 @@ from collections import Counter
 
 from app.schemas.models import Beat, GenerationRequest, Script
 from app.services.script.llm import LLMProvider, LLMError, parse_json_block
+from app.services.script.news_timing import NewsTiming
 
 DEMO_TOPIC_SCRIPT = {
     "title": "The Moon in 40 Seconds",
@@ -47,7 +48,8 @@ only claims you are certain of, no filler, no repeated sentences."""
 
 REVIEW = """Review this short video script for factual consistency, pacing, repetition, weak openings and wording.
 Return ONLY JSON: {{"notes": [str], "fixed": {{"title": str, "hook": str, "sections": [{{"text": str, "visual": str}}], "cta": str}} }}.
-Keep facts you cannot verify out. Script: {script}"""
+Keep facts you cannot verify out. {news}
+Script: {script}"""
 
 
 def split_sentences(text: str) -> list[str]:
@@ -128,7 +130,7 @@ class ScriptService:
     def __init__(self, llm: LLMProvider | None):
         self.llm = llm
 
-    def generate(self, req: GenerationRequest, source_text: str = "") -> Script:
+    def generate(self, req: GenerationRequest, source_text: str = "", *, news: NewsTiming | None = None) -> Script:
         if req.script_text.strip():
             sc = script_from_text(req.script_text, title=req.topic.strip())
             sc.review_notes = review_script(sc)
@@ -146,6 +148,8 @@ class ScriptService:
             prompt = PROMPT.format(dur=req.duration_s, words=words, topic=req.topic or "the article below",
                                source=("Source page (write the short from it: use only facts stated in this text, no outside claims; for a product, "
                                        f"say what it is, what stands out and who it suits):\n{source_text[:4000]}") if source_text else "")
+        if news:
+            prompt = news.instruction() + prompt
         try:
             data = parse_json_block(self.llm.complete(prompt + self._studio_directives(req), json_mode=True))
             sc = Script(title=data["title"], hook=data["hook"],
@@ -154,18 +158,26 @@ class ScriptService:
         except (LLMError, KeyError, ValueError, TypeError) as exc:
             raise LLMError(f"script generation failed: {exc}") from exc
         sc.review_notes = review_script(sc)
+        if news:
+            try:
+                news.script(sc)
+            except LLMError:
+                sc.review_notes.append("Replace relative time language with wording anchored to the source.")
         if sc.review_notes and not sc.approved:
-            sc = self._llm_fix(sc)
+            sc = self._llm_fix(sc, news)
+        if news:
+            sc = news.script(sc)
         return fit_script_to_duration(sc, req.duration_s)
 
-    def _llm_fix(self, sc: Script) -> Script:
+    def _llm_fix(self, sc: Script, news: NewsTiming | None = None) -> Script:
         try:
-            data = parse_json_block(self.llm.complete(REVIEW.format(script=sc.model_dump_json()), json_mode=True))
+            proof = news.instruction(include_source=True) if news else ""
+            data = parse_json_block(self.llm.complete(REVIEW.format(script=sc.model_dump_json(), news=proof), json_mode=True))
             f = data["fixed"]
             fixed = Script(title=f["title"], hook=f["hook"], sections=[Beat(**b) for b in f["sections"]],
                            cta=f.get("cta", ""), description=sc.description, hashtags=sc.hashtags,
                            review_notes=[*review_script(sc), *data.get("notes", [])])
-            return fixed
+            return news.script(fixed) if news else fixed
         except Exception:  # noqa: BLE001 - review is best effort; keep original
             return sc
 

@@ -164,7 +164,7 @@ class HyperframesBuilder:
     def build(self, project_dir: Path, plan: ScenePlan, script: Script, *, voice_wav: Path, cache_dir: Path,
               music: bool = True, sfx: bool = True, captions: bool = False, series: str = "Weekly Brief",
               lang: str = "en", date_text: str | None = None, palette: dict | None = None,
-              music_file: Path | None = None, music_volume: float = 0.6) -> Path:
+              music_file: Path | None = None, music_volume: float = 0.6, news_illustration: bool = False) -> Path:
         hf = project_dir / "hf"
         if hf.exists():
             shutil.rmtree(hf)
@@ -210,7 +210,8 @@ class HyperframesBuilder:
                     "stat": sc.layout == LayoutType.stat, "photo_h": photo_h, "img_w": img_w, "img_h": img_h,
                     "fade_h": int(c["height"] * L["photo_headline"]["photo_fade_frac"]),
                     "L": L["photo_headline"], "img_src": f"assets/media/{dst.name}", "is_video": is_video,
-                    "credit": clean_credit(sc.media.creator, sc.media.source), "kicker": sc.kicker,
+                    "credit": ("AI ILLUSTRATION · NOT SOURCE IMAGERY" if news_illustration and sc.media.source == "ai-generated"
+                               else clean_credit(sc.media.creator, sc.media.source)), "kicker": sc.kicker,
                     "headline_html": emphasize(sc.headline, sc.emphasis_words),
                     "stat_value": sc.stat_value, "stat_label": sc.stat_label or sc.headline,
                     "t_text": round(max((T if has_tr else 0.0) + 0.45, speech0 + 0.05), 3)})
