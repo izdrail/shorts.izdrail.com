@@ -16,6 +16,10 @@ node >= 22 required; HyperFrames is pinned (HYPERFRAMES_CMD in .env.example)
 - `python -m app.cli generate --topic "..." [--script-file f.txt] [--captions] [--no-auto-hook] [--no-render]`
 - `python -m app.cli serve` then open http://127.0.0.1:8000 (create, script editor, storyboard, preview, library, settings)
 
+### AI Video workbench
+
+Open `/video-generation` when the private LTX worker is configured. See [AI Video workbench](docs/ai-video-workbench.md) for generation modes, Ralph Loop, telemetry, API examples and release checks.
+
 ### Sliding videos from a script
 
 On **New Short** (or `/classic`), paste your script and pick **Scene visuals → Sliding videos (local LTX)**. Sliding images remain the default. The selection applies to the Short's media scenes; title and outro cards keep their usual layouts. The local worker generates one clip at a time from each beat, then Shorts trims or loops it to fit. Generated video is muted; the script, narration, music and captions still use the regular Shorts pipeline. Generation can take longer than images, especially with many scenes. Stop cancels the active scene job, and retry keeps finished scenes and reuses any accepted job still available. The feature does not silently substitute images when video fails.

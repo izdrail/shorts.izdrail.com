@@ -145,3 +145,64 @@ def test_long_profile_packs_exactly_ten_seconds_without_gpu(mod, tmp_path, audio
     video = next(s for s in info["streams"] if s["codec_type"] == "video")
     assert video["nb_read_frames"] == "240" and video["duration"] == info["format"]["duration"] == "10.000000"
     assert any(s["codec_type"] == "audio" for s in info["streams"]) is audio
+
+
+def test_extended_image_queue_retry_and_private_stats(mod, monkeypatch, tmp_path):
+    import base64
+    import io
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new('RGB', (100, 100), 'red').save(buf, format='JPEG')
+    still = base64.b64encode(buf.getvalue()).decode()
+    with pytest.raises(ValueError):
+        mod.request_data({'prompt':'x','image_jpeg':still})
+    with pytest.raises(ValueError):
+        mod.request_data({'prompt':'x','image_jpeg':'TWFsZm9ybWVk'}, extended=True)
+    graph = mod.build('sea', 10, False, 'wide-10s', image=True)
+    assert graph['6']['class_type'] == 'LTXVImgToVideo' and graph['21']['inputs']['image'] == 'reference.jpg'
+    assert graph['9']['inputs']['video_latent'] == ['6', 2] and graph['11']['inputs']['negative'] == ['6', 1]
+    assert graph['6']['inputs']['width'] == 512 and graph['6']['inputs']['height'] == 288
+    assert mod.ALL_PROFILES['square-preview']['width'] == mod.ALL_PROFILES['square-preview']['height'] == 384
+    monkeypatch.setattr(mod, 'check_models', lambda _: [])
+
+    async def body():
+        class CapturingEngine:
+            async def render(self, work, params, progress):
+                rendered.append(params)
+                progress('denoising', 45)
+                if len(rendered) == 1:
+                    raise RuntimeError('fixture failure')
+                work.mkdir()
+                (work/'result.mp4').write_bytes(b'synthetic fake MP4')
+
+        rendered = []
+        drm = tmp_path/'drm'; h = drm/'hwmon'/'hwmon0'; h.mkdir(parents=True)
+        (h/'power1_average').write_text('22000000'); (h/'temp1_input').write_text('46000')
+        (drm/'mem_info_vram_total').write_text(str(32 * 2**30))
+        headers = {'Authorization':'Bearer '+TOKEN}
+        a, b = 'a'*32, 'b'*32
+        async with TestClient(TestServer(mod.make_app(tmp_path/'st', tmp_path, TOKEN, CapturingEngine(), extended=True, drm_device=drm))) as c:
+            assert (await c.get('/jobs')).status == 401
+            assert (await c.get('/telemetry')).status == 401
+            caps = await (await c.get('/capabilities', headers=headers)).json()
+            assert 'image-to-video' in caps['modes']
+            response = await c.post('/jobs', json={'prompt':'x', 'image_jpeg':still, 'profile':'wide-10s'}, headers=headers|{'Idempotency-Key':a})
+            assert response.status == 202 and (await response.json())['mode'] == 'image-to-video'
+            for _ in range(30):
+                queue = await (await c.get('/jobs', headers=headers)).json()
+                if queue['jobs'][0]['status'] == 'failed': break
+                await asyncio.sleep(.01)
+            assert queue['jobs'][0]['status'] == 'failed' and 'image_jpeg' not in queue['jobs'][0]
+            for _ in range(2):
+                response = await c.post(f'/jobs/{a}/retry', headers=headers|{'Idempotency-Key':b})
+                assert response.status == 202 and (await response.json())['id'] == b
+            for _ in range(30):
+                queue = await (await c.get('/jobs', headers=headers)).json()
+                if queue['jobs'][0]['status'] == 'succeeded': break
+                await asyncio.sleep(.01)
+            assert queue['jobs'][0]['status'] == 'succeeded' and len(queue['jobs']) == 2 and len(rendered) == 2
+            assert rendered[0] == rendered[1] and rendered[0]['image_jpeg'] == still
+            stats = await (await c.get('/telemetry', headers=headers)).json()
+            assert stats['watts'] == 22 and stats['temperature_c'] == 46 and stats['memory_total_bytes'] == 32*2**30
+            assert stats['memory_used_bytes'] is None and stats['recent_render_fps'] > 0
+    asyncio.run(body())

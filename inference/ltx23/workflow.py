@@ -11,15 +11,21 @@ PROFILES = {name: {"id": name, "width": 288, "height": 512, "fps": 24, "steps": 
             for name, frames, native in ((DEFAULT_PROFILE, 49, 49), ("vertical-10s", 240, 241))}
 
 
-def build(prompt: str, seed: int, audio: bool, profile: str = DEFAULT_PROFILE) -> dict:
-    frames = PROFILES[profile]["native_frames"]
+ALT_PROFILES = {f"{name}-{suffix}": {**PROFILES[f"vertical-{suffix}"], "id": f"{name}-{suffix}", "width": w, "height": h}
+                for name, w, h in (("wide", 512, 288), ("square", 384, 384)) for suffix in ("preview", "10s")}
+ALL_PROFILES = PROFILES | ALT_PROFILES
+
+
+def build(prompt: str, seed: int, audio: bool, profile: str = DEFAULT_PROFILE, image: bool = False) -> dict:
+    spec = ALL_PROFILES[profile]
+    frames = spec["native_frames"]
     p={str(k):v for k,v in {
     1:n('UnetLoaderGGUFAdvanced',unet_name=vids,dequant_dtype='bfloat16',patch_dtype='default',patch_on_device=True),
     2:n('DualCLIPLoaderGGUF',clip_name1=gem,clip_name2=connector,type='ltxv'),
     3:n('CLIPTextEncode',clip=r(2),text=prompt),
     4:n('CLIPTextEncode',clip=r(2),text=''),
     5:n('LTXVConditioning',positive=r(3),negative=r(4),frame_rate=24.0),
-    6:n('EmptyLTXVLatentVideo',width=288,height=512,length=frames,batch_size=1),
+    6:n('EmptyLTXVLatentVideo',width=spec['width'],height=spec['height'],length=frames,batch_size=1),
     7:n('VAELoader',vae_name=aud),
     8:n('LTXVEmptyLatentAudio',frames_number=frames,frame_rate=24.0,batch_size=1,audio_vae=r(7)),
     9:n('LTXVConcatAVLatent',video_latent=r(6),audio_latent=r(8)),
@@ -35,6 +41,12 @@ def build(prompt: str, seed: int, audio: bool, profile: str = DEFAULT_PROFILE) -
     19:n('CreateVideo',images=r(17),audio=r(18),fps=24.0),
     20:n('SaveVideo',video=r(19),filename_prefix='clip',format='auto'),
     }.items()}
+    if image:
+        p['21'] = n('LoadImage', image='reference.jpg')
+        p['6'] = n('LTXVImgToVideo', positive=r(5), negative=r(5, 1), vae=r(16), image=r(21),
+                   width=spec['width'], height=spec['height'], length=frames, batch_size=1, strength=0.95)
+        p['9']['inputs']['video_latent'] = r(6, 2)
+        p['11']['inputs'].update(positive=r(6), negative=r(6, 1))
     if not audio:
         del p["18"]
         p["19"]["inputs"].pop("audio")
