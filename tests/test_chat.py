@@ -59,7 +59,8 @@ class FfmpegRunner:
     def render(self, hf, out, quality="standard", fps=30, timeout=0):
         plan = ScenePlan.model_validate_json((Path(hf).parent / "scene_plan.json").read_text())
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=c=black:s=1080x1920:r={fps}:d={plan.duration}",
-                        "-f", "lavfi", "-i", f"sine=frequency=300:duration={plan.duration}", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                        "-f", "lavfi", "-i", f"sine=frequency=300:duration={plan.duration}",
+                        "-c:v", "libx264", "-preset", "ultrafast", "-threads", "2", "-pix_fmt", "yuv420p",
                         "-c:a", "aac", "-shortest", "-f", "mp4", str(out)], check=True)
         return out
 
