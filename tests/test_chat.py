@@ -59,7 +59,8 @@ class FfmpegRunner:
     def render(self, hf, out, quality="standard", fps=30, timeout=0):
         plan = ScenePlan.model_validate_json((Path(hf).parent / "scene_plan.json").read_text())
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=c=black:s=1080x1920:r={fps}:d={plan.duration}",
-                        "-f", "lavfi", "-i", f"sine=frequency=300:duration={plan.duration}", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                        "-f", "lavfi", "-i", f"sine=frequency=300:duration={plan.duration}",
+                        "-c:v", "libx264", "-preset", "ultrafast", "-threads", "2", "-pix_fmt", "yuv420p",
                         "-c:a", "aac", "-shortest", "-f", "mp4", str(out)], check=True)
         return out
 
@@ -1985,9 +1986,12 @@ def test_word_count_and_hook_answers():
     from types import SimpleNamespace
     from app.services.chat.service import ChatService
     script = SimpleNamespace(narration=["One two three four five.", "Six seven eight nine ten eleven."])
-    fake = SimpleNamespace(pl=SimpleNamespace(load_script=lambda pid: script))
+    fake = SimpleNamespace(pl=SimpleNamespace(load_script=lambda pid: script, load_plan=lambda pid: None))
     hook = ChatService._project_info(fake, "p1", "hook")
     assert "One two three four five." in hook and "change the introduction" in hook
+    fake.pl.load_plan = lambda pid: SimpleNamespace(opening_hook=SimpleNamespace(rank=7, text="An extra opening line."))
+    hook = ChatService._project_info(fake, "p1", "hook")
+    assert 'Auto hook #7: "An extra opening line."' in hook and "One two three four five." in hook
     words = ChatService._project_info(fake, "p1", "words")
     assert "11 words across 2 scenes" in words and "5 seconds" in words
     fake.pl = SimpleNamespace(load_script=lambda pid: None)

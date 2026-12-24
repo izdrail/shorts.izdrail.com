@@ -10,5 +10,6 @@
     <p>TOOLS</p>
     <a href="/editor" {% if current_section == '/editor' %}aria-current="page"{% endif %}>{{ icon('layers', 18) }} Timeline Editor</a><a href="/queue" {% if current_section == '/queue' %}aria-current="page"{% endif %}>{{ icon('clock', 18) }} Queue</a><a href="/music" {% if current_section == '/music' %}aria-current="page"{% endif %}>{{ icon('music', 18) }} Music</a><a href="/appearance" {% if current_section == '/appearance' %}aria-current="page"{% endif %}>{{ icon('spark', 18) }} Colours</a>{% if ltx_enabled %}<a href="/video-generation" {% if current_section == '/video-generation' %}aria-current="page"{% endif %}>{{ icon('film', 18) }} AI Video</a>{% endif %}
   </nav>
+  {% if current_section == '/video-generation' %}<a class="av-rail-loop" href="#loop"><strong>∞ &nbsp; Ralph Loop</strong><small id="ltx-rail-state">Manage loops</small></a>{% endif %}
   <form class="dash-signout" method="post" action="/logout"><button class="studio-outline" type="submit">{{ icon('exit', 17) }} Sign out</button></form>
 </aside>

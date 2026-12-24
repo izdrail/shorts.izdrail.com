@@ -89,6 +89,9 @@ class LocalVideoClient:
     def health(self): return self._json("GET", "health")
     def capabilities(self): return self._json("GET", "capabilities")
     def models(self): return self._json("GET", "models")
+    def queue(self, limit=20): return self._json("GET", "jobs", params={"limit": limit})
+    def telemetry(self): return self._json("GET", "telemetry")
+    def retry(self, jid, key): return self._json("POST", self._job(jid) + "/retry", headers={"Idempotency-Key": key})
     def start(self, data, key): return self._json("POST", "jobs", json=data, headers={"Idempotency-Key": key})
     def status(self, jid): return self._json("GET", self._job(jid))
     def cancel(self, jid): return self._json("POST", self._job(jid) + "/cancel")
@@ -97,14 +100,22 @@ class LocalVideoClient:
     def stream(self, jid, byte_range=""):
         if byte_range and not RANGE(byte_range):
             raise VideoBackendError(416, "Invalid video byte range")
+        with self._stream_file(jid, "result", "video/mp4", MAX_CLIP_BYTES, byte_range) as response:
+            yield response
+
+    def poster(self, jid):
+        return self._stream_file(jid, "poster", "image/jpeg", 262144)
+
+    @contextmanager
+    def _stream_file(self, jid, suffix, mime, max_bytes, byte_range=""):
         try:
             with self._client() as client:
-                with client.stream("GET", self._job(jid) + "/result", headers={"Range": byte_range} if byte_range else {}) as r:
+                with client.stream("GET", self._job(jid) + "/" + suffix, headers={"Range": byte_range} if byte_range else {}) as r:
                     self._check(r)
-                    if r.headers.get("Content-Type", "").split(";", 1)[0] != "video/mp4":
-                        raise VideoBackendError(502, "The engine did not return an MP4")
+                    if r.headers.get("Content-Type", "").split(";", 1)[0] != mime:
+                        raise VideoBackendError(502, "The engine did not return the requested media type")
                     size = r.headers.get("Content-Length")
-                    if size is None or not size.isdecimal() or not 0 < int(size) <= MAX_CLIP_BYTES:
+                    if size is None or not size.isdecimal() or not 0 < int(size) <= max_bytes:
                         raise VideoBackendError(502, "The generated video has an invalid size")
                     yield r
         except httpx.HTTPError as exc:

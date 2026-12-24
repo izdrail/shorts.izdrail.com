@@ -25,6 +25,9 @@ class GenerationRequest(BaseModel):
     script_text: str = ""
     auto_hook: bool = True  # prepend an English catalog intro to an approved script
     source_url: str = ""
+    source_text: str = ""  # supplied article text takes precedence over an article fetch
+    source_name: str = ""  # publisher name for source attribution
+    published_at: str = ""  # publication date for source timing checks
     duration_s: float = Field(30.0, ge=10, le=90)
     language: str = "en"
     voice: str = "en_GB-alba-medium"
@@ -151,6 +154,11 @@ class Scene(BaseModel):
     ai_prompt: str = ""
     topic_terms: list[str] = []
     media: MediaChoice | None = None
+    required_visual_subjects: tuple[str, ...] = ()
+    lettering_hint: str = "unavailable"
+    visual_review: str = "pending"
+    reviewed_asset_sha256: str = ""
+    reviewed_visual_context: str = ""
     emphasis_words: list[str] = []
     animation: Animation = Animation()
     transition: str = "auto"  # "auto" = the default transition chosen in Settings; or one of app.services.hyperframes.builder.TRANSITIONS
@@ -165,6 +173,10 @@ class Scene(BaseModel):
         # Legacy and managed plans without a scene override keep their stable serialized shape and review hashes.
         if self.narration_voice is None:
             data.pop("narration_voice", None)
+        # Keep legacy scene JSON intact until editorial review has actual state.
+        if not self.required_visual_subjects and self.lettering_hint == "unavailable" and self.visual_review == "pending" and not self.reviewed_asset_sha256 and not self.reviewed_visual_context:
+            for name in ("required_visual_subjects", "lettering_hint", "visual_review", "reviewed_asset_sha256", "reviewed_visual_context"):
+                data.pop(name, None)
         return data
 
     @model_validator(mode="after")

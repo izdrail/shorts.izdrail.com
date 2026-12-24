@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
+import io
 import hmac
 import json
 import logging
@@ -10,12 +13,13 @@ import re
 import secrets
 import sqlite3
 import sys
+import statistics
 import time
 from contextlib import suppress
 from pathlib import Path
 
 from aiohttp import ClientError, ClientSession, ClientTimeout, WSMsgType, web
-from workflow import DEFAULT_PROFILE, PROFILES, build
+from workflow import ALL_PROFILES, DEFAULT_PROFILE, PROFILES, build
 
 LOG = logging.getLogger("ltx23")
 BASE = Path(__file__).resolve().parent
@@ -25,20 +29,21 @@ STATES = {"queued", "running", "succeeded", "cancelled", "failed"}
 UID = re.compile(r"[0-9a-f]{32}").fullmatch
 
 
-def capabilities() -> dict:
-    return {"backend": "intel-xpu", "offline": True, "modes": ["text-to-video"],
+def capabilities(extended=False) -> dict:
+    profiles = ALL_PROFILES if extended else PROFILES
+    return {"backend": "intel-xpu", "offline": True, "modes": ["text-to-video", "image-to-video"] if extended else ["text-to-video"],
             "native_audio": True, "audio_disabled_means": "omit audio decoding and output; AV denoising still runs",
-            "negative_prompt": False, "profiles": list(PROFILES.values()), "concurrency": 1}
+            "negative_prompt": False, "profiles": list(profiles.values()), "concurrency": 1}
 
 
-def request_data(obj: object) -> dict:
-    if not isinstance(obj, dict) or set(obj) - {"prompt", "profile", "seed", "audio"}:
+def request_data(obj: object, extended=False) -> dict:
+    if not isinstance(obj, dict) or set(obj) - ({"prompt", "profile", "seed", "audio", "image_jpeg"} if extended else {"prompt", "profile", "seed", "audio"}):
         raise ValueError("allowed fields: prompt, profile, seed, audio")
     p = obj.get("prompt")
     if not isinstance(p, str) or not 1 <= len(p.strip()) <= 2000 or "\0" in p:
         raise ValueError("provide a nonempty prompt of at most 2000 characters")
     profile = obj.get("profile", DEFAULT_PROFILE)
-    if not isinstance(profile, str) or profile not in PROFILES:
+    if not isinstance(profile, str) or profile not in (ALL_PROFILES if extended else PROFILES):
         raise ValueError("unsupported profile")
     seed = obj.get("seed")
     if seed is not None and (type(seed) is not int or not 0 <= seed <= 2**32 - 1):
@@ -46,7 +51,21 @@ def request_data(obj: object) -> dict:
     audio = obj.get("audio", True)
     if type(audio) is not bool:
         raise ValueError("audio must be true or false")
-    return {"prompt": p.strip(), "profile": profile, "seed": seed if seed is not None else secrets.randbits(32), "audio": audio}
+    data = {"prompt": p.strip(), "profile": profile, "seed": seed if seed is not None else secrets.randbits(32), "audio": audio}
+    if "image_jpeg" in obj:
+        from PIL import Image
+        encoded = obj["image_jpeg"]
+        if not isinstance(encoded, str) or not 1 <= len(encoded) <= 350_000:
+            raise ValueError("invalid reference image size")
+        try:
+            with Image.open(io.BytesIO(base64.b64decode(encoded, validate=True)), formats=("JPEG",)) as im:
+                if not (0 < im.width <= 512 and 0 < im.height <= 512):
+                    raise ValueError("invalid reference dimensions")
+                im.load()
+        except (OSError, binascii.Error, Image.DecompressionBombError) as exc:
+            raise ValueError("invalid reference image") from exc
+        data["image_jpeg"] = encoded
+    return data
 
 
 def check_models(root: Path) -> list[str]:
@@ -96,6 +115,19 @@ class Store:
         self.db.commit()
         return jid
 
+    def recent(self, limit: int):
+        return self.db.execute("SELECT * FROM jobs ORDER BY (status NOT IN ('running','queued')), created DESC LIMIT ?", (limit,)).fetchall()
+
+    def running_count(self):
+        return self.db.execute("SELECT status,count(*) FROM jobs WHERE status IN ('running','queued') GROUP BY status").fetchall()
+
+    def baseline(self, profile: str) -> float | None:
+        # Bound the history scan. Only successful jobs from the same profile contribute.
+        rows = self.db.execute("SELECT started,finished,request FROM jobs WHERE status='succeeded' ORDER BY finished DESC LIMIT 45").fetchall()
+        durations = [row['finished'] - row['started'] for row in rows if row['started'] is not None and row['finished'] > row['started']
+                     and json.loads(row['request'])['profile'] == profile][:9]
+        return statistics.median(durations) if len(durations) >= 3 else None
+
     def next(self):
         return self.db.execute("SELECT * FROM jobs WHERE status='queued' ORDER BY created LIMIT 1").fetchone()
 
@@ -116,7 +148,7 @@ class Store:
 
 def exposed(row) -> dict:
     data = json.loads(row["request"])
-    return {key: row[key] for key in ("id", "status", "stage", "pct", "error", "created", "started", "finished")} | {key: data[key] for key in ("profile", "seed", "audio")}
+    return {"mode": "image-to-video" if data.get("image_jpeg") else "text-to-video"} | {key: row[key] for key in ("id", "status", "stage", "pct", "error", "created", "started", "finished")} | {key: data[key] for key in ("profile", "seed", "audio")}
 
 
 class Engine:
@@ -127,12 +159,15 @@ class Engine:
     async def render(self, work: Path, data: dict, progress):
         work.mkdir(mode=0o700, parents=False, exist_ok=False)
         (work / "user").mkdir()
+        (work / "input").mkdir()
+        if data.get("image_jpeg"):
+            (work / "input" / "reference.jpg").write_bytes(base64.b64decode(data["image_jpeg"], validate=True))
         # JSON is valid YAML and quotes any configured path safely.
         config = work / "models.yaml"
         config.write_text(json.dumps({"ltx": {"base_path": str(self.model_root), "diffusion_models": "diffusion_models", "text_encoders": "text_encoders", "vae": "vae"}}))
         argv = [sys.executable, "-u", str(BASE / "comfy_entry.py"), "gpu", "--offline", "--disable-assets",
                 "--disable-auto-launch", "--listen", "127.0.0.1", "--port", "8188", "--extra-model-paths-config", str(config),
-                "--output-directory", str(work), "--temp-directory", str(work / "tmp"), "--user-directory", str(work / "user"),
+                "--input-directory", str(work / "input"), "--output-directory", str(work), "--temp-directory", str(work / "tmp"), "--user-directory", str(work / "user"),
                 "--disable-dynamic-vram", "--disable-smart-memory", "--use-pytorch-cross-attention", "--disable-all-custom-nodes",
                 "--whitelist-custom-nodes", "ComfyUI-GGUF-XPU", "--bf16-unet", "--bf16-text-enc", "--bf16-vae", "--disable-metadata"]
         with (work / "engine.log").open("wb") as f:
@@ -144,7 +179,7 @@ class Engine:
                 raise RuntimeError("result file missing or invalid")
             # Probe the exact output from a trusted fixed graph, never a supplied path.
             from video_verify import inspect_clip
-            profile = PROFILES[data["profile"]]
+            profile = ALL_PROFILES[data["profile"]]
             source = matches[0]
             result = work / "result.mp4"
             if profile["native_frames"] != profile["frames"]:
@@ -152,10 +187,11 @@ class Engine:
                 source.unlink()
             else:
                 source.replace(result)
-            proof = await asyncio.to_thread(inspect_clip, result, profile["frames"])
+            proof = await asyncio.to_thread(inspect_clip, result, profile["frames"], (profile["width"], profile["height"]))
             if bool(proof["audio"]) != data["audio"]:
                 raise RuntimeError("audio stream does not match requested output")
             (work / "result.json").write_text(json.dumps(proof))
+            await self._poster(result, work / "poster.jpg")
             LOG.info("validated result id=%s bytes=%d", work.name, proof["bytes"])
         finally:
             if proc.returncode is None:
@@ -167,6 +203,22 @@ class Engine:
                     with suppress(ProcessLookupError):
                         proc.kill()
                     await proc.wait()
+
+    @staticmethod
+    async def _poster(source, target):
+        proc = await asyncio.create_subprocess_exec("/usr/bin/ffmpeg", "-nostdin", "-v", "error", "-threads", "1",
+                    "-protocol_whitelist", "file,pipe", "-f", "mov", "-i", str(source), "-map", "0:v:0", "-frames:v", "1",
+                    "-vf", "scale=240:-2", "-threads", "1", "-q:v", "4", str(target),
+                    stderr=asyncio.subprocess.DEVNULL, stdin=asyncio.subprocess.DEVNULL)
+        try:
+            await asyncio.wait_for(proc.wait(), 10)
+        except asyncio.TimeoutError:
+            LOG.warning("LTX poster took too long; the MP4 is still available")
+        finally:
+            if proc.returncode is None:
+                with suppress(ProcessLookupError):
+                    proc.kill()
+                await proc.wait()
 
     @staticmethod
     async def _trim(source, result, profile, audio):
@@ -206,7 +258,7 @@ class Engine:
                 raise RuntimeError("engine startup timed out")
             client = secrets.token_hex(16)
             async with http.ws_connect(local + "/ws", params={"clientId": client}, max_msg_size=512 * 1024) as ws:
-                async with http.post(local + "/prompt", json={"client_id": client, "prompt": build(data["prompt"], data["seed"], data["audio"], data["profile"])}, allow_redirects=False) as response:
+                async with http.post(local + "/prompt", json={"client_id": client, "prompt": build(data["prompt"], data["seed"], data["audio"], data["profile"], image=bool(data.get("image_jpeg")))}, allow_redirects=False) as response:
                     if response.status != 200:
                         raise RuntimeError("local workflow rejected")
                     jid = (await response.json())["prompt_id"]
@@ -283,7 +335,7 @@ class Worker:
                 self.running[1].cancel()
 
 
-def make_app(root: Path, models: Path, token: str, engine=None) -> web.Application:
+def make_app(root: Path, models: Path, token: str, engine=None, *, extended=False, drm_device: Path | None = None) -> web.Application:
     if len(token) < 32:
         raise ValueError("LTX_TOKEN must contain at least 32 characters")
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -299,7 +351,7 @@ def make_app(root: Path, models: Path, token: str, engine=None) -> web.Applicati
             raise web.HTTPUnauthorized()
         return await handler(req)
 
-    app = web.Application(middlewares=[auth], client_max_size=8192)
+    app = web.Application(middlewares=[auth], client_max_size=400_000 if extended else 32_768)
 
     async def lifespan(_):
         task = asyncio.create_task(worker.loop())
@@ -320,7 +372,7 @@ def make_app(root: Path, models: Path, token: str, engine=None) -> web.Applicati
 
     @routes.get("/capabilities")
     async def caps(_):
-        return web.json_response(capabilities())
+        return web.json_response(capabilities(extended))
 
     @routes.get("/models")
     async def available(_):
@@ -335,7 +387,7 @@ def make_app(root: Path, models: Path, token: str, engine=None) -> web.Applicati
             payload = await req.json()
             if key and isinstance(payload, dict) and payload.get("seed") is None:
                 payload = {**payload, "seed": int(key[:8], 16)}
-            data = request_data(payload)
+            data = request_data(payload, extended)
         except (TypeError, ValueError) as exc:
             return web.json_response({"detail": str(exc)[:180]}, status=422)
         if check_models(models):
@@ -355,15 +407,84 @@ def make_app(root: Path, models: Path, token: str, engine=None) -> web.Applicati
             raise web.HTTPNotFound()
         return row
 
+    def public_row(row):
+        out = exposed(row)
+        poster = jobs / row["id"] / "poster.jpg"
+        out["has_poster"] = row["status"] == "succeeded" and poster.is_file() and not poster.is_symlink() and 0 < poster.stat().st_size <= 262144
+        return out
+
+    @routes.get("/jobs")
+    async def queue(req):
+        try:
+            limit = min(50, max(1, int(req.query.get("limit", "20"))))
+        except ValueError:
+            raise web.HTTPBadRequest()
+        rows = [public_row(row) for row in store.recent(limit)]
+        by_profile = {key: store.baseline(key) for key in {row['profile'] for row in rows if row['status'] == 'running'}}
+        for row in rows:
+            mean = by_profile.get(row['profile'])
+            if mean and row['started'] and row['status'] == 'running' and time.time() - row['started'] < mean:
+                row['eta_seconds'] = max(1, round(mean - (time.time() - row['started'])))
+        return web.json_response({"jobs": rows, "counts": dict(store.running_count())})
+
+    @routes.get("/telemetry")
+    async def telemetry(_):
+        levels = {"backend": "intel-xpu", "watts": None, "temperature_c": None, "memory_used_bytes": None, "memory_total_bytes": None}
+        if drm_device:
+            # Explicit device only. Do not borrow statistics from a different GPU.
+            def signal(paths, scale):
+                for path in paths:
+                    try:
+                        return round(int(path.read_text().strip()) / scale, 1) if scale != 1 else int(path.read_text().strip())
+                    except (OSError, ValueError):
+                        pass
+                return None
+            levels.update(watts=signal(list(drm_device.glob('hwmon/hwmon*/power1_average')), 1_000_000),
+                          temperature_c=signal(list(drm_device.glob('hwmon/hwmon*/temp1_input')), 1_000),
+                          memory_used_bytes=signal([drm_device / 'mem_info_vram_used'], 1),
+                          memory_total_bytes=signal([drm_device / 'mem_info_vram_total'], 1))
+        row = next((row for row in store.recent(25) if row['status'] == 'succeeded' and row['started'] is not None and row['finished'] > row['started']), None)
+        levels['recent_render_fps'] = (round(ALL_PROFILES[json.loads(row['request'])['profile']]['frames'] / (row['finished'] - row['started']), 2) if row else None)
+        return web.json_response(levels)
+
+    @routes.post("/jobs/{id}/retry")
+    async def retry(req):
+        row = row_for(req)
+        key = req.headers.get('Idempotency-Key', '')
+        if not UID(key):
+            raise web.HTTPUnprocessableEntity()
+        if row['status'] not in {'failed', 'cancelled'}:
+            raise web.HTTPConflict()
+        data = json.loads(row['request'])
+        if not extended and (data.get('image_jpeg') or data['profile'] not in PROFILES):
+            raise web.HTTPServiceUnavailable()
+        if check_models(models):
+            raise web.HTTPServiceUnavailable()
+        try:
+            jid = store.submit(data, key)
+        except OverflowError:
+            raise web.HTTPTooManyRequests()
+        except FileExistsError:
+            raise web.HTTPConflict()
+        worker.signal.set()
+        return web.json_response(exposed(store.get(jid)), status=202)
+
     @routes.get("/jobs/{id}")
     async def state(req):
-        return web.json_response(exposed(row_for(req)))
+        return web.json_response(public_row(row_for(req)))
 
     @routes.post("/jobs/{id}/cancel")
     async def cancel(req):
         row = row_for(req)
         worker.cancel(row)
         return web.json_response(exposed(store.get(row["id"])))
+
+    @routes.get("/jobs/{id}/poster")
+    async def poster(req):
+        row = row_for(req)
+        if not public_row(row)["has_poster"]:
+            raise web.HTTPNotFound()
+        return web.FileResponse(jobs / row["id"] / "poster.jpg", headers={"Content-Type": "image/jpeg", "Cache-Control": "private, no-store"})
 
     @routes.get("/jobs/{id}/result")
     async def result(req):
@@ -381,4 +502,6 @@ def make_app(root: Path, models: Path, token: str, engine=None) -> web.Applicati
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    web.run_app(make_app(Path(os.environ.get("LTX_STATE_DIR", "/state")), Path(os.environ.get("LTX_MODELS_DIR", "/models/proto")), os.environ.get("LTX_TOKEN", "")), host="0.0.0.0", port=8094, access_log=None)
+    web.run_app(make_app(Path(os.environ.get("LTX_STATE_DIR", "/state")), Path(os.environ.get("LTX_MODELS_DIR", "/models/proto")), os.environ.get("LTX_TOKEN", ""),
+                         extended=os.environ.get("LTX_WORKBENCH_EXTENDED") == "1",
+                         drm_device=Path(os.environ["LTX_DRM_DEVICE"]) if os.environ.get("LTX_DRM_DEVICE") else None), host="0.0.0.0", port=8094, access_log=None)

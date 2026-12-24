@@ -25,6 +25,7 @@
   <div class="studio-section-head">
     <span class="studio-section-mark">{{ icon(section[0], 24) }}</span>
     <div><p class="studio-eyebrow">SHORTS STUDIO</p><h1 id="section-title">{{ section[1] }}</h1><p class="studio-section-intro">{{ section[2] }}</p></div>
+    {% block section_extra %}{% endblock %}
     {% if path == '/classic' %}<a href="/" class="studio-section-primary">{{ icon('plus', 17) }} New Project</a>{% endif %}
   </div>
   {% endif %}
