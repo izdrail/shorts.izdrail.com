@@ -67,9 +67,13 @@ def scene(sid='s1', start=0, end=4, layout=LayoutType.photo_headline, index=0):
 
 def test_scene_video_resume_reuses_same_job_and_only_changes_missing_media(tmp_path):
     scenes = [scene('intro', end=1, layout=LayoutType.title), scene('s2', 1, 4, index=1), scene('s3', 4, 5.9, index=2)]
+    beat = 'The river rose after the storm.'
+    scenes[1].narration = beat
+    scenes[1].visual_description = 'Unrelated illustration: a model train.'
     plan = ScenePlan(duration=5.9, scenes=scenes)
-    assert scene_prompt(scenes[1]).endswith('Gentle waves lap over dark pebbles.')
-    assert 'Words are kept.' not in scene_prompt(scenes[1])
+    prompt = scene_prompt(scenes[1])
+    assert 'Water moves past reeds' in prompt
+    assert beat not in prompt and 'model train' not in prompt
     events = []
     class Backend:
         def start(self, payload, jid):
@@ -97,7 +101,7 @@ def test_scene_video_resume_reuses_same_job_and_only_changes_missing_media(tmp_p
     assert events[0][1] == events[1][1] and events[1][2]['profile'] == 'vertical-10s'
     assert events[2][2]['profile'] == 'vertical-preview' and all(not e[2]['audio'] for e in events)
     assert [s.media.kind if s.media else None for s in result.scenes] == [None, 'video', 'video']
-    assert [s.narration for s in result.scenes] == ['Words are kept.'] * 3
+    assert [s.narration for s in result.scenes] == ['Words are kept.', beat, 'Words are kept.']
     assert checkpoints == [(1, 2), (2, 2)]
     assert g.populate(tmp_path, plan, Library(), choose, lambda *x: None, None) is plan
     assert len(events) == 3
